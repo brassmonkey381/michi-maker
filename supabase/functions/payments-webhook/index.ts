@@ -478,6 +478,19 @@ Deno.serve(async (req: Request) => {
               // The granted print gets its checkout code now (fail-soft; /invite mints any left).
               else await mintPrintCodes(stripe, service());
             }
+          } else if (sub.metadata?.holiday_trial === 'true' && sub.trial_end) {
+            // MIC-073: a holiday trial is a trial too, so the funnels count it (owner, 2026-11-27:
+            // "are we counting all free trials correctly"). No pro_trials row: that ledger is the
+            // 3-day trial's once-per-account record, and the holiday offer has its own check.
+            const tcgscan = String(sub.metadata?.michi_product ?? '').startsWith('tcgscan_');
+            const { error } = await service().from('analytics_events').insert({
+              user_id: userId,
+              app: tcgscan ? 'tcgscan' : 'michi',
+              name: 'trial.start',
+              props: { surface: 'checkout', via: 'holiday', lookup_key: sub.items?.data?.[0]?.price?.lookup_key ?? null },
+              session_id: null,
+            });
+            if (error) console.error('holiday trial event not recorded', sub.id, error.message);
           }
         }
         break;

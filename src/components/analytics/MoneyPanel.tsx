@@ -16,9 +16,11 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Palette, Radius, Spacing } from '@/constants/theme';
+import { HOLIDAY_TRIAL_END } from '@/data/holiday';
 import { fetchMoneyLedger, type LedgerRow, type StudioApp } from '@/data/studioOps';
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 const PAYMENT_SOURCES = new Set(['stripe', 'apple', 'google']);
 /** Shorter than this and a term is a trial, not a paid period. */
 const PERIOD_FLOOR_DAYS: Record<string, number> = { year: 300, month: 20 };
@@ -31,6 +33,10 @@ function kindOf(r: LedgerRow): Kind {
   if (r.product.startsWith('pdf_binder:')) return 'oneoff';
   if (r.expiresAt && Date.parse(r.expiresAt) < Date.now()) return 'lapsed';
   if (!r.expiresAt) return 'paid';
+  // MIC-073: a holiday trial runs to Jan 1, about 35 days, so a monthly one cleared the 20-day
+  // floor and read as Paying (owner, 2026-11-27). Its term ends exactly at the holiday end; a paid
+  // month ending within the same hour is not a real case. After the Jan 1 charge it ends Feb 1.
+  if (r.source === 'stripe' && Math.abs(Date.parse(r.expiresAt) - HOLIDAY_TRIAL_END) < HOUR_MS) return 'trialing';
   const floor = PERIOD_FLOOR_DAYS[r.interval ?? ''];
   if (!floor) return 'paid';
   const days = (Date.parse(r.expiresAt) - Date.parse(r.grantedAt)) / DAY_MS;

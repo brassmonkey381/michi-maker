@@ -18,7 +18,7 @@
  */
 import { SELECT_GLYPH, SELECT_ON, SELECT_WORD } from '@/constants/selectButton';
 import { forwardRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FontSize, Palette, Radius, Shadows, Weight } from '@/constants/theme';
@@ -57,9 +57,13 @@ export function PhoneToolBar({
   onLayoutHeight: (h: number) => void;
 }) {
   const insets = useSafeAreaInsets();
+  // In a phone browser tab the browser's own bar already sits over the home-indicator area, so the
+  // safe-area inset under the tabs was about half an inch of dead space above Safari's bar (owner,
+  // 2026-11-29). Only a home-screen web app or the native app reaches that edge and needs it.
+  const bottomPad = Platform.OS === 'web' && !inStandaloneWebApp() ? 4 : Math.max(insets.bottom, 10);
   return (
     <View
-      style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 10) }]}
+      style={[styles.bar, { paddingBottom: bottomPad }]}
       onLayout={(e) => onLayoutHeight(e.nativeEvent.layout.height)}
       testID="phone-tool-bar">
       {corner ? (
@@ -101,6 +105,16 @@ export function PhoneToolBar({
       )}
     </View>
   );
+}
+
+/** A web app opened from the home screen draws to the bottom edge itself, like the native app. */
+function inStandaloneWebApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.matchMedia?.('(display-mode: standalone)').matches === true || (navigator as { standalone?: boolean }).standalone === true;
+  } catch {
+    return false;
+  }
 }
 
 const Tab = forwardRef<View, { glyph: string; word: string; label: string; on?: boolean; onColor?: string; count?: number; onPress: () => void; onLongPress?: () => void; disabled?: boolean; testID: string }>(function Tab(

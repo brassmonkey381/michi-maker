@@ -1040,6 +1040,9 @@ export function BinderScreen({
     editing && !studio && !walkthrough.copy && !moving && !tipOpen && !selectedSlotId && pickerCell === null && !!hintPage && pageHalfFull(hintPage) && width >= PHONE_MAX_WIDTH,
   );
   const editorHint = pocketHint.copy ? pocketHint : pageHint.copy ? pageHint : null;
+  // The move banner, once (owner, 2026-11-28): Got it retires it for good on this device. A move is
+  // still left by tapping the card again, Escape, or landing it.
+  const moveHint = useEditorHint('move', !!moving);
   /**
    * WHERE THE HINT CARD SITS (owner, 2026-11-05): just above the thing it names. The pocket bar
    * sits on the top edge of the selected pocket, so the card hangs above that pocket; the page
@@ -4676,12 +4679,15 @@ export function BinderScreen({
             </View>
           </View>
         ) : null}
-        {moving ? (
+        {moving && moveHint.copy ? (
           <View style={[EYEDROPPER_BANNER, { left: 12 + (artworkDocked ? artworkWidth : 0), right: 12 + (pickerDocked ? pickerWidth : 0) }]} pointerEvents="box-none">
             <View style={styles.moveBanner} testID="move-banner">
-              <Text style={styles.moveBannerText}>Tap a pocket on any page to move it there. A filled pocket trades places.</Text>
-              <Pressable onPress={() => setMoving(null)} hitSlop={8} accessibilityRole="button">
-                <Text style={[styles.moveBannerText, styles.moveBannerCancel]}>Cancel</Text>
+              <View style={styles.moveBannerWords}>
+                <Text style={styles.moveBannerText}>{moveHint.copy.title}</Text>
+                <Text style={[styles.moveBannerText, styles.moveBannerSub]}>{moveHint.copy.body}</Text>
+              </View>
+              <Pressable onPress={moveHint.dismiss} hitSlop={8} accessibilityRole="button" testID="move-banner-done" style={styles.moveBannerDone}>
+                <Text style={[styles.moveBannerText, styles.moveBannerCancel]}>Got it</Text>
               </Pressable>
             </View>
           </View>
@@ -5130,6 +5136,9 @@ const styles = StyleSheet.create({
   },
   moveBannerText: { color: Palette.accentText, fontSize: FontSize.label, fontWeight: Weight.semibold },
   moveBannerCancel: { textDecorationLine: 'underline' },
+  moveBannerWords: { flex: 1, minWidth: 0, gap: 2 },
+  moveBannerSub: { fontWeight: Weight.regular },
+  moveBannerDone: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   /** Above the page (60) and the ring (65), below the docks (70): it must never cover a panel. */
   // Above the docks (70) and the Theme button's veil (75): the words must never sit in the dim.
   // Wide screens: top right, beside the page rather than over its top row.

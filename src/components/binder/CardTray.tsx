@@ -155,12 +155,15 @@ export const TrayChip = memo(function TrayChip({
   ghostX,
   ghostY,
   removeOnlyArmed,
+  upOnly = false,
   size,
 }: {
   /** The hand (MIC-017): an exact card size from its layout, instead of S or L. */
   size?: { w: number; h: number };
   /** The hand (MIC-017): the × shows only on the armed card, not on all 24. */
   removeOnlyArmed?: boolean;
+  /** The phone hand's pages (owner, 2026-11-28): only an upward drag picks the card up; sideways is a page turn. */
+  upOnly?: boolean;
   slot: DemoSlot;
   large: boolean;
   armed: boolean;
@@ -173,9 +176,10 @@ export const TrayChip = memo(function TrayChip({
   ghostY: SharedValue<number>;
 }) {
   const gesture = useMemo(() => {
-    const pan = Gesture.Pan()
-      .activeOffsetX([-8, 8])
-      .activeOffsetY([-8, 8])
+    const pan = upOnly
+      ? Gesture.Pan().activeOffsetY([-8, 8]).failOffsetX([-14, 14])
+      : Gesture.Pan().activeOffsetX([-8, 8]).activeOffsetY([-8, 8]);
+    pan
       .onStart((e) => {
         ghostOn.value = 1;
         ghostX.value = e.absoluteX;
@@ -197,7 +201,7 @@ export const TrayChip = memo(function TrayChip({
       runOnJS(onArm)(armed ? null : slot.id);
     });
     return Gesture.Exclusive(pan, tap);
-  }, [slot, armed, onArm, onDragStart, onDrop, ghostOn, ghostX, ghostY]);
+  }, [slot, armed, upOnly, onArm, onDragStart, onDrop, ghostOn, ghostX, ghostY]);
 
   return (
     <View style={size ? null : styles.chipWrap}>

@@ -4,6 +4,7 @@
  * once the user is paid again. Renders null whenever there's nothing to say (the common case), so
  * it's safe to mount above every screen. See docs/PRO-TRIALS.md.
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -28,6 +29,23 @@ export function ProStatusBanner() {
   const trial = useTrial();
   const isPaid = tier === 'pro' || tier === 'vip';
   const [pickerOpen, setPickerOpen] = useState(false);
+  // "Got it" on the trial line (owner, 2026-11-28: banners seen every time are annoying). It hides the
+  // calm "N days left" line on this device; the last three days and every lock warning still show.
+  // null = not read yet; storage that throws reads as not dismissed.
+  const [gotIt, setGotIt] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    AsyncStorage.getItem(TRIAL_LINE_KEY)
+      .then((v) => live && setGotIt(v === '1'))
+      .catch(() => live && setGotIt(false));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const retireTrialLine = () => {
+    setGotIt(true);
+    AsyncStorage.setItem(TRIAL_LINE_KEY, '1').catch(() => {});
+  };
 
   // Stale count from a prior session is gated by the `!isSignedIn` return below, so there's no
   // sync reset here (which would be a set-state-in-effect).
@@ -67,7 +85,7 @@ export function ProStatusBanner() {
 
   // Priority: reclaim warning (time-critical) → locked note → trial countdown. `pick` adds the
   // "choose which to keep" action (only on the over-cap-with-live-excess cases).
-  let body: { text: string; cta: string; pick?: boolean } | null = null;
+  let body: { text: string; cta: string; pick?: boolean; soft?: boolean } | null = null;
 
   if (trial.isDowngraded && liveExcess > 0) {
     // Over cap after a downgrade — excess will be archived at grace end.
@@ -113,10 +131,12 @@ export function ProStatusBanner() {
             ? `${days} of your PRO trial left. Keep your binders and unlimited pages with a plan.`
             : `You are on the PRO trial, ${days} left. Subscribe any time to keep it when it ends.`,
       cta: ending ? 'See plans' : 'Make it permanent',
+      soft: !ending && liveExcess === 0,
     };
   }
 
   if (!body) return null;
+  if (body.soft && gotIt !== false) return null;
 
   // The over-cap set the picker chooses among: the user's own live, non-demo binders.
   const ownLive = userBinders.filter((b) => !b.isDemo).map((b) => ({ id: b.id, title: b.title }));
@@ -142,6 +162,13 @@ export function ProStatusBanner() {
             {body.cta}
           </ThemedText>
         </Pressable>
+        {body.soft ? (
+          <Pressable onPress={retireTrialLine} hitSlop={8} accessibilityRole="button" testID="trial-line-got-it" style={styles.gotIt}>
+            <ThemedText type="smallBold" style={styles.pickLink}>
+              Got it
+            </ThemedText>
+          </Pressable>
+        ) : null}
       </View>
       {pickerOpen ? (
         <KeepBindersModal
@@ -176,4 +203,7 @@ const styles = StyleSheet.create({
   },
   btnText: { color: Palette.accentText, fontSize: FontSize.label },
   dim: { opacity: 0.7 },
+  gotIt: { minHeight: 44, justifyContent: 'center' },
 });
+
+const TRIAL_LINE_KEY = 'michi.trialLine.gotIt';

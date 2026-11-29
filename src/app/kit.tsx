@@ -8,6 +8,12 @@
  *
  * Production builds redirect home: this is a review surface, not a page.
  */
+import { useRef } from 'react';
+import { useSharedValue } from 'react-native-reanimated';
+
+import { HandTray } from '@/components/binder/HandTray';
+import { useImageManifest } from '@/lib/catalogConfig';
+import type { DemoSlot } from '@/data/binderTypes';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 
 import { DEV_MODE } from '@/lib/devMode';
@@ -24,7 +30,7 @@ const SORTS = ['Number', 'Rarity', 'Value', 'Artist', 'Name'] as const;
 export default function KitGallery() {
   // A dev build, or a browser in dev mode (?dev=1), so the owner can see the kit on a preview.
   if (!__DEV__ && !DEV_MODE) return <Redirect href="/" />;
-  return <Gallery />;
+  return <KitOrHand />;
 }
 
 function Gallery() {
@@ -228,3 +234,51 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   brand: { fontSize: TypeScale.body, fontWeight: '800' },
 });
+
+/** ?hand=N: the editor's hand alone with N cards, for phone review shots (MIC-017, 2026-11-28). */
+function KitOrHand() {
+  const params = useLocalSearchParams<{ hand?: string }>();
+  const n = Number(params.hand ?? 0);
+  return n > 0 ? <HandPreview n={Math.min(60, n)} /> : <Gallery />;
+}
+
+const PREVIEW_IDS = ['246688', '523867', '523880', '542884', '676035', '684413', '87408', '87427', '89171'];
+
+function HandPreview({ n }: { n: number }) {
+  useImageManifest();
+  const ghostOn = useSharedValue(0);
+  const ghostX = useSharedValue(0);
+  const ghostY = useSharedValue(0);
+  const trayRef = useRef<View>(null);
+  const [armed, setArmed] = useState<string | null>(null);
+  const slots: DemoSlot[] = Array.from({ length: n }, (_, i) => ({
+    id: `hand-${i}`,
+    row: 0,
+    col: i,
+    rowSpan: 1,
+    colSpan: 1,
+    type: 'card',
+    cardId: PREVIEW_IDS[i % PREVIEW_IDS.length],
+  }));
+  return (
+    <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#f3f3f0' }} testID="kit-hand">
+      <HandTray
+        slots={slots}
+        armedId={armed}
+        onArm={setArmed}
+        onDragStart={() => console.log('[kit-hand] drag start')}
+        onDrop={() => {}}
+        onRemove={() => {}}
+        onClear={() => {}}
+        onSuggest={() => {}}
+        onSearch={() => {}}
+        ghostOn={ghostOn}
+        ghostX={ghostX}
+        ghostY={ghostY}
+        trayRef={trayRef}
+        onHeight={() => {}}
+        tools={false}
+      />
+    </View>
+  );
+}

@@ -8,11 +8,13 @@
  *   pocket-bar  the first time a card is selected: what the bar over it does.
  *   page-bar    the first time a page is about half full: the bar along its bottom edge dresses it.
  *               Wide screens only (owner, 2026-10-30): on a phone the card and the bar are a screen apart.
+ *   move        the first time a card is armed to move (Move, or a tap on a hand card): where it can go.
+ *               Owner, 2026-11-28: "annoying to see it every time"; it was the Cancel banner on every move.
  *
  * Each hint rings the control it names and says one sentence about it. Pure, so `node --test` can
  * hold the copy to the house rules (short, no em-dashes). The hook is hooks/use-editor-hint.ts.
  */
-export type EditorHintId = 'pocket-bar' | 'page-bar';
+export type EditorHintId = 'pocket-bar' | 'page-bar' | 'move' | 'swap-tip';
 
 export interface EditorHintCopy {
   title: string;
@@ -23,6 +25,15 @@ export const EDITOR_HINTS: Record<EditorHintId, EditorHintCopy> = {
   'pocket-bar': {
     title: 'This bar acts on the card you picked',
     body: 'Try Fill page to build the page around this card.',
+  },
+  // The first-visit tip (B1-A), once per device since 2026-11-28 (owner: make it Got it).
+  'swap-tip': {
+    title: 'Tap any card to swap it.',
+    body: 'Drag cards between pockets to arrange the page.',
+  },
+  move: {
+    title: 'Tap a pocket on any page to move it',
+    body: 'A filled pocket trades places. Tap the card again to put it back.',
   },
   'page-bar': {
     title: 'Dress the page',

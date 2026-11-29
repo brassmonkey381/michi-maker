@@ -7,6 +7,11 @@
  * the Complete-page fills sent here instead of into pockets), Search (the card browser, each pick
  * lands in the hand), and Clear.
  *
+ * PAGES ON A PHONE (owner 2026-11-28, pick A of four mock-ups): 24 overlapped cards were too small
+ * to read, so a phone shows 4 cards at a time at about twice the size, the edge of the 5th showing,
+ * and turns pages with ‹ › or a sideways swipe; a card is picked up by dragging it UP. If the swipe
+ * fights the drag, the owner's fallback is buttons only (drop the GestureDetector below).
+ *
  * ON A PHONE (owner 2026-11-10, iPhone): the hand is part of the page, not a band under it: no
  * divider, no panel colour, and its controls (Hand · N, Suggest, Search, Clear) fold behind a
  * chevron at its bottom-right. They fold away by themselves when cards arrive (a search or a
@@ -35,7 +40,8 @@ export function useHandTools(n: number): [boolean, (v: boolean | ((t: boolean) =
   return [tools, setTools];
 }
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import type { SharedValue } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { runOnJS, type SharedValue } from 'react-native-reanimated';
 
 import { TrayChip } from '@/components/binder/CardTray';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
@@ -47,6 +53,11 @@ const CARDS_H_DESKTOP = 200;
 /** Desktop: the most the hand's cards may grow to when the window has free room below the page. */
 const CARDS_H_DESKTOP_MAX = 640;
 const CARDS_H_PHONE = 150;
+/** The phone hand's pages: cards per page, the gap, how much of the next card shows, the tallest card. */
+const PER_PAGE = 4;
+const PAGE_GAP = 8;
+const PEEK = 22;
+const PAGED_MAX_H = 112;
 /** How far a hovered or picked card rises out of the hand. */
 const LIFT = 14;
 /**
@@ -154,6 +165,30 @@ export function HandTray({
   const bare = phone && !tools && n === 0;
   const showCards = phone ? true : open;
   const L = useMemo(() => handLayout(ordered.length, areaW, cardsH), [ordered.length, areaW, cardsH]);
+  // The phone's pages. The page index is clamped, not reset, as cards come and go.
+  const [handPage, setHandPage] = useState(0);
+  const pages = Math.max(1, Math.ceil(n / PER_PAGE));
+  const pageNow = Math.min(handPage, pages - 1);
+  const peek = pages > 1 && pageNow < pages - 1;
+  const pagedW = areaW > 0 ? Math.floor((areaW - (PER_PAGE - 1) * PAGE_GAP - (pages > 1 ? PEEK : 0)) / PER_PAGE) : 0;
+  const pagedH = Math.min(PAGED_MAX_H, Math.round((pagedW * 78) / 56));
+  const pagedCardW = Math.round((pagedH * 56) / 78);
+  const shown = ordered.slice(pageNow * PER_PAGE, pageNow * PER_PAGE + PER_PAGE);
+  const rowW = shown.length * pagedCardW + Math.max(0, shown.length - 1) * PAGE_GAP;
+  const rowLeft = pages > 1 ? 0 : Math.max(0, Math.floor((areaW - rowW) / 2));
+  const turn = (d: number) => setHandPage(Math.max(0, Math.min(pages - 1, pageNow + d)));
+  const swipe = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-20, 20])
+        .failOffsetY([-14, 14])
+        .onEnd((e) => {
+          if (e.translationX <= -40) runOnJS(turn)(1);
+          else if (e.translationX >= 40) runOnJS(turn)(-1);
+        }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pageNow, pages],
+  );
   // THE FREE PATH (owner, 2026-11-11): Deal (type, artist, lines) is how a free account fills the
   // hand; Suggest is theme, similarity and palette. Desktop: beside Suggest. Phone: its own row.
   const dealRow = quick?.length ? (
@@ -219,6 +254,76 @@ export function HandTray({
           <Text style={styles.empty}>
             Tap Suggest to deal cards, then drag them into pockets.
           </Text>
+        ) : phone ? (
+          <GestureDetector gesture={swipe}>
+            <View ref={areaRef} style={styles.area} onLayout={(e) => setAreaW(Math.floor(e.nativeEvent.layout.width) - 2 * Spacing.three)} testID="hand-cards">
+              <View style={{ height: LIFT + pagedH, overflow: 'hidden' }}>
+                {pagedCardW > 0
+                  ? shown.map((slot, k) => {
+                      const marked = !!markedIds?.has(slot.id);
+                      const up = slot.id === armedId || marked;
+                      return (
+                        <View key={slot.id} style={[styles.card, { left: rowLeft + k * (pagedCardW + PAGE_GAP), top: LIFT, zIndex: up ? 100 : k, transform: [{ translateY: up ? -LIFT : 0 }] }]}>
+                          <TrayChip
+                            slot={slot}
+                            large={false}
+                            size={{ w: pagedCardW, h: pagedH }}
+                            removeOnlyArmed
+                            upOnly
+                            armed={slot.id === armedId || marked}
+                            onArm={onArm}
+                            onDragStart={onDragStart}
+                            onDrop={onDrop}
+                            onRemove={onRemove}
+                            ghostOn={ghostOn}
+                            ghostX={ghostX}
+                            ghostY={ghostY}
+                          />
+                        </View>
+                      );
+                    })
+                  : null}
+                {peek && pagedCardW > 0 ? (
+                  <View pointerEvents="none" style={[styles.card, styles.peek, { left: PER_PAGE * (pagedCardW + PAGE_GAP), top: LIFT }]}>
+                    <TrayChip
+                      slot={ordered[(pageNow + 1) * PER_PAGE]}
+                      large={false}
+                      size={{ w: pagedCardW, h: pagedH }}
+                      removeOnlyArmed
+                      armed={false}
+                      onArm={onArm}
+                      onDragStart={onDragStart}
+                      onDrop={onDrop}
+                      onRemove={onRemove}
+                      ghostOn={ghostOn}
+                      ghostX={ghostX}
+                      ghostY={ghostY}
+                    />
+                  </View>
+                ) : null}
+              </View>
+              {pages > 1 ? (
+                <View style={styles.pager} testID="hand-pager">
+                  <Pressable onPress={() => turn(-1)} disabled={pageNow === 0} accessibilityRole="button" accessibilityLabel="Previous cards" style={[styles.pagerBtn, pageNow === 0 && styles.pagerOff]} testID="hand-prev">
+                    <Text style={styles.pagerArrow}>‹</Text>
+                  </Pressable>
+                  <View style={styles.pagerMid}>
+                    {pages <= 8 ? (
+                      <View style={styles.dots}>
+                        {Array.from({ length: pages }, (_, i) => (
+                          <View key={i} style={[styles.dot, i === pageNow && styles.dotOn]} />
+                        ))}
+                      </View>
+                    ) : null}
+                    <Text style={styles.pagerText}>{`${pageNow * PER_PAGE + 1}-${pageNow * PER_PAGE + shown.length} of ${n}`}</Text>
+                  </View>
+                  <Pressable onPress={() => turn(1)} disabled={pageNow === pages - 1} accessibilityRole="button" accessibilityLabel="Next cards" style={[styles.pagerBtn, pageNow === pages - 1 && styles.pagerOff]} testID="hand-next">
+                    <Text style={styles.pagerArrow}>›</Text>
+                  </Pressable>
+                </View>
+              ) : null}
+            </View>
+          </GestureDetector>
         ) : (
           <View ref={areaRef} style={styles.area} onLayout={(e) => setAreaW(Math.floor(e.nativeEvent.layout.width) - 2 * Spacing.three)} testID="hand-cards">
             <View style={{ width: L.width, height: L.height + LIFT, alignSelf: 'center' }}>
@@ -341,6 +446,16 @@ const styles = StyleSheet.create({
   empty: { fontSize: FontSize.sm, color: Palette.muted, lineHeight: 17, paddingHorizontal: Spacing.three, paddingBottom: Spacing.two },
   area: { paddingHorizontal: Spacing.three },
   card: { position: 'absolute' },
+  peek: { opacity: 0.55 },
+  pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two, paddingTop: 4, paddingBottom: 2 },
+  pagerBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: Palette.hairline },
+  pagerOff: { opacity: 0.35 },
+  pagerArrow: { fontSize: 22, lineHeight: 24, color: Palette.ink, fontWeight: Weight.bold },
+  pagerMid: { flex: 1, alignItems: 'center', gap: 4 },
+  dots: { flexDirection: 'row', gap: 6 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Palette.hairline },
+  dotOn: { backgroundColor: Palette.accent },
+  pagerText: { fontSize: FontSize.label, color: Palette.muted },
   dealRowPhone: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.two, gap: 4 },
   notePhone: { fontSize: FontSize.sm, color: Palette.muted },
   quick: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: Spacing.two, marginRight: Spacing.one, borderRightWidth: 1, borderRightColor: Palette.hairline },

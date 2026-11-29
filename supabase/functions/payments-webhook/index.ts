@@ -461,7 +461,14 @@ Deno.serve(async (req: Request) => {
                 user_id: userId,
                 app: tcgscan ? 'tcgscan' : 'michi',
                 name: 'trial.start',
-                props: { surface: 'checkout', via: 'stripe', lookup_key: sub.items?.data?.[0]?.price?.lookup_key ?? null },
+                // MIC-073: every holiday checkout also carries checkout_trial, so it lands here.
+                // `holiday` lets the funnels tell a holiday trial from a 3-day one (owner, 2026-11-27).
+                props: {
+                  surface: 'checkout',
+                  via: 'stripe',
+                  lookup_key: sub.items?.data?.[0]?.price?.lookup_key ?? null,
+                  ...(sub.metadata?.holiday_trial === 'true' ? { holiday: true } : {}),
+                },
                 session_id: null,
               });
             } catch (e) {

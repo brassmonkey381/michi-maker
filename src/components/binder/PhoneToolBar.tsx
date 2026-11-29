@@ -1,6 +1,6 @@
 /**
  * THE PHONE EDITOR'S TOOL BAR (owner, 2026-11-05, picking option C from the phone mock-ups): one
- * row at the bottom of the screen, in thumb reach, with the next action raised in the middle.
+ * row at the bottom of the screen, in thumb reach, with the next action filled in the middle.
  * The header above it drops to one row, so the page gets the height the old tool rows took.
  *
  *   Add      opens the card browser on the first empty pocket of this page. Cards and your own
@@ -87,7 +87,7 @@ export function PhoneToolBar({
         <Pressable
           onPress={onComplete}
           disabled={completeDisabled}
-          hitSlop={6}
+          hitSlop={8}
           accessibilityRole="button"
           accessibilityState={{ disabled: completeDisabled }}
           accessibilityLabel="Complete this page: fill the empty pockets from the cards already here"
@@ -154,7 +154,8 @@ const styles = StyleSheet.create({
     // five pads span a small phone edge to edge; Complete's column is a little wider.
     justifyContent: 'space-between',
     gap: 6,
-    paddingTop: 6,
+    // Slimmer since 2026-11-29 (owner): pads 34 to 30, top padding 6 to 3. hitSlop keeps the taps at 44.
+    paddingTop: 3,
     paddingHorizontal: 8,
     borderTopWidth: 1,
     borderTopColor: Palette.hairline,
@@ -163,7 +164,7 @@ const styles = StyleSheet.create({
   },
   corner: { position: 'absolute', right: 10, bottom: '100%', marginBottom: 6 },
   tab: { flex: 1, minWidth: 0, alignItems: 'center', gap: 2, paddingVertical: 2 },
-  icon: { alignSelf: 'stretch', height: 34, borderRadius: Radius.control, backgroundColor: Palette.accentSoft, alignItems: 'center', justifyContent: 'center' },
+  icon: { alignSelf: 'stretch', height: 30, borderRadius: Radius.control, backgroundColor: Palette.accentSoft, alignItems: 'center', justifyContent: 'center' },
   iconOn: { backgroundColor: Palette.accent },
   count: {
     position: 'absolute',
@@ -182,17 +183,18 @@ const styles = StyleSheet.create({
   glyphOn: { color: Palette.accentText },
   word: { fontSize: FontSize.xs, fontWeight: Weight.semibold, color: Palette.ink2 },
   wordHot: { color: Palette.accent },
-  raisedWrap: { flex: 1.25, minWidth: 0, alignItems: 'center', gap: 2, marginTop: -18 },
+  // No longer raised (owner, 2026-11-29): its top edge lines up with the other pads; the accent fill marks it.
+  raisedWrap: { flex: 1.25, minWidth: 0, alignItems: 'center', gap: 2, paddingVertical: 2 },
   raised: {
     alignSelf: 'stretch',
-    height: 48,
-    borderRadius: 16,
+    height: 30,
+    borderRadius: Radius.control,
     backgroundColor: Palette.accent,
     alignItems: 'center',
     justifyContent: 'center',
     ...Shadows.page,
   },
   raisedOff: { opacity: 0.35 },
-  raisedGlyph: { fontSize: 24, lineHeight: 28, color: Palette.accentText },
+  raisedGlyph: { fontSize: 20, lineHeight: 22, color: Palette.accentText },
   pressed: { opacity: 0.6 },
 });

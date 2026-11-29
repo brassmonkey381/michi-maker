@@ -1043,6 +1043,8 @@ export function BinderScreen({
   // The move banner, once (owner, 2026-11-28): Got it retires it for good on this device. A move is
   // still left by tapping the card again, Escape, or landing it.
   const moveHint = useEditorHint('move', !!moving);
+  // The first-visit tip, once per device: Got it retires it for good (owner, 2026-11-28).
+  const swapTip = useEditorHint('swap-tip', tipOpen && editing && !walkthrough.copy);
   /**
    * WHERE THE HINT CARD SITS (owner, 2026-11-05): just above the thing it names. The pocket bar
    * sits on the top edge of the selected pocket, so the card hangs above that pocket; the page
@@ -4619,18 +4621,18 @@ export function BinderScreen({
             <WalkthroughBanner copy={walkthrough.copy} arrowX={ringRect.x + ringRect.width / 2 - ringLeft} onDismiss={walkthrough.dismiss} />
           </View>
         ) : null}
-        {tipOpen && editing && !walkthrough.copy ? (
+        {swapTip.copy ? (
           <View
             testID="firstrun-tip"
             style={[styles.firstRunTip, phone ? { bottom: 96 } : styles.firstRunTipWide]}
             pointerEvents="box-none">
             <View style={styles.firstRunTipCard}>
               <View style={styles.firstRunTipWords}>
-                <Text style={styles.firstRunTipTitle}>Tap any card to swap it.</Text>
-                <Text style={styles.firstRunTipBody}>Drag cards between pockets to arrange the page.</Text>
+                <Text style={styles.firstRunTipTitle}>{swapTip.copy.title}</Text>
+                <Text style={styles.firstRunTipBody}>{swapTip.copy.body}</Text>
               </View>
-              <Pressable onPress={() => setTipOpen(false)} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close tip" testID="firstrun-tip-close">
-                <Text style={styles.firstRunTipX}>✕</Text>
+              <Pressable onPress={() => { swapTip.dismiss(); setTipOpen(false); }} hitSlop={12} accessibilityRole="button" testID="firstrun-tip-close" style={styles.firstRunTipGotIt}>
+                <Text style={styles.firstRunTipX}>Got it</Text>
               </Pressable>
             </View>
           </View>
@@ -5148,7 +5150,8 @@ const styles = StyleSheet.create({
   firstRunTipWords: { flex: 1, gap: 2 },
   firstRunTipTitle: { color: Palette.surface, fontWeight: Weight.bold, fontSize: FontSize.md },
   firstRunTipBody: { color: Palette.surface, fontSize: FontSize.sm, lineHeight: 19 },
-  firstRunTipX: { color: Palette.surface, fontSize: 16, fontWeight: Weight.bold },
+  firstRunTipX: { color: Palette.surface, fontSize: FontSize.label, fontWeight: Weight.bold, textDecorationLine: 'underline' },
+  firstRunTipGotIt: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   walkthroughFloat: { position: 'absolute', width: 440, maxWidth: '92%', zIndex: 80 },
   flex: { flex: 1 },
   dismiss: { flex: 1, backgroundColor: Palette.scrim30 },

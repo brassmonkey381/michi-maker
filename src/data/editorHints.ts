@@ -14,7 +14,7 @@
  * Each hint rings the control it names and says one sentence about it. Pure, so `node --test` can
  * hold the copy to the house rules (short, no em-dashes). The hook is hooks/use-editor-hint.ts.
  */
-export type EditorHintId = 'pocket-bar' | 'page-bar' | 'move';
+export type EditorHintId = 'pocket-bar' | 'page-bar' | 'move' | 'swap-tip';
 
 export interface EditorHintCopy {
   title: string;
@@ -25,6 +25,11 @@ export const EDITOR_HINTS: Record<EditorHintId, EditorHintCopy> = {
   'pocket-bar': {
     title: 'This bar acts on the card you picked',
     body: 'Try Fill page to build the page around this card.',
+  },
+  // The first-visit tip (B1-A), once per device since 2026-11-28 (owner: make it Got it).
+  'swap-tip': {
+    title: 'Tap any card to swap it.',
+    body: 'Drag cards between pockets to arrange the page.',
   },
   move: {
     title: 'Tap a pocket on any page to move it',

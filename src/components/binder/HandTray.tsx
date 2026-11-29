@@ -305,12 +305,12 @@ export function HandTray({
               {/* Owner, 2026-11-28 (iPhone): the arrows float over the cards' edges, centred on them, so the
                   hand loses the pager row and nothing collides with the corner buttons. Only the dots stay below. */}
               {pages > 1 && pageNow > 0 ? (
-                <Pressable onPress={() => turn(-1)} accessibilityRole="button" accessibilityLabel="Previous cards" style={[styles.pagerBtn, styles.pagerLeft, { top: LIFT + pagedH / 2 - 22 }]} testID="hand-prev">
+                <Pressable onPress={() => turn(-1)} accessibilityRole="button" accessibilityLabel="Previous cards" style={[styles.pagerBtn, styles.pagerLeft, { top: LIFT + pagedH / 2 - 18 }]} hitSlop={4} testID="hand-prev">
                   <Text style={styles.pagerArrow}>‹</Text>
                 </Pressable>
               ) : null}
               {pages > 1 && pageNow < pages - 1 ? (
-                <Pressable onPress={() => turn(1)} accessibilityRole="button" accessibilityLabel="Next cards" style={[styles.pagerBtn, styles.pagerRight, { top: LIFT + pagedH / 2 - 22 }]} testID="hand-next">
+                <Pressable onPress={() => turn(1)} accessibilityRole="button" accessibilityLabel="Next cards" style={[styles.pagerBtn, styles.pagerRight, { top: LIFT + pagedH / 2 - 18 }]} hitSlop={4} testID="hand-next">
                   <Text style={styles.pagerArrow}>›</Text>
                 </Pressable>
               ) : null}
@@ -449,22 +449,23 @@ const styles = StyleSheet.create({
   pagerBtn: {
     position: 'absolute',
     zIndex: 200,
-    width: 44,
-    height: 44,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 22,
-    backgroundColor: 'rgba(20, 24, 33, 0.82)',
-    borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.9)',
+    borderRadius: 18,
+    // Owner, 2026-11-28: transparent blue, a little smaller. hitSlop keeps the 44px tap.
+    backgroundColor: 'rgba(59, 123, 234, 0.72)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
     shadowColor: '#000',
     shadowOpacity: 0.3,
     shadowRadius: 4,
     shadowOffset: { width: 0, height: 1 },
   },
-  pagerLeft: { left: 2 },
-  pagerRight: { right: 2 },
-  pagerArrow: { fontSize: 26, lineHeight: 28, color: '#ffffff', fontWeight: Weight.bold, marginTop: -2 },
+  pagerLeft: { left: 4 },
+  pagerRight: { right: 4 },
+  pagerArrow: { fontSize: 22, lineHeight: 24, color: '#ffffff', fontWeight: Weight.bold, marginTop: -2 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: 6, paddingBottom: 2 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Palette.hairlineStrong },
   dotOn: { backgroundColor: Palette.accent },

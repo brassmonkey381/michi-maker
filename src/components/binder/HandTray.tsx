@@ -302,24 +302,23 @@ export function HandTray({
                   </View>
                 ) : null}
               </View>
+              {/* Owner, 2026-11-28 (iPhone): the arrows float over the cards' edges, centred on them, so the
+                  hand loses the pager row and nothing collides with the corner buttons. Only the dots stay below. */}
+              {pages > 1 && pageNow > 0 ? (
+                <Pressable onPress={() => turn(-1)} accessibilityRole="button" accessibilityLabel="Previous cards" style={[styles.pagerBtn, styles.pagerLeft, { top: LIFT + pagedH / 2 - 22 }]} testID="hand-prev">
+                  <Text style={styles.pagerArrow}>‹</Text>
+                </Pressable>
+              ) : null}
+              {pages > 1 && pageNow < pages - 1 ? (
+                <Pressable onPress={() => turn(1)} accessibilityRole="button" accessibilityLabel="Next cards" style={[styles.pagerBtn, styles.pagerRight, { top: LIFT + pagedH / 2 - 22 }]} testID="hand-next">
+                  <Text style={styles.pagerArrow}>›</Text>
+                </Pressable>
+              ) : null}
               {pages > 1 ? (
-                <View style={styles.pager} testID="hand-pager">
-                  <Pressable onPress={() => turn(-1)} disabled={pageNow === 0} accessibilityRole="button" accessibilityLabel="Previous cards" style={[styles.pagerBtn, pageNow === 0 && styles.pagerOff]} testID="hand-prev">
-                    <Text style={styles.pagerArrow}>‹</Text>
-                  </Pressable>
-                  <View style={styles.pagerMid}>
-                    {pages <= 8 ? (
-                      <View style={styles.dots}>
-                        {Array.from({ length: pages }, (_, i) => (
-                          <View key={i} style={[styles.dot, i === pageNow && styles.dotOn]} />
-                        ))}
-                      </View>
-                    ) : null}
-                    <Text style={styles.pagerText}>{`${pageNow * PER_PAGE + 1}-${pageNow * PER_PAGE + shown.length} of ${n}`}</Text>
-                  </View>
-                  <Pressable onPress={() => turn(1)} disabled={pageNow === pages - 1} accessibilityRole="button" accessibilityLabel="Next cards" style={[styles.pagerBtn, pageNow === pages - 1 && styles.pagerOff]} testID="hand-next">
-                    <Text style={styles.pagerArrow}>›</Text>
-                  </Pressable>
+                <View style={styles.dots} testID="hand-pager" accessibilityLabel={`Cards ${pageNow * PER_PAGE + 1} to ${pageNow * PER_PAGE + shown.length} of ${n}`}>
+                  {pages <= 12
+                    ? Array.from({ length: pages }, (_, i) => <View key={i} style={[styles.dot, i === pageNow && styles.dotOn]} />)
+                    : null}
                 </View>
               ) : null}
             </View>
@@ -447,15 +446,28 @@ const styles = StyleSheet.create({
   area: { paddingHorizontal: Spacing.three },
   card: { position: 'absolute' },
   peek: { opacity: 0.55 },
-  pager: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two, paddingTop: 4, paddingBottom: 2 },
-  pagerBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, borderWidth: 1, borderColor: Palette.hairline },
-  pagerOff: { opacity: 0.35 },
-  pagerArrow: { fontSize: 22, lineHeight: 24, color: Palette.ink, fontWeight: Weight.bold },
-  pagerMid: { flex: 1, alignItems: 'center', gap: 4 },
-  dots: { flexDirection: 'row', gap: 6 },
-  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Palette.hairline },
+  pagerBtn: {
+    position: 'absolute',
+    zIndex: 200,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 22,
+    backgroundColor: 'rgba(20, 24, 33, 0.82)',
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.9)',
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 1 },
+  },
+  pagerLeft: { left: 2 },
+  pagerRight: { right: 2 },
+  pagerArrow: { fontSize: 26, lineHeight: 28, color: '#ffffff', fontWeight: Weight.bold, marginTop: -2 },
+  dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, paddingTop: 6, paddingBottom: 2 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Palette.hairlineStrong },
   dotOn: { backgroundColor: Palette.accent },
-  pagerText: { fontSize: FontSize.label, color: Palette.muted },
   dealRowPhone: { paddingHorizontal: Spacing.three, paddingBottom: Spacing.two, gap: 4 },
   notePhone: { fontSize: FontSize.sm, color: Palette.muted },
   quick: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: Spacing.two, marginRight: Spacing.one, borderRightWidth: 1, borderRightColor: Palette.hairline },

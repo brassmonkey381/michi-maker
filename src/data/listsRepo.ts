@@ -11,6 +11,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 
 import type { TradeRow, WantRow } from './collectionLists';
+import { fetchAllRows } from './pagedRows';
 
 const db = (): SupabaseClient | null => (supabase as unknown as SupabaseClient | null) ?? null;
 
@@ -22,15 +23,19 @@ export interface MyLists {
 export async function fetchMyLists(userId: string): Promise<MyLists> {
   const c = db();
   if (!c) return { wants: [], trades: [] };
+  // Paged: PostgREST caps an unranged select at 1000 rows, and "Want the rest" on a set binder
+  // passes that easily. Ordered by the key so no row is skipped or read twice between pages.
   const [w, t] = await Promise.all([
-    c.from('card_wants').select('card_id, quantity').eq('user_id', userId).limit(5000),
-    c.from('entry_trades').select('entry_id, quantity').eq('user_id', userId).limit(5000),
+    fetchAllRows<{ card_id: string; quantity: number }>((from, to) =>
+      c.from('card_wants').select('card_id, quantity').eq('user_id', userId).order('card_id', { ascending: true }).range(from, to),
+    ),
+    fetchAllRows<{ entry_id: string; quantity: number }>((from, to) =>
+      c.from('entry_trades').select('entry_id, quantity').eq('user_id', userId).order('entry_id', { ascending: true }).range(from, to),
+    ),
   ]);
-  if (w.error) throw new Error(w.error.message);
-  if (t.error) throw new Error(t.error.message);
   return {
-    wants: (w.data ?? []).map((r: { card_id: string; quantity: number }) => ({ cardId: r.card_id, quantity: r.quantity })),
-    trades: (t.data ?? []).map((r: { entry_id: string; quantity: number }) => ({ entryId: r.entry_id, quantity: r.quantity })),
+    wants: w.map((r) => ({ cardId: r.card_id, quantity: r.quantity })),
+    trades: t.map((r) => ({ entryId: r.entry_id, quantity: r.quantity })),
   };
 }
 

@@ -1,5 +1,6 @@
 // Run: in an empty folder outside this repo, npm i @electric-sql/pglite@0.2.17, then
-//   node <this file> <repo>\supabase\migrations\20261119120000_tcg035_pull_lists.sql
+//   node <this file> <repo>\supabase\migrations\20261119120000_tcg035_pull_lists.sql [later migrations...]
+// Pass 20261129120000_tcg035_undo_split_fix.sql after it: case 6 fails without the fix.
 // (PGlite is a test-only tool, deliberately not a dependency of this app.)
 // TCG-035: run the pull-list migration against a minimal copy of the schema in PGlite.
 import { PGlite } from '@electric-sql/pglite';
@@ -45,7 +46,7 @@ create function public.cap_stub() returns trigger language plpgsql as $$
 begin if new.card_id = 'CAP' and new.quantity = 1 then raise exception 'tier_cap_exceeded' using errcode = 'P0001'; end if; return new; end $$;
 create trigger cap_stub before insert on public.portfolio_entries for each row execute function public.cap_stub();
 `);
-await db.exec(fs.readFileSync(MIG, 'utf8'));
+for (const m of process.argv.slice(2)) await db.exec(fs.readFileSync(m, 'utf8'));
 await db.exec(`set test.uid = '${U}'`);
 
 // â”€â”€ fixture â”€â”€
@@ -143,4 +144,30 @@ await assert.rejects(db.query(`select public.commit_pull_list($1)`, [list]), /pu
 await db.exec(`set test.uid = ''`);
 await assert.rejects(db.query(`select public.commit_pull_list($1)`, [list]), /not signed in/);
 console.log('PASS 5 ownership: another account and a signed-out call are refused');
+// ── 6. a BiBo list: one row per COPY; lots of 2 and 3, every copy ticked, undo keeps every copy ──
+// (bug hunt 2026-11-29 #1: undo used to bring a split lot back as 1 copy and call the rest conflicts)
+await db.exec(`set test.uid = '${U}'`);
+await db.exec(`
+insert into public.storage_units (id, user_id, collection_id, name, kind) values ('bnd-9', '${U}', 'col-1', 'Target', 'binder');
+insert into public.portfolio_entries (id, collection_id, user_id, card_id, quantity, updated_at) values
+  ('P2', 'col-1', '${U}', 'cP2', 2, ${T0}), ('P3', 'col-1', '${U}', 'cP3', 3, ${T0});`);
+const bl = (await one(`insert into public.pull_lists (collection_id, target_unit_id, source) values ('col-1', 'bnd-9', 'bibo') returning id`)).id;
+let k = 0;
+for (const [entry, n] of [['P2', 2], ['P3', 3]]) {
+  for (let c = 0; c < n; c++, k++) {
+    await q(`insert into public.pull_list_items (list_id, entry_id, card_id, target_page, target_pos, target_rows, target_cols, checked_at)
+      values ($1, $2, $3, 1, $4, 3, 3, now())`, [bl, entry, 'c' + entry, k]);
+  }
+}
+const copies = async () => (await q(`select card_id, sum(quantity)::int n from public.portfolio_entries where card_id in ('cP2','cP3') group by card_id order by card_id`)).map((r) => r.card_id + ':' + r.n).join(' ');
+const pBefore = await q(`select * from public.portfolio_entries where id in ('P2','P3') order by id`);
+const r6 = (await one(`select public.commit_pull_list($1) as r`, [bl])).r;
+assert.equal(r6.moved, 5, JSON.stringify(r6));
+assert.equal(await copies(), 'cP2:2 cP3:3', 'commit kept every copy');
+const u6 = (await one(`select public.undo_pull_list($1) as r`, [r6.commit_id])).r;
+assert.deepEqual(u6.conflicts, [], JSON.stringify(u6));
+assert.equal(await copies(), 'cP2:2 cP3:3', 'undo lost copies');
+assert.deepEqual(strip(await q(`select * from public.portfolio_entries where id in ('P2','P3') order by id`)), strip(pBefore), 'undo did not restore the lots');
+assert.equal((await one(`select count(*)::int n from public.portfolio_entries where card_id in ('cP2','cP3')`)).n, 2, 'split copies left behind');
+console.log('PASS 6 split undo: lots of 2 and 3 come back whole, no conflicts');
 console.log('ALL PASSED');

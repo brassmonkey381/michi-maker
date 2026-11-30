@@ -11,7 +11,7 @@ import { holidayActive } from '@/data/holiday';
 import { useAuth } from '@/store/auth';
 
 const cache = new Map<string, Promise<HolidayStatus>>();
-const OFF: HolidayStatus = { active: false, eligible: false, onHolidayTrial: false, endsAt: null };
+const OFF: HolidayStatus = { active: false, eligible: false, onHolidayTrial: false, onTrial: false, endsAt: null };
 
 export function useHolidayTrial(): HolidayStatus & { loading: boolean } {
   const { user, isSignedIn } = useAuth();
@@ -34,7 +34,7 @@ export function useHolidayTrial(): HolidayStatus & { loading: boolean } {
   }, [on, uid]);
 
   if (!on) return { ...OFF, loading: false };
-  if (!uid) return { active: true, eligible: true, onHolidayTrial: false, endsAt: null, loading: false };
+  if (!uid) return { active: true, eligible: true, onHolidayTrial: false, onTrial: false, endsAt: null, loading: false };
   if (!state || state.uid !== uid) return { ...OFF, active: true, loading: true };
   return { ...state.status, loading: false };
 }

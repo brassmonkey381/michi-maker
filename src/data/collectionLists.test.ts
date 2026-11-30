@@ -5,6 +5,8 @@ import {
   applyPending,
   collectionTable,
   filterTable,
+  listsRetryMs,
+  loadedListsFor,
   nextPocketState,
   pocketStateOf,
   stepsFor,
@@ -95,6 +97,21 @@ test('a tap shows its target at once and never an in-between state, then settles
   const last = steps[2];
   assert.equal(unsettled(pending, last.owned, last.wanted, last.traded).size, 0);
   assert.equal(unsettled(pending, steps[1].owned, steps[1].wanted, steps[1].traded).size, 1);
+});
+
+test('lists that never loaded are not empty lists, so nothing may be written over them', () => {
+  const loaded = { userId: 'u1', wants: [{ cardId: 'c', quantity: 3 }], trades: [] };
+  assert.equal(loadedListsFor(null, 'u1'), null); // load failed or still running: not ready
+  assert.equal(loadedListsFor(loaded, 'u2'), null); // another account's lists
+  assert.equal(loadedListsFor(loaded, null), null); // signed out
+  assert.equal(loadedListsFor(loaded, 'u1'), loaded);
+});
+
+test('a failed lists load retries sooner first, then at most once a minute', () => {
+  assert.equal(listsRetryMs(1), 2000);
+  assert.equal(listsRetryMs(2), 4000);
+  assert.equal(listsRetryMs(3), 8000);
+  assert.equal(listsRetryMs(10), 60_000);
 });
 
 test('TRADE -> NO never flashes OWNED while the copy is being removed', () => {

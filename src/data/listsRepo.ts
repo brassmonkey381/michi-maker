@@ -11,6 +11,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 
 import type { TradeRow, WantRow } from './collectionLists';
+import { fetchAllRows } from './pagedRows';
 
 const db = (): SupabaseClient | null => (supabase as unknown as SupabaseClient | null) ?? null;
 
@@ -22,26 +23,33 @@ export interface MyLists {
 export async function fetchMyLists(userId: string): Promise<MyLists> {
   const c = db();
   if (!c) return { wants: [], trades: [] };
+  // Paged: PostgREST caps an unranged select at 1000 rows, and "Want the rest" on a set binder
+  // passes that easily. Ordered by the key so no row is skipped or read twice between pages.
   const [w, t] = await Promise.all([
-    c.from('card_wants').select('card_id, quantity').eq('user_id', userId).limit(5000),
-    c.from('entry_trades').select('entry_id, quantity').eq('user_id', userId).limit(5000),
+    fetchAllRows<{ card_id: string; quantity: number }>((from, to) =>
+      c.from('card_wants').select('card_id, quantity').eq('user_id', userId).order('card_id', { ascending: true }).range(from, to),
+    ),
+    fetchAllRows<{ entry_id: string; quantity: number }>((from, to) =>
+      c.from('entry_trades').select('entry_id, quantity').eq('user_id', userId).order('entry_id', { ascending: true }).range(from, to),
+    ),
   ]);
-  if (w.error) throw new Error(w.error.message);
-  if (t.error) throw new Error(t.error.message);
   return {
-    wants: (w.data ?? []).map((r: { card_id: string; quantity: number }) => ({ cardId: r.card_id, quantity: r.quantity })),
-    trades: (t.data ?? []).map((r: { entry_id: string; quantity: number }) => ({ entryId: r.entry_id, quantity: r.quantity })),
+    wants: w.map((r) => ({ cardId: r.card_id, quantity: r.quantity })),
+    trades: t.map((r) => ({ entryId: r.entry_id, quantity: r.quantity })),
   };
 }
 
-/** Add (or raise) wants. Upsert on (user_id, card_id), so a repeat never errors. */
-export async function addWants(userId: string, cardIds: string[], quantity = 1): Promise<void> {
+/**
+ * Add (or raise) wants. Upsert on (user_id, card_id), so a repeat never errors. `keepExisting`
+ * makes it insert-only: a card already wanted keeps its saved quantity (a Want tap never lowers 3 to 1).
+ */
+export async function addWants(userId: string, cardIds: string[], quantity = 1, keepExisting = false): Promise<void> {
   const c = db();
   if (!c || !cardIds.length) return;
   const now = new Date().toISOString();
   for (let i = 0; i < cardIds.length; i += 500) {
     const rows = cardIds.slice(i, i + 500).map((card_id) => ({ user_id: userId, card_id, quantity, updated_at: now }));
-    const { error } = await c.from('card_wants').upsert(rows, { onConflict: 'user_id,card_id' });
+    const { error } = await c.from('card_wants').upsert(rows, { onConflict: 'user_id,card_id', ignoreDuplicates: keepExisting });
     if (error) throw new Error(error.message);
   }
 }

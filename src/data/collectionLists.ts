@@ -181,6 +181,20 @@ export function applyPending(
   return { owned: o, wanted: w, traded: t };
 }
 
+/**
+ * The account's loaded lists, or null while they are not loaded (bug hunt 2026-11-29). A load that
+ * FAILED is not an empty list: until one load succeeds the lists are not ready and every write is
+ * refused, because a tap on a card that only looks unwanted would upsert quantity 1 over a saved 2.
+ */
+export function loadedListsFor<S extends { userId: string }>(snap: S | null, userId: string | null): S | null {
+  return snap && userId && snap.userId === userId ? snap : null;
+}
+
+/** How long to wait before retrying a failed lists load: 2 s, 4 s, 8 s, ... at most a minute. */
+export function listsRetryMs(failures: number): number {
+  return Math.min(60_000, 2000 * 2 ** Math.max(0, failures - 1));
+}
+
 /** The pending taps the real state has not reached yet (the others are done and drop out). */
 export function unsettled(
   pending: PendingMarks,

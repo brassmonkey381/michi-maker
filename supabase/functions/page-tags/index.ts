@@ -124,6 +124,7 @@ async function submit(db: SupabaseClient, ai: Anthropic, dataKey: string) {
 
   const requests: Anthropic.Messages.Batches.BatchCreateParams.Request[] = [];
   const pageHashes: Record<string, { h: string; b: string }> = {};
+  const emptied: string[] = [];
   for (const p of visible) {
     const mine = slots
       .filter((s) => s.page_id === p.id)
@@ -132,6 +133,7 @@ async function submit(db: SupabaseClient, ai: Anthropic, dataKey: string) {
     const pictures = mine.filter((s) => s.slot_type !== 'card').length;
     if (!pageCards.length && !pictures) {
       result.empty += 1;
+      if (oldHash.has(p.id)) emptied.push(p.id);
       done.push(p.id);
       continue;
     }
@@ -154,6 +156,13 @@ async function submit(db: SupabaseClient, ai: Anthropic, dataKey: string) {
         messages: [{ role: 'user', content: text }],
       } as Anthropic.Messages.MessageCreateParamsNonStreaming,
     });
+  }
+
+  // An emptied page has nothing left to describe, so its old tags go ("just latest", owner
+  // 2026-11-25). Otherwise search_binders still finds the binder by words the page no longer shows.
+  for (const part of chunks(emptied)) {
+    const { error } = await db.from('page_search_tags').delete().in('page_id', part);
+    if (error) throw new Error(`empty tags delete: ${error.message}`);
   }
 
   if (requests.length) {

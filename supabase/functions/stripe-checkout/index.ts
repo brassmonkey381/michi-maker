@@ -42,7 +42,7 @@ import { promoActive } from '../../../src/data/promo.ts';
 import { publishableKey, secretKey } from '../_shared/keys.ts';
 import { mintPrintCodes } from '../_shared/printCodes.ts';
 import { holidayEligible } from '../_shared/holiday.ts';
-import { referralCounts } from '../_shared/referralRule.ts';
+import { referralCounts, reusableReferralId } from '../_shared/referralRule.ts';
 import { HOLIDAY_CANCEL_NOTE, holidayTrialEnd } from '../../../src/data/holiday.ts';
 
 const CORS = {
@@ -733,15 +733,19 @@ Deno.serve(async (req: Request) => {
     const eligible = await holidayEligible(stripe, service, user.id, hm?.stripe_customer_id);
     // On a holiday trial right now? Drives the "cancelling ends PRO right away" warning.
     let onHolidayTrial = false;
+    // On ANY michi PRO/VIP Stripe trial (holiday or 3-day)? Such a member has paid nothing yet, so
+    // the subscriber thank-you pop-up is not theirs (MIC-073, owner 11-26: it is for paying subscribers).
+    let onTrial = false;
     if (hm?.stripe_customer_id) {
       try {
         const subs = await stripe.subscriptions.list({ customer: hm.stripe_customer_id, status: 'trialing', limit: 10 });
         onHolidayTrial = subs.data.some((s) => s.metadata?.holiday_trial === 'true');
+        onTrial = subs.data.some((s) => /^michi_(pro|vip)/.test(s.items?.data?.[0]?.price?.lookup_key ?? ''));
       } catch {
         // soft
       }
     }
-    return json(200, { active: true, eligible, onHolidayTrial, endsAt: new Date(end).toISOString() });
+    return json(200, { active: true, eligible, onHolidayTrial, onTrial, endsAt: new Date(end).toISOString() });
   }
 
   // ── Checkout ────────────────────────────────────────────────────────────
@@ -1055,7 +1059,7 @@ Deno.serve(async (req: Request) => {
    * subscription so the webhook can pay out: the referrer +1 print when the trial starts, both +1
    * on the first paid invoice. Only a trial checkout counts (that is the program: "every friend
    * who signs up for a trial"), and the trial check above already means "new to PRO here".
-   * One referral per invitee, ever: a second checkout reuses a pending row and never moves a
+   * One referral per invitee, ever: a second checkout reuses a pending or trialled row and never moves a
    * friend to a different inviter. FAIL-SOFT: nothing here may block a checkout.
    */
   let referralId: string | null = null;
@@ -1084,7 +1088,7 @@ Deno.serve(async (req: Request) => {
           .maybeSingle();
         const row = existing as { id: string; status: string } | null;
         if (row) {
-          if (row.status === 'pending') referralId = row.id;
+          referralId = reusableReferralId(row, true);
         } else {
           const { data: made } = await service
             .from('referrals')
@@ -1096,6 +1100,29 @@ Deno.serve(async (req: Request) => {
       }
     } catch (e) {
       console.error('referral not recorded', (e as Error).message);
+    }
+  }
+  // A friend who already started a referral and comes back (re-trials after cancelling a holiday
+  // trial, or pays without a trial after a cancelled 3-day one) keeps it on the new subscription,
+  // so their first payment still pays both sides ("If their friend pays, they each get another").
+  // Reuse only: a new row is still made only by a trial checkout above (referralRule.ts).
+  if (
+    !referralId &&
+    family === 'michi' &&
+    mode === 'subscription' &&
+    !founder &&
+    (TRIAL_FAMILY.michi.products as readonly string[]).includes(michiProduct) &&
+    !isBundleKey(lookupKey)
+  ) {
+    try {
+      const { data: existing } = await service
+        .from('referrals')
+        .select('id, status')
+        .eq('invitee_id', user.id)
+        .maybeSingle();
+      referralId = reusableReferralId(existing as { id: string; status: string } | null, checkoutTrial);
+    } catch (e) {
+      console.error('referral not reused', (e as Error).message);
     }
   }
 

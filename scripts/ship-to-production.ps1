@@ -1,3 +1,4 @@
+# LEGACY: not the production path. Use deploy-web.ps1 (it runs the caps and kit gates; this script does not).
 # SHIP WHATEVER IS CHECKED OUT: fast-forward main to it, then promote main to production.
 #
 # BEFORE SHIPPING (MIC-037): refresh the /sets pages' prices and commit the result:

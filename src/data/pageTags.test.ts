@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { cleanTags, MAX_PER_FACET, pageTagText, TAG_ART_STYLES, TAG_COLOURS, TAG_MOODS, TAG_SCHEMA, TAG_THEMES, tagTerms, usageCost } from './pageTags.ts';
@@ -52,4 +53,14 @@ test('cost per 1,000 pages is about a dime at the planned token sizes', () => {
   // ~1,000 system tokens served from cache, ~350 page tokens, ~90 output tokens per page.
   const perThousand = usageCost({ input: 350_000, cacheWrite: 1_000, cacheRead: 1_000_000, output: 90_000 });
   assert.ok(perThousand > 0.02 && perThousand < 0.1, String(perThousand));
+});
+
+test('an emptied page loses its old tags, so search stops finding it by them', () => {
+  // Owner 2026-11-25: "just latest". A page tagged "green, forest" and then emptied has no latest
+  // tags, so the submit run must delete its page_search_tags row, not only take it off the queue.
+  const src = readFileSync(new URL('../../supabase/functions/page-tags/index.ts', import.meta.url), 'utf8');
+  const emptyBranch = src.match(/if \(!pageCards\.length && !pictures\) \{([\s\S]*?)continue;/);
+  assert.ok(emptyBranch, 'the empty-page branch of submit() moved; update this test');
+  assert.match(emptyBranch[1], /emptied\.push\(p\.id\)/, 'the empty-page branch does not record the page for tag removal');
+  assert.match(src, /for \(const part of chunks\(emptied\)\) \{\s*const \{ error \} = await db\.from\('page_search_tags'\)\.delete\(\)\.in\('page_id', part\)/, 'emptied pages are never deleted from page_search_tags');
 });

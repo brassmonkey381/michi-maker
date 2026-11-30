@@ -87,7 +87,10 @@ export function CardBrowse({
   dock = false,
   dockExtra,
   resultsAsPages = false,
+  onCardTap,
 }: {
+  /** A plain tile tap, before the card sheet; return true to take it (the card lab, MIC-080). The eyedropper wins while armed. */
+  onCardTap?: (card: CatalogCard) => boolean;
   /** Smaller card tiles, more per row (MIC-017: the editor hand's search, desktop). */
   dense?: boolean;
   /** The S/M/L the browser opens at (the View toggle still changes it). Omit for the session size. */
@@ -548,7 +551,7 @@ export function CardBrowse({
          * the colour is two taps behind a modal that covers the very grid you are picking from —
          * which is not an eyedropper, it is a menu.
          */
-        onCardTap={armed ? (c: CatalogCard) => pickWithEyedropper(c.id) : undefined}
+        onCardTap={armed ? (c: CatalogCard) => pickWithEyedropper(c.id) : onCardTap}
         moreCardActions={armed ? undefined : moreCardActions}
         cardActions={
           armed

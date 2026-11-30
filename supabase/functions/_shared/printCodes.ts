@@ -89,12 +89,16 @@ export async function mintPrintCodes(stripe: Stripe, service: SupabaseClient, us
           ...(expires ? { expires_at: expires } : {}),
           metadata: { print_credit_id: row.id },
         } as unknown as Stripe.PromotionCodeCreateParams);
-        const { error: upErr } = await service
+        // .select() so a zero-row update (a parallel mint filled the row first) is seen: without
+        // it PostgREST answers "no error" and this live 100%-off code would go untracked.
+        const { data: took, error: upErr } = await service
           .from('print_credits')
           .update({ code, stripe_promotion_code_id: promo.id })
           .eq('id', row.id)
-          .is('code', null);
-        if (upErr) {
+          .is('code', null)
+          .select('id')
+          .maybeSingle();
+        if (upErr || !took) {
           // The row could not take it (a parallel mint got there first): retire this one.
           await stripe.promotionCodes.update(promo.id, { active: false }).catch(() => {});
         } else {

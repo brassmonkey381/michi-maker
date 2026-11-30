@@ -97,6 +97,25 @@ const TITLES: Record<keyof Groups, string> = {
   lapsed: 'Lapsed',
 };
 
+/**
+ * A holiday trial cancelled on the spot (MIC-073, 2026-11-29: @gabe cancelled 8 minutes in) ends its Stripe
+ * row at once, but pro_trials keeps the term granted at the start (Jan 1): it is the once-per-account ledger.
+ * That ledger row is not a running trial when the same account has a Stripe row granted within a day of the
+ * trial start that is cancelled and has already ended (the rule analytics-studio uses, ae51725).
+ */
+function cancelledEarly(t: LedgerRow, ents: LedgerRow[]): boolean {
+  const start = Date.parse(t.grantedAt);
+  return ents.some(
+    (e) =>
+      e.userId === t.userId &&
+      e.source === 'stripe' &&
+      !!e.cancelledAt &&
+      !!e.expiresAt &&
+      Date.parse(e.expiresAt) <= Date.now() &&
+      Math.abs(Date.parse(e.grantedAt) - start) < DAY_MS,
+  );
+}
+
 function group(rows: LedgerRow[]): { groups: Groups; mrrMinor: number; oneOffMinor: number; everTrialed: number } {
   const g: Groups = { trial: [], paying: [], oneoff: [], granted: [], lapsed: [] };
   const ents = rows.filter((r) => r.kind === 'entitlement');
@@ -108,6 +127,7 @@ function group(rows: LedgerRow[]): { groups: Groups; mrrMinor: number; oneOffMin
   // Live free trials, merged with their Stripe twin when there is one.
   for (const t of trials) {
     if (!t.expiresAt || Date.parse(t.expiresAt) < Date.now()) continue;
+    if (cancelledEarly(t, ents)) continue;
     const daysLeft = Math.max(0, Math.ceil((Date.parse(t.expiresAt) - Date.now()) / DAY_MS));
     const left = daysLeft === 0 ? 'ends today' : `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`;
     const s = stripeTrial.get(t.userId);

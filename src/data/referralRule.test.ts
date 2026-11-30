@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { referralCounts } from '../../supabase/functions/_shared/referralRule.ts';
+import { referralCounts, reusableReferralId } from '../../supabase/functions/_shared/referralRule.ts';
 
 const NOW = Date.parse('2026-12-05T12:00:00Z');
 const HOUR = 60 * 60 * 1000;
@@ -35,4 +35,24 @@ test('no open time, a future one, or one older than 90 days: no referral', () =>
   assert.equal(referralCounts({ ...base, openedAtMs: null }), false);
   assert.equal(referralCounts({ ...base, openedAtMs: NOW + DAY }), false);
   assert.equal(referralCounts({ ...base, openedAtMs: NOW - 91 * DAY }), false);
+});
+
+test('trial, cancel, re-trial: the re-trial carries the trialled referral, so the first payment pays out', () => {
+  const row = { id: 'r1', status: 'trialled' };
+  assert.equal(reusableReferralId(row, true), 'r1');
+});
+
+test('a cancelled trialist who later pays without a trial keeps the trialled referral', () => {
+  assert.equal(reusableReferralId({ id: 'r1', status: 'trialled' }, false), 'r1');
+});
+
+test('a pending referral rides only on a trial checkout', () => {
+  assert.equal(reusableReferralId({ id: 'r1', status: 'pending' }, true), 'r1');
+  assert.equal(reusableReferralId({ id: 'r1', status: 'pending' }, false), null);
+});
+
+test('a paid or voided referral is never reused, and no row means none', () => {
+  assert.equal(reusableReferralId({ id: 'r1', status: 'paid' }, true), null);
+  assert.equal(reusableReferralId({ id: 'r1', status: 'voided' }, false), null);
+  assert.equal(reusableReferralId(null, true), null);
 });

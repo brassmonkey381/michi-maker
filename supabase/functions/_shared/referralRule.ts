@@ -27,3 +27,21 @@ export function referralCounts(p: {
   if (opened > p.nowMs + 5 * 60 * 1000 || opened < p.nowMs - REFERRAL_MAX_AGE_MS) return false;
   return p.accountCreatedMs >= opened - REFERRAL_SLACK_MS;
 }
+
+/**
+ * Which existing referral row a new michi PRO/VIP checkout carries on its subscription (bug hunt
+ * 2026-11-29). A friend who started the trial (row 'trialled'), cancelled, and came back keeps it,
+ * on a re-trial or a paid checkout alike, so their first payment still pays both sides. A 'pending'
+ * row (the trial checkout never finished) rides only on a trial checkout, the program's door.
+ * 'paid' and 'voided' rows are spent. Granting twice is impossible either way: referral_mark_trialled
+ * moves only a pending row and referral_mark_paid only a pending or trialled one.
+ */
+export function reusableReferralId(
+  row: { id: string; status: string } | null | undefined,
+  trialCheckout: boolean,
+): string | null {
+  if (!row) return null;
+  if (row.status === 'trialled') return row.id;
+  if (row.status === 'pending' && trialCheckout) return row.id;
+  return null;
+}

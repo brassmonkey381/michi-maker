@@ -34,6 +34,19 @@ test('no pinned item names a plan or a price that is gone', () => {
   }
 });
 
+test('no item promises a holiday gift code to accounts that never got one', () => {
+  // MIC-074 decision (owner, 2026-11-26): "One code per account that existed at launch". The codes
+  // were granted once, by state/holiday-launch/grant-codes.mjs; nothing grants holiday_gift to a
+  // newer account, so the copy must not say every account gets one.
+  for (const e of CHANGELOG) {
+    for (const item of e.items) {
+      const words = `${item.head} ${item.body}`;
+      if (!/gift code|binder PDF code/i.test(words)) continue;
+      assert.doesNotMatch(words, /\bevery account\b(?! made before)/i, `"${item.head}" (${e.date}) says every account gets a gift code`);
+    }
+  }
+});
+
 test('featured is the smallest tier, and every featured item is pinned', () => {
   const featured = CHANGELOG.flatMap((e) => e.items.filter((i) => i.featured));
   // At most four (owner, 2026-11-18: "make the max 4 FEATURED").

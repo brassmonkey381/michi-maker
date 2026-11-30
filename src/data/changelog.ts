@@ -158,10 +158,10 @@ export const CHANGELOG: ChangelogEntry[] = [
       },
       {
         products: ['michi'],
-        head: 'A holiday gift code for every account',
+        head: 'A holiday gift code for every account made before Nov 26',
         kind: 'new',
         area: 'account',
-        body: 'Every account gets one free binder PDF code, good until Jan 31. Your codes, and whether each one is used, are on the “Invite Friends” page.',
+        body: 'Every signed-up account made before Nov 26 got one free binder PDF code, good until Jan 31. Your codes, and whether each one is used, are on the “Invite Friends” page.',
       },
       {
         products: ['michi'],

@@ -23,7 +23,7 @@ import { DialogCard } from '@/components/ui/DialogCard';
 import { ModalShell, type ModalAction } from '@/components/ui/modal/ModalShell';
 import { Checklist, Field, InlineButton, MoreOptions, PickerList, PriceLine, Segmented, ToggleRow, type CheckTone } from '@/components/ui/modal/ModalParts';
 import { Image } from 'expo-image';
-import { cardThumbUrl } from '@/lib/catalogConfig';
+import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
 import type { DemoPage } from '@/data/binderTypes';
 import { flag } from '@/lib/flags';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
@@ -1423,18 +1423,25 @@ const styles = StyleSheet.create({
  * not the binder page drawn small with its mat and margins.
  */
 function PaperSheet({ page, width }: { page: DemoPage; width: number }) {
+  // The card pictures resolve through the image manifest, module state the React Compiler cannot
+  // see: the URLs are taken in a memo keyed on the manifest's ready signal (as BinderGrid's slot
+  // does), or the first empty answer is kept and the sheet stays blank.
+  const manifestReady = useImageManifest();
   const cols = Math.max(1, page.cols);
   const rows = Math.max(1, page.rows);
   const pad = 3;
   const gap = 2;
   const cellW = (width - pad * 2 - gap * (cols - 1)) / cols;
   const cellH = (cellW * 88) / 63;
-  const at = new Map(page.slots.map((sl) => [`${sl.row},${sl.col}`, sl]));
+  const uris = useMemo(
+    () => new Map(page.slots.map((sl) => [`${sl.row},${sl.col}`, sl.cardId ? cardThumbUrl(sl.cardId, 245) : (sl.imageUrl ?? '')])),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [page.slots, manifestReady],
+  );
   const cells = [];
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
-      const sl = at.get(`${r},${c}`);
-      const uri = sl?.cardId ? cardThumbUrl(sl.cardId, 245) : sl?.imageUrl;
+      const uri = uris.get(`${r},${c}`);
       cells.push(
         uri ? (
           <Image key={`${r},${c}`} source={{ uri }} style={{ width: cellW, height: cellH, borderRadius: 2 }} contentFit="cover" />

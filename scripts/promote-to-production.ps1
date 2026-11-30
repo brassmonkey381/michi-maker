@@ -1,3 +1,4 @@
+# LEGACY: not the production path. Use deploy-web.ps1 (it runs the caps and kit gates; this script does not).
 # Promote what is on development to production: push main, then deploy the
 # Vercel production build (the same thing `npm run deploy` runs).
 #

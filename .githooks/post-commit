@@ -5,7 +5,8 @@
 # commit is by definition work that is ready to be looked at. This replaced a Claude Code Stop
 # hook that pushed only when the whole tree was clean, which meant that with two sessions in one
 # checkout a finished commit could sit unpushed for hours because the other session had a file
-# open. Production is untouched: michi-maker.com moves only through scripts/promote-to-production.ps1.
+# open. Production is untouched: michi-maker.com moves only through deploy-web.ps1 (check:caps + check:kit
+# gates, then vercel --prod), run from a queued state/ship-*.ps1 after Brian says "ship <item>".
 #
 # Wired with:  git config core.hooksPath .githooks
 branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)

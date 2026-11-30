@@ -49,6 +49,8 @@ import { usePriceSummaryWhen } from '@/lib/prices';
 import { ThemedView } from '@/components/themed-view';
 import { BinderSurface, FontSize, Palette, Radius, Weight } from '@/constants/theme';
 import { flag } from '@/lib/flags';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Field, MoreOptions, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
 
 /** MIC-017 binder-book ('dev' flag): the viewer is a book on a desk; a slim page count replaces the filmstrip. */
 const BOOK_FLAG = flag('binder-book');
@@ -83,6 +85,8 @@ import { useTheme } from '@/hooks/use-theme';
 
 /** MIC-017 B5-A ('dev'): Settings in two tabs. */
 const SETTINGS_TABS = flag('settings-tabs');
+/** MIC-086 ('dev'): the settings sheet on the one modal shell (toggle rows, segmented, folds). */
+const MODAL_SHELL = flag('modal-shell');
 
 /** Which slot a rendered grid occupies — lets the caller wire the right handlers/refs per grid.
  *  'partner' is the facing page of a double-sided spread: fully interactive in edit mode (the
@@ -1535,7 +1539,87 @@ export function BinderPages({
           The page title went the same way, upward: it is the column label now (see the
           `label` passed to SpreadColumn), which already said "Page 1" in the same place. One
           line instead of two, and the name sits on the page it names. */}
-      {settingsOpen ? (
+      {settingsOpen && MODAL_SHELL ? (
+        <ModalShell
+          title={settingsExtras ? 'Settings' : 'View'}
+          subtitle="Changes save as you go."
+          onClose={() => onCloseSettings?.()}
+          testID="settings-v2"
+          primary={{ label: 'Done', onPress: () => onCloseSettings?.(), testID: 'settings-v2-done' }}>
+          {settingsExtras ? (
+            <Segmented<'binder' | 'view'>
+              value={settingsTab}
+              options={[{ value: 'binder', label: 'This binder' }, { value: 'view', label: 'My view' }]}
+              onChange={setSettingsTab}
+              testID="settings-v2-tabs"
+            />
+          ) : null}
+          {settingsExtras && settingsTab === 'binder' ? (
+            <>
+              {settingsActions ? (
+                <Field label="This page">
+                  <View style={styles.settingsRowControls}>{settingsActions}</View>
+                </Field>
+              ) : null}
+              {settingsExtras}
+              {toolPills ? <View style={styles.settingsRowControls}>{toolPills}</View> : null}
+              {phone && autoFlip ? (
+                <Field label="Autoplay">
+                  <View style={styles.settingsRowControls}>{autoFlip}</View>
+                </Field>
+              ) : null}
+            </>
+          ) : (
+            <>
+              {settingsExtras ? null : (
+                <>
+                  {settingsActions ? <View style={styles.settingsRowControls}>{settingsActions}</View> : null}
+                  {toolPills ? <View style={styles.settingsRowControls}>{toolPills}</View> : null}
+                  {phone && autoFlip ? (
+                    <Field label="Autoplay">
+                      <View style={styles.settingsRowControls}>{autoFlip}</View>
+                    </Field>
+                  ) : null}
+                </>
+              )}
+              {ownedCards ? (
+                <Field label="Collection" hint="Only on your screen; not saved in the binder.">
+                  <View style={styles.settingsRowControls}>
+                    <OwnedPriceToggles owned={showOwned} onOwned={setShowOwned} labels={labelsProp ?? ownLabels} compact />
+                    <WantRestButton cardIds={binder.pages.flatMap(pageCardIds)} owned={ownedCards} />
+                  </View>
+                </Field>
+              ) : null}
+              {canDoubleSide ? <ToggleRow label="Double-sided" detail="Pages face each other as a spread." value={doubleSided} onChange={() => toggleDoubleSided()} /> : null}
+              {count > 1 && !phone ? (
+                <Field label="Page list">
+                  <Segmented<'bottom' | 'left'>
+                    value={railLeft ? 'left' : 'bottom'}
+                    options={[{ value: 'bottom', label: 'Below the page' }, { value: 'left', label: 'On the left' }]}
+                    onChange={(v) => view.setPref('navDock', v)}
+                    testID="settings-v2-nav"
+                  />
+                </Field>
+              ) : null}
+              {swipeNav && count > 1 ? <ToggleRow label="Page strip" detail="Thumbnails of every page under the binder." value={phoneStrip} onChange={setPhoneStrip} testID="settings-v2-strip" /> : null}
+              {phone ? null : (
+                <>
+                  <ToggleRow label="Card labels" detail="Names and numbers under each card." value={labelsOn} onChange={setLabelsOn} testID="settings-v2-labels" />
+                  {labelsOn ? (
+                    <MoreOptions title="Which labels" testID="settings-v2-fields">
+                      <CaptionFieldRow enabled={labelsOn} fields={labelFields} onToggleField={toggleLabelField} />
+                    </MoreOptions>
+                  ) : null}
+                </>
+              )}
+              {viewerIsOwner ? (
+                <ToggleRow label="Cut lines" detail="Where a printed fill sheet cuts art to fit real pockets." value={!!view.cutLines} onChange={(on) => view.setPref('cutLines', on)} testID="settings-v2-cut" />
+              ) : null}
+              {scanImages ? <ToggleRow label="Scans" detail="Your own photos of cards you scanned." value={showScans} onChange={setShowScans} /> : null}
+            </>
+          )}
+        </ModalShell>
+      ) : settingsOpen ? (
         <Modal visible transparent animationType="fade" onRequestClose={onCloseSettings}>
           <View style={sheet.dialogBackdrop}>
             <Pressable style={StyleSheet.absoluteFill} onPress={onCloseSettings} />

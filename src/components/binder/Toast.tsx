@@ -29,9 +29,12 @@ import { ThemedText } from '@/components/themed-text';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import type { LimitCta } from '@/data/limitMessages';
 import { flag } from '@/lib/flags';
+import { UndoToast } from '@/components/ui/modal/ModalParts';
 
 /** MIC-045 M6: every toast in the binder screens on the kit toast (one shell, four tones). */
 const KIT_TOASTS = flag('ui-overlays');
+/** MIC-086 ('dev'): an Undo toast is the shell's UndoToast, its Undo a full 44 pt. */
+const MODAL_SHELL = flag('modal-shell');
 
 export interface ToastSpec {
   /** Bumped on every show so repeated identical messages still re-trigger. */
@@ -120,6 +123,9 @@ export function Toast({ spec, onDismiss, bottomInset = 0 }: { spec: ToastSpec | 
           <TopLayer>
             <View pointerEvents="box-none" style={[styles.wrap, bottomInset ? { bottom: 28 + bottomInset } : null]}>
               <View style={styles.kitSlot}>
+                {MODAL_SHELL && spec.actionLabel === 'Undo' && spec.onAction && !spec.cta && !spec.link ? (
+                  <UndoToast key={spec.id} message={spec.message} onUndo={spec.onAction} onClose={onDismiss} duration={DISMISS_MS[tone]} />
+                ) : (
                 <KitToast
                   key={spec.id}
                   message={spec.message}
@@ -130,6 +136,7 @@ export function Toast({ spec, onDismiss, bottomInset = 0 }: { spec: ToastSpec | 
                   onClose={onDismiss}
                   duration={DISMISS_MS[tone]}
                 />
+                )}
               </View>
             </View>
           </TopLayer>

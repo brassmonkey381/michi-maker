@@ -11,6 +11,15 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { FontSize, Palette, Radius, Weight } from '@/constants/theme';
 import type { DemoPage } from '@/data/binderTypes';
+import type { PageStyle } from '@/data/pageStyle';
+import { BinderGrid } from '@/components/binder/BinderGrid';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Field, NumberGrid, Segmented } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the sheet on the one modal shell: From -> To, a mode, a page, one Move button. */
+const MODAL_SHELL = flag('modal-shell');
+type Mode = 'before' | 'swap' | 'end';
 
 export function MovePageSheet({
   pages,
@@ -18,7 +27,13 @@ export function MovePageSheet({
   onClose,
   onSwap,
   onMoveBefore,
+  pageStyle,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: the binder's look, for the From / To pictures. */
+  pageStyle?: PageStyle | null;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   pages: DemoPage[];
   /** 0-based index of the page being moved. */
   current: number;
@@ -29,6 +44,55 @@ export function MovePageSheet({
 }) {
   const [target, setTarget] = useState<number | null>(null);
   const label = (i: number) => (pages[i]?.title ? `${i + 1}: ${pages[i].title}` : `Page ${i + 1}`);
+  const [mode, setMode] = useState<Mode>('before');
+  if (shell) {
+    const last = current === pages.length - 1;
+    const ready = mode === 'end' ? !last : target != null;
+    const where = mode === 'end' ? 'At the end' : target == null ? 'Pick a page' : mode === 'swap' ? `Swap with page ${target + 1}` : `Before page ${target + 1}`;
+    const to = mode === 'swap' && target != null ? pages[target] : null;
+    const go = () => {
+      if (mode === 'end') onMoveBefore(pages.length);
+      else if (target != null) (mode === 'swap' ? onSwap : onMoveBefore)(target);
+    };
+    return (
+      <ModalShell
+        title={`Move page ${current + 1}`}
+        subtitle="Pick where it should go."
+        onClose={onClose}
+        testID="move-page-v2"
+        secondary={{ label: 'Cancel', onPress: onClose }}
+        primary={{ label: mode === 'swap' ? 'Swap pages' : 'Move page', onPress: go, disabled: !ready, testID: 'move-page-v2-go' }}>
+        <View style={styles.fromTo}>
+          <View style={styles.box}>
+            <View style={styles.mini}>{pages[current] ? <BinderGrid page={pages[current]} width={72} pageStyle={pageStyle} outerEdge="right" /> : null}</View>
+            <ThemedText type="small" themeColor="textSecondary">{`Page ${current + 1}`}</ThemedText>
+          </View>
+          <Text style={styles.arrow}>{mode === 'swap' ? '⇄' : '→'}</Text>
+          <View style={styles.box}>
+            <View style={[styles.mini, !to && styles.slot]}>{to ? <BinderGrid page={to} width={72} pageStyle={pageStyle} outerEdge="right" /> : null}</View>
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+              {where}
+            </ThemedText>
+          </View>
+        </View>
+        <Field label="Put it">
+          <Segmented<Mode>
+            value={mode}
+            options={[
+              { value: 'before', label: 'Before' },
+              { value: 'swap', label: 'Swap with' },
+              { value: 'end', label: 'At the end', disabled: last },
+            ]}
+            onChange={setMode}
+            testID="move-page-v2-mode"
+          />
+        </Field>
+        <Field label="Page" hint={mode === 'end' ? 'At the end needs no page.' : undefined}>
+          <NumberGrid count={pages.length} value={target} current={current} onChange={setTarget} disabled={mode === 'end'} testID="move-page-v2-grid" />
+        </Field>
+      </ModalShell>
+    );
+  }
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View style={styles.backdrop}>
@@ -87,4 +151,9 @@ const styles = StyleSheet.create({
   /** The page being moved: greyed, not a target. */
   me: { opacity: 0.35 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  fromTo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16 },
+  box: { alignItems: 'center', gap: 6, width: 120 },
+  mini: { width: 72, minHeight: 96 },
+  slot: { borderRadius: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.hairlineStrong },
+  arrow: { fontSize: 22, color: Palette.muted2 },
 });

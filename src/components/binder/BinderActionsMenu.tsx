@@ -14,6 +14,12 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { FontSize, Palette, Radii, Radius, Spacing, Weight } from '@/constants/theme';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { ChoiceCards, Glyph, PickerList, RowGlyph, type PickerRow } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the menu on the one modal shell: tiles, then rows, Delete last; a sheet on a phone. */
+const MODAL_SHELL = flag('modal-shell');
 
 /** The headline tiles: a light blue with the darker blue that passes 4.5:1 for text. */
 const TINT = '#e8effd';
@@ -36,7 +42,10 @@ export function BinderActionsMenu({
   onPull,
   onDelete,
   onClose,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   title: string;
   canShare: boolean;
   /** A read-only binder (the "Try it out!" demo): hide Rename + Share, keep Duplicate + Delete
@@ -55,6 +64,28 @@ export function BinderActionsMenu({
   onClose: () => void;
 }) {
   const cover = onCover && !readOnly ? onCover : undefined;
+  if (shell) {
+    const rows: PickerRow[] = [
+      ...(!readOnly ? [{ key: 'rename', title: 'Rename', thumb: <RowGlyph>✎</RowGlyph>, onPress: onRename, testID: 'actions-v2-rename' }] : []),
+      ...(onPull && !readOnly ? [{ key: 'pull', title: 'Pull these cards', detail: 'A pull list in BiBo for the cards you own', thumb: <RowGlyph>⇲</RowGlyph>, onPress: onPull }] : []),
+      { key: 'dup', title: 'Duplicate', thumb: <RowGlyph>⧉</RowGlyph>, onPress: onDuplicate, testID: 'actions-v2-duplicate' },
+      ...(canShare && !readOnly ? [{ key: 'share', title: 'Share', thumb: <RowGlyph>↗</RowGlyph>, onPress: onShare }] : []),
+    ];
+    return (
+      <ModalShell title={title} subtitle="What would you like to do with it?" onClose={onClose} testID="actions-v2">
+        {cover || onPrint ? (
+          <ChoiceCards
+            choices={[
+              ...(cover ? [{ key: 'cover', label: 'Binder cover', icon: <Glyph>▣</Glyph>, onPress: () => { cover(); return false as const; } }] : []),
+              ...(onPrint ? [{ key: 'print', label: 'Print fill sheets', icon: <Glyph>⎙</Glyph>, onPress: () => { onPrint(); return false as const; } }] : []),
+            ]}
+          />
+        ) : null}
+        <PickerList rows={rows} />
+        <PickerList rows={[{ key: 'delete', title: 'Delete binder', danger: true, thumb: <RowGlyph danger>✕</RowGlyph>, onPress: onDelete, testID: 'actions-v2-delete' }]} />
+      </ModalShell>
+    );
+  }
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>

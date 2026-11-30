@@ -19,7 +19,6 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Toast } from 'tcgscan-ui';
 
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 
@@ -257,7 +256,10 @@ export interface PickerRow {
   onPress: () => void;
   /** The "create" row (last, in the accent colour). */
   create?: boolean;
+  /** A destructive row (Delete): red words. */
+  danger?: boolean;
   selected?: boolean;
+  testID?: string;
 }
 
 /** Rows with a thumbnail; tapping a row is the action. */
@@ -270,10 +272,11 @@ export function PickerList({ rows }: { rows: readonly PickerRow[] }) {
           onPress={r.onPress}
           accessibilityRole="button"
           accessibilityState={{ selected: !!r.selected }}
+          testID={r.testID}
           style={({ pressed }) => [s.row, i === rows.length - 1 && s.rowLast, r.selected && s.rowOn, pressed && s.rowPressed]}>
           {r.thumb ?? (r.create ? <View style={s.plus}><Text style={s.plusText}>＋</Text></View> : null)}
           <View style={s.flex1}>
-            <Text style={[s.rowLabel, r.create && s.createText]} numberOfLines={1}>
+            <Text style={[s.rowLabel, r.create && s.createText, r.danger && s.dangerText]} numberOfLines={1}>
               {r.title}
             </Text>
             {r.detail ? (
@@ -326,9 +329,36 @@ export function PriceLine({ text, amount }: { text: string; amount: string }) {
   );
 }
 
-/** Act first, then offer Undo. A thin wrapper so every Undo reads the same. */
-export function UndoToast({ message, onUndo, onClose, duration = 6000 }: { message: string; onUndo: () => void; onClose: () => void; duration?: number }) {
-  return <Toast message={message} action={{ label: 'Undo', onPress: onUndo }} onClose={onClose} duration={duration} />;
+/**
+ * Act first, then offer Undo. Its own bar rather than the kit Toast, whose action is 36 pt: Undo is
+ * the one thing in it a person must hit in time, so it gets the full 44.
+ */
+export function UndoToast({ message, onUndo, onClose, duration = 6000, testID }: { message: string; onUndo: () => void; onClose: () => void; duration?: number; testID?: string }) {
+  useEffect(() => {
+    if (!duration) return;
+    const t = setTimeout(onClose, duration);
+    return () => clearTimeout(t);
+  }, [duration, onClose]);
+  return (
+    <View style={s.toast} accessibilityRole="alert" testID={testID ?? 'undo-toast'}>
+      <Text style={s.toastText} numberOfLines={3}>
+        {message}
+      </Text>
+      <Pressable
+        onPress={() => {
+          onUndo();
+          onClose();
+        }}
+        accessibilityRole="button"
+        testID="undo-toast-undo"
+        style={({ pressed }) => [s.toastUndo, pressed && s.dim]}>
+        <Text style={s.toastUndoText}>Undo</Text>
+      </Pressable>
+      <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Dismiss" style={({ pressed }) => [s.toastX, pressed && s.dim]}>
+        <Text style={s.toastXText}>×</Text>
+      </Pressable>
+    </View>
+  );
 }
 
 const s = StyleSheet.create({
@@ -398,6 +428,8 @@ const s = StyleSheet.create({
   plus: { width: 30, height: 42, borderRadius: 5, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.hairlineStrong, alignItems: 'center', justifyContent: 'center' },
   plusText: { fontSize: 18, color: Palette.accent },
   createText: { color: Palette.link, fontWeight: Weight.semibold },
+  dangerText: { color: Palette.danger, fontWeight: Weight.semibold },
+  rowGlyph: { width: 30, textAlign: 'center', fontSize: 18, color: Palette.ink2 },
   filters: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 44, borderWidth: 1, borderColor: Palette.controlBorder, borderRadius: Radius.control, paddingHorizontal: Spacing.three },
   checks: { gap: Spacing.two },
   check: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' },
@@ -407,6 +439,12 @@ const s = StyleSheet.create({
   warn: { color: Palette.danger },
   info: { color: Palette.accent },
   price: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
+  toast: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 56, paddingLeft: Spacing.four, paddingRight: Spacing.one, borderRadius: Radius.lg, backgroundColor: Palette.chromeDeep, shadowColor: '#000000', shadowOpacity: 0.25, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
+  toastText: { flex: 1, fontSize: FontSize.body, lineHeight: 20, color: Palette.white, paddingVertical: Spacing.two },
+  toastUndo: { minHeight: 44, minWidth: 64, paddingHorizontal: Spacing.three, borderRadius: Radius.pill, borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)', alignItems: 'center', justifyContent: 'center' },
+  toastUndoText: { fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.white },
+  toastX: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  toastXText: { fontSize: 22, color: Palette.onDarkMuted },
   priceAmount: { fontSize: FontSize.control, fontWeight: Weight.semibold, color: Palette.ink },
 });
 
@@ -456,3 +494,128 @@ const p = StyleSheet.create({
   pageTextOn: { color: Palette.accent },
   pageTextOff: { color: Palette.muted2, textDecorationLine: 'line-through' },
 });
+
+/** Pick one number (a page). 44 pt each; `current` is greyed and not a choice. */
+export function NumberGrid({ count, value, current, onChange, disabled, testID }: { count: number; value: number | null; current?: number; onChange: (n: number) => void; disabled?: boolean; testID?: string }) {
+  return (
+    <View style={[g.grid, disabled && g.dim]} accessibilityRole="radiogroup" testID={testID}>
+      {Array.from({ length: count }, (_, i) => {
+        const me = i === current;
+        const on = i === value;
+        return (
+          <Pressable
+            key={i}
+            disabled={me || disabled}
+            onPress={() => onChange(i)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on, disabled: me || !!disabled }}
+            accessibilityLabel={`Page ${i + 1}${me ? ', this page' : ''}`}
+            testID={testID ? `${testID}-${i + 1}` : undefined}
+            style={({ pressed }) => [g.cell, on && g.on, me && g.me, pressed && g.dim]}>
+            <Text style={[g.text, on && g.textOn, me && g.textMe]}>{i + 1}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const g = StyleSheet.create({
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  dim: { opacity: 0.45 },
+  cell: { width: 44, height: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: Palette.controlBorder, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center' },
+  on: { backgroundColor: Palette.accent, borderColor: Palette.accent },
+  me: { backgroundColor: Palette.panel, borderColor: Palette.panel },
+  text: { fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink2 },
+  textOn: { color: Palette.accentText },
+  textMe: { color: Palette.muted2 },
+});
+
+/** Cards with a title and a line, one selected (a fill method). Selecting does not act: the footer does. */
+export function OptionCards<T extends string>({
+  value,
+  options,
+  onChange,
+  testID,
+}: {
+  value: T | null;
+  options: readonly { value: T; title: string; detail?: string; badge?: string }[];
+  onChange: (v: T) => void;
+  testID?: string;
+}) {
+  return (
+    <View style={o.grid} accessibilityRole="radiogroup" testID={testID}>
+      {options.map((opt) => {
+        const on = opt.value === value;
+        return (
+          <Pressable
+            key={opt.value}
+            onPress={() => onChange(opt.value)}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on }}
+            testID={testID ? `${testID}-${opt.value}` : undefined}
+            style={({ pressed }) => [o.card, on && o.on, pressed && o.dim]}>
+            <View style={o.head}>
+              <Text style={o.title} numberOfLines={2}>
+                {opt.title}
+              </Text>
+              {opt.badge ? (
+                <View style={o.badge}>
+                  <Text style={o.badgeText}>{opt.badge}</Text>
+                </View>
+              ) : null}
+            </View>
+            {opt.detail ? (
+              <Text style={o.detail} numberOfLines={3}>
+                {opt.detail}
+              </Text>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Several words that are each on or off (energy types in a Filters sheet). 44 pt each. */
+export function ChipToggles({ options, value, onChange, testID }: { options: readonly string[]; value: readonly string[]; onChange: (next: string[]) => void; testID?: string }) {
+  return (
+    <View style={o.chips} testID={testID}>
+      {options.map((w) => {
+        const on = value.includes(w);
+        return (
+          <Pressable
+            key={w}
+            onPress={() => onChange(on ? value.filter((x) => x !== w) : [...value, w])}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: on }}
+            style={({ pressed }) => [o.chip, on && o.chipOn, pressed && o.dim]}>
+            <Text style={[o.chipText, on && o.chipTextOn]}>{w}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const o = StyleSheet.create({
+  dim: { opacity: 0.55 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  card: { flexGrow: 1, flexBasis: 150, minHeight: 64, borderWidth: 1.5, borderColor: Palette.controlBorder, borderRadius: Radius.lg, padding: Spacing.three, gap: 4, backgroundColor: Palette.surface },
+  on: { borderColor: Palette.accent, backgroundColor: Palette.selectionSoft },
+  head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  title: { flex: 1, fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },
+  detail: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
+  badge: { paddingHorizontal: Spacing.two, paddingVertical: 1, borderRadius: Radius.pill, borderWidth: 1, borderColor: Palette.hairlineStrong, backgroundColor: Palette.panel },
+  badgeText: { fontSize: FontSize.label, fontWeight: Weight.bold, color: Palette.ink2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  chip: { minHeight: 44, paddingHorizontal: Spacing.three, borderRadius: Radius.pill, borderWidth: 1, borderColor: Palette.controlBorder, backgroundColor: Palette.surface, justifyContent: 'center' },
+  chipOn: { backgroundColor: Palette.accent, borderColor: Palette.accent },
+  chipText: { fontSize: FontSize.body, color: Palette.ink2, fontWeight: Weight.medium },
+  chipTextOn: { color: Palette.accentText, fontWeight: Weight.semibold },
+});
+
+/** A row glyph for PickerList (an action menu's rows). */
+export function RowGlyph({ children, danger }: { children: string; danger?: boolean }) {
+  return <Text style={[s.rowGlyph, danger && s.dangerText]}>{children}</Text>;
+}

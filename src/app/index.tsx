@@ -39,6 +39,8 @@ import { track, trackLandingSkip } from '@/lib/analytics';
 import { useImageManifest } from '@/lib/catalogConfig';
 import { isSupabaseConfigured } from '@/lib/env';
 import { LANDING_PAGE, landingSkipTarget, markLandingSeen, shouldShowLanding } from '@/lib/landing';
+import { useFeaturedCountdown } from '@/hooks/use-featured-countdown';
+import { useAuth } from '@/store/auth';
 import { useBinders } from '@/store/binders';
 
 /**
@@ -67,6 +69,8 @@ export default function HomeScreen() {
     return to;
   });
   const store = useBinders();
+  // Admins see how long each Featured binder has left on the shelf (owner, 2026-11-30).
+  const featuredLeft = useFeaturedCountdown(!!useAuth().profile?.is_admin, store.featuredBinders.map((b) => b.id).join(','));
   // Which of the user's physical cards each placement claims (see use-owned-copies): every
   // add path resolves it the same way, so what a pocket costs no longer depends on the screen
   // it was added from.
@@ -312,6 +316,7 @@ export default function HomeScreen() {
                   maxCols={4}
                   pageSize={phone ? undefined : 8}
                   testID="home-featured-grid"
+                  badge={(b) => featuredLeft(b.id)}
                   accessory={(b) =>
                     b.authorName ? (
                       <ProfileAvatarButton

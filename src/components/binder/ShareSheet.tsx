@@ -33,7 +33,6 @@ import { track } from '@/lib/analytics';
 import { DialogCard } from '@/components/ui/DialogCard';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
 import { Checklist, ChoiceCards, CopyField, Field, Glyph, InlineButton, MoreOptions, PageToggles, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
-import { BinderGrid } from '@/components/binder/BinderGrid';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { privateArtInBinder, type PrivateArtRef } from '@/data/artAttributionCheck';
 import { COVER_SURFACE_LABELS } from '@/data/binderModels';
@@ -41,7 +40,7 @@ import { fetchShareKey } from '@/data/binderRepo';
 import type { DemoBinder } from '@/data/binderTypes';
 import { CONTEST } from '@/data/contest';
 import { useTheme } from '@/hooks/use-theme';
-import { facePage, previewDeepLinkPage } from '@/data/previewPages';
+import { previewDeepLinkPage } from '@/data/previewPages';
 import { DEFAULT_SHARE_IMAGE, SHARE_ART_VIEWS, SHARE_IMAGE_STYLES, binderShareUrl, downloadBinderHiresImage, warmBinderPreview, type ShareImageOptions } from '@/lib/appUrl';
 import { shareVisibility, visibilityDetail } from '@/data/shareVisibility';
 import { useAuth } from '@/store/auth';
@@ -375,19 +374,18 @@ export function ShareSheet({
   // MIC-086 ('dev', ?dev=1): the same sheet on the one modal shell. Every hook and handler above
   // is shared; only the layout differs, so the two can be compared side by side.
   if (shell) {
-    const face = facePage(binder.pages);
     const cards = binder.pages.reduce((t, p) => t + p.slots.filter((sl) => sl.cardId).length, 0);
     const publicPages = binder.pages.filter((p) => (p.isPublic ?? true) && !p.moderationHold);
-    const featuredNos = binder.pages.map((p, i) => (sharePageIds.includes(p.id) ? i + 1 : 0)).filter(Boolean);
     const gate = (privateArt?.length ?? 0) > 0 || awaitingAccount || awaitingAttest;
     const copyLink = () => shareAction.run(onShare);
+    const styleName = SHARE_IMAGE_STYLES.find((x) => x.id === imageOpts.style)?.label ?? '';
     return (
       <>
         <ModalShell
           visible={visible}
           onClose={onClose}
           title={`Share "${binder.title}"`}
-          subtitle={visibilityDetail(shareVisibility(isPublic, auth.profile?.is_public))}
+          subtitle={`${binder.pages.length} ${binder.pages.length === 1 ? 'page' : 'pages'} · ${cards} ${cards === 1 ? 'card' : 'cards'} · ${visibilityDetail(shareVisibility(isPublic, auth.profile?.is_public))}`}
           testID="share-v2"
           secondary={{ label: 'Done', onPress: onClose, testID: 'share-v2-done' }}
           primary={
@@ -395,27 +393,19 @@ export function ShareSheet({
               ? { label: linkStale ? 'Updating link' : copied ? 'Copied ✓' : Platform.OS === 'web' ? 'Copy link' : 'Share link', onPress: copyLink, busy: shareAction.busy, disabled: linkStale, testID: 'share-v2-primary' }
               : gate
                 ? undefined
-                : { label: 'Make it shareable', onPress: () => handleToggle(true), testID: 'share-v2-primary' }
+                : { label: 'Turn on sharing', onPress: () => handleToggle(true), testID: 'share-v2-primary' }
           }>
-          <View style={v2.hero}>
-            {face ? (
-              <View style={v2.heroPage}>
-                <BinderGrid page={face} width={78} pageStyle={binder.pageStyle} outerEdge="right" />
-              </View>
-            ) : null}
-            <View style={v2.heroMeta}>
-              <Text style={v2.heroTitle} numberOfLines={2}>
-                {binder.title}
-              </Text>
-              <Text style={v2.heroLine}>
-                {`${binder.pages.length} ${binder.pages.length === 1 ? 'page' : 'pages'} · ${cards} ${cards === 1 ? 'card' : 'cards'}`}
-              </Text>
-              {isPublic ? (
-                <Text style={v2.heroLine}>{featuredNos.length ? `Link preview shows page ${featuredNos.join(' and ')}` : 'Link preview picks your fullest pages'}</Text>
-              ) : null}
-            </View>
-          </View>
+          {/* 1. THE PICTURES FIRST (owner, 2026-11-30): they work with sharing off, drawn on this
+              device from the open page, so they lead. */}
+          <ChoiceCards
+            choices={[
+              ...(pictureInput ? [{ key: 'ig', label: 'Instagram', icon: <Glyph>◎</Glyph>, testID: 'share-v2-instagram', onPress: () => { setIgOpen(true); return false as const; } }] : []),
+              { key: 'qr', label: 'QR code', icon: <Glyph>▦</Glyph>, testID: 'share-v2-qr', onPress: () => { setQrOpen(true); return false as const; } },
+              ...(onPicture ? [{ key: 'pic', label: 'Picture', icon: <Glyph>▣</Glyph>, testID: 'share-v2-picture', onPress: () => { onPicture(); return 'Picture made'; } }] : []),
+            ]}
+          />
 
+          {/* 2. SHARING, THEN THE LINK. */}
           <Field label="Who can see it">
             <Segmented
               value={isPublic ? 'link' : 'me'}
@@ -469,32 +459,13 @@ export function ShareSheet({
               <CopyField value={url} stale={linkStale} testID="share-v2-link" onCopied={(how) => track('share.link', { how, binder_id: binder.id })} />
               <Text style={[v2.hint, warmth === 'failed' && v2.warn]}>
                 {warmth === 'warming'
-                  ? 'Building the preview picture. The link works now; it may post without a picture for a moment.'
+                  ? 'Building the link’s preview picture. The link works now; it may post without a picture for a moment.'
                   : warmth === 'ready'
-                    ? '✓ Preview picture ready.'
-                    : 'The preview picture isn’t ready. The link works, but may post without a picture.'}
+                    ? '✓ Link preview picture ready.'
+                    : 'The link’s preview picture isn’t ready. The link works, but may post without a picture.'}
               </Text>
-            </>
-          ) : null}
 
-          <Field label={isPublic ? 'Or share as' : 'Share a picture'}>
-            <ChoiceCards
-              choices={[
-                ...(isPublic ? [{ key: 'qr', label: 'QR code', icon: <Glyph>▦</Glyph>, testID: 'share-v2-qr', onPress: () => { setQrOpen(true); return false as const; } }] : []),
-                ...(onPicture ? [{ key: 'pic', label: 'This page', icon: <Glyph>▣</Glyph>, testID: 'share-v2-picture', onPress: () => { onPicture(); return 'Picture made'; } }] : []),
-                ...(pictureInput ? [{ key: 'ig', label: 'Instagram', icon: <Glyph>◎</Glyph>, testID: 'share-v2-instagram', onPress: () => { setIgOpen(true); return false as const; } }] : []),
-                ...(isPublic
-                  ? [{ key: 'hires', label: hires === 'busy' ? 'Rendering…' : 'Full-size image', icon: <Glyph>⤓</Glyph>, testID: 'share-v2-hires', disabled: hires === 'busy', onPress: async () => { await downloadHires(); return 'Downloaded'; } }]
-                  : []),
-              ]}
-            />
-            {hires === 'failed' ? <Text style={[v2.hint, v2.warn]}>That render did not finish. Try again in a moment.</Text> : null}
-          </Field>
-
-          {isPublic ? (
-            <MoreOptions
-              testID="share-v2-more"
-              summary={`${binder.allowCopies ? 'Copies on' : 'Copies off'} · ${publicPages.length} of ${binder.pages.length} pages shown · ${SHARE_IMAGE_STYLES.find((x) => x.id === imageOpts.style)?.label ?? ''} picture`}>
+              {/* 3. WHAT VISITORS GET, outside the fold: copies and which pages they see. */}
               <ToggleRow
                 label="Let people duplicate it"
                 detail={binder.allowCopies ? 'Visitors can copy it into their account. Your art stays credited to you.' : 'Visitors can look, not copy.'}
@@ -502,8 +473,8 @@ export function ShareSheet({
                 onChange={(on) => store.updateBinder(binder.id, { allowCopies: on })}
                 testID="share-v2-copies"
               />
-              {binder.pages.length > 0 ? (
-                <Field label="Pages shown" hint="Tap a page to hide it from visitors. You still see it.">
+              {binder.pages.length > 1 ? (
+                <Field label="Pages visitors see" hint="Tap a page to hide it from visitors. You still see it.">
                   <PageToggles
                     pages={binder.pages.map((p, i) => ({ id: p.id, no: i + 1, on: p.isPublic ?? true, held: !!p.moderationHold }))}
                     onToggle={(id, on) => setPagePublic(id, on)}
@@ -511,27 +482,40 @@ export function ShareSheet({
                   />
                 </Field>
               ) : null}
-              {publicPages.length > 1 ? (
-                <Field label="Pages in the link preview" hint={sharePageIds.length ? 'Up to 2.' : 'None picked: your fullest pages are used.'}>
-                  <PageToggles
-                    pages={binder.pages.filter((p) => p.isPublic ?? true).map((p) => ({ id: p.id, no: binder.pages.indexOf(p) + 1, on: sharePageIds.includes(p.id), held: false }))}
-                    onToggle={(id) => toggleFeatured(id)}
-                    testID="share-v2-featured"
-                  />
-                  {sharePageIds.length ? <InlineButton label="Back to automatic" onPress={() => onSetSharePages([])} /> : null}
+
+              {/* 4. MORE OPTIONS: only the picture that gets drawn (owner, 2026-11-30). */}
+              <MoreOptions
+                title="Share picture options"
+                testID="share-v2-more"
+                summary={`${styleName} picture · ${sharePageIds.length ? `link shows page ${binder.pages.map((p, i) => (sharePageIds.includes(p.id) ? i + 1 : 0)).filter(Boolean).join(' and ')}` : 'link shows your fullest pages'}${binder.shareBackdrop ? ' · own background' : ''}`}>
+                <Field label="Picture style" hint={SHARE_IMAGE_STYLES.find((x) => x.id === imageOpts.style)?.blurb}>
+                  <Segmented value={imageOpts.style} options={SHARE_IMAGE_STYLES.map((o) => ({ value: o.id, label: o.label }))} onChange={(style) => setImageOpts((o) => ({ ...o, style }))} testID="share-v2-style" />
                 </Field>
-              ) : null}
-              <Field label="Picture style" hint={SHARE_IMAGE_STYLES.find((x) => x.id === imageOpts.style)?.blurb}>
-                <Segmented value={imageOpts.style} options={SHARE_IMAGE_STYLES.map((o) => ({ value: o.id, label: o.label }))} onChange={(style) => setImageOpts((o) => ({ ...o, style }))} testID="share-v2-style" />
-              </Field>
-              <Field label="Cards in the picture" hint={SHARE_ART_VIEWS.find((x) => x.id === imageOpts.artView)?.blurb}>
-                <Segmented value={imageOpts.artView} options={SHARE_ART_VIEWS.map((o) => ({ value: o.id, label: o.label }))} onChange={(artView) => setImageOpts((o) => ({ ...o, artView }))} testID="share-v2-artview" />
-              </Field>
-              <QuickPreviewButton binder={binder} options={imageOpts} label="Quick look at the picture" />
-              <ShareBackdropField binder={binder} />
+                <Field label="Cards in the picture" hint={SHARE_ART_VIEWS.find((x) => x.id === imageOpts.artView)?.blurb}>
+                  <Segmented value={imageOpts.artView} options={SHARE_ART_VIEWS.map((o) => ({ value: o.id, label: o.label }))} onChange={(artView) => setImageOpts((o) => ({ ...o, artView }))} testID="share-v2-artview" />
+                </Field>
+                <ShareBackdropField binder={binder} />
+                {publicPages.length > 1 ? (
+                  <Field label="Pages in the link preview" hint={sharePageIds.length ? 'Up to 2.' : 'None picked: your fullest pages are drawn.'}>
+                    <PageToggles
+                      pages={binder.pages.filter((p) => p.isPublic ?? true).map((p) => ({ id: p.id, no: binder.pages.indexOf(p) + 1, on: sharePageIds.includes(p.id), held: false }))}
+                      onToggle={(id) => toggleFeatured(id)}
+                      testID="share-v2-featured"
+                    />
+                    {sharePageIds.length ? <InlineButton label="Back to automatic" onPress={() => onSetSharePages([])} /> : null}
+                  </Field>
+                ) : null}
+                <View style={v2.row}>
+                  <QuickPreviewButton binder={binder} options={imageOpts} label="Quick look" />
+                  <InlineButton label={hires === 'busy' ? 'Rendering, about half a minute…' : 'Full-size image'} onPress={() => void downloadHires()} busy={hires === 'busy'} testID="share-v2-hires" />
+                </View>
+                {hires === 'failed' ? <Text style={[v2.hint, v2.warn]}>That render did not finish. Try again in a moment.</Text> : null}
+              </MoreOptions>
               <ContestEntrySection binder={binder} onEntryChange={(c) => setEntered(c != null)} />
-            </MoreOptions>
-          ) : null}
+            </>
+          ) : (
+            <Text style={v2.hint}>Turn on sharing for a link anyone can open. The pictures above work either way.</Text>
+          )}
         </ModalShell>
         <InstagramFormatsSheet visible={igOpen} input={igOpen && pictureInput ? pictureInput() : null} link={url} onClose={() => setIgOpen(false)} onToast={onToast} />
         <QrSheet visible={qrOpen} link={url} title={binder.title} onClose={() => setQrOpen(false)} onToast={onToast} />
@@ -1022,4 +1006,5 @@ const v2 = StyleSheet.create({
   gateTitle: { fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },
   hint: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
   warn: { color: Palette.danger },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, alignItems: 'center' },
 });

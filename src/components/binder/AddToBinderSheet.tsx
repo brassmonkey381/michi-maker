@@ -11,7 +11,7 @@ import { ThemedView } from '@/components/themed-view';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { sheet } from '@/constants/ui';
 import { binderMetaLine } from '@/data/binderShape';
-import type { DemoBinder } from '@/data/binderTypes';
+import { sortByRecentEdit, type DemoBinder } from '@/data/binderTypes';
 import { BinderGrid } from '@/components/binder/BinderGrid';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
 import { PickerList, SearchField } from '@/components/ui/modal/ModalParts';
@@ -22,6 +22,16 @@ import { flag } from '@/lib/flags';
 const MODAL_SHELL = flag('modal-shell');
 /** Search shows once the list is long enough to need it. */
 const SEARCH_FROM = 6;
+
+/** "today", "yesterday", "3 days ago", "5 weeks ago": enough to see why the list is in this order. */
+function editedAgo(iso: string): string {
+  const days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
+  if (!Number.isFinite(days) || days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days} days ago`;
+  if (days < 70) return `${Math.round(days / 7)} weeks ago`;
+  return `${Math.round(days / 30)} months ago`;
+}
 
 export function AddToBinderSheet({
   binders,
@@ -51,7 +61,9 @@ export function AddToBinderSheet({
 }) {
   const [q, setQ] = useState('');
   if (shell) {
-    const shown = q.trim() ? binders.filter((b) => b.title.toLowerCase().includes(q.trim().toLowerCase())) : binders;
+    // Most recently edited first (owner, 2026-11-30): the binder you were just in is the likely one.
+    const recent = sortByRecentEdit(binders);
+    const shown = q.trim() ? recent.filter((b) => b.title.toLowerCase().includes(q.trim().toLowerCase())) : recent;
     return (
       <ModalShell title={title} subtitle={subtitle} onClose={onClose} testID="add-to-binder-v2">
         {accessory}
@@ -68,7 +80,7 @@ export function AddToBinderSheet({
               return {
                 key: b.id,
                 title: b.title,
-                detail: binderMetaLine(b.pages, b.pageCount),
+                detail: `${binderMetaLine(b.pages, b.pageCount)}${b.updatedAt ? ` · edited ${editedAgo(b.updatedAt)}` : ''}`,
                 thumb: face ? (
                   <View style={styles.thumb}>
                     <BinderGrid page={face} width={34} pageStyle={b.pageStyle} outerEdge="right" />

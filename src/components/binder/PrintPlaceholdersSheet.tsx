@@ -22,7 +22,9 @@ import { PrintCodeNote } from '@/components/monetization/PrintCodeNote';
 import { DialogCard } from '@/components/ui/DialogCard';
 import { ModalShell, type ModalAction } from '@/components/ui/modal/ModalShell';
 import { Checklist, Field, InlineButton, MoreOptions, PickerList, PriceLine, Segmented, ToggleRow, type CheckTone } from '@/components/ui/modal/ModalParts';
-import { BinderGrid } from '@/components/binder/BinderGrid';
+import { Image } from 'expo-image';
+import { cardThumbUrl } from '@/lib/catalogConfig';
+import type { DemoPage } from '@/data/binderTypes';
 import { flag } from '@/lib/flags';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import type { DemoBinder } from '@/data/binderTypes';
@@ -683,7 +685,7 @@ export function PrintPlaceholdersSheet({
                 <View style={pv.paper} testID="print-v2-paper">
                   {facePages.map((pg, i) => (
                     <View key={pg.id} style={[pv.sheet, facePages.length > 1 && i !== Math.floor(facePages.length / 2) && (i === 0 ? pv.tiltL : pv.tiltR)]}>
-                      <BinderGrid page={pg} width={92} pageStyle={binder.pageStyle} outerEdge="right" />
+                      <PaperSheet page={pg} width={104} />
                     </View>
                   ))}
                 </View>
@@ -1415,10 +1417,42 @@ const styles = StyleSheet.create({
   toggleTick: { color: Palette.accentText, fontSize: 12, fontWeight: Weight.bold, lineHeight: 14 },
 });
 
+/**
+ * MIC-086 (owner, 2026-11-30: "the card images themselves should be the stars"): one printed sheet
+ * in the preview as the page's own cards, edge to edge on white paper, a hair of gap between them,
+ * not the binder page drawn small with its mat and margins.
+ */
+function PaperSheet({ page, width }: { page: DemoPage; width: number }) {
+  const cols = Math.max(1, page.cols);
+  const rows = Math.max(1, page.rows);
+  const pad = 3;
+  const gap = 2;
+  const cellW = (width - pad * 2 - gap * (cols - 1)) / cols;
+  const cellH = (cellW * 88) / 63;
+  const at = new Map(page.slots.map((sl) => [`${sl.row},${sl.col}`, sl]));
+  const cells = [];
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      const sl = at.get(`${r},${c}`);
+      const uri = sl?.cardId ? cardThumbUrl(sl.cardId, 245) : sl?.imageUrl;
+      cells.push(
+        uri ? (
+          <Image key={`${r},${c}`} source={{ uri }} style={{ width: cellW, height: cellH, borderRadius: 2 }} contentFit="cover" />
+        ) : (
+          <View key={`${r},${c}`} style={[pv.blank, { width: cellW, height: cellH }]} />
+        ),
+      );
+    }
+  }
+  return <View style={[pv.paperIn, { width, padding: pad, gap }]}>{cells}</View>;
+}
+
 /** MIC-086: the remade sheet's own few styles (the parts bring the rest). */
 const pv = StyleSheet.create({
   paper: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end', gap: Spacing.two, backgroundColor: Palette.panelAlt, borderRadius: Radius.lg, paddingVertical: Spacing.four, paddingHorizontal: Spacing.three },
-  sheet: { backgroundColor: Palette.white, padding: 6, borderRadius: 3, shadowColor: '#000000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  paperIn: { flexDirection: 'row', flexWrap: 'wrap', backgroundColor: Palette.white },
+  blank: { borderRadius: 2, borderWidth: 1, borderStyle: 'dashed', borderColor: Palette.hairlineStrong },
+  sheet: { backgroundColor: Palette.white, borderRadius: 3, shadowColor: '#000000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
   tiltL: { transform: [{ rotate: '-5deg' }, { translateY: 4 }], opacity: 0.9 },
   tiltR: { transform: [{ rotate: '5deg' }, { translateY: 4 }], opacity: 0.9 },
   hint: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },

@@ -31,14 +31,13 @@ import {
   MoreOptions,
   PageToggles,
   PickerList,
-  PriceLine,
   SearchField,
   Segmented,
   SwatchPicker,
   ToggleRow,
   UndoToast,
 } from '@/components/ui/modal/ModalParts';
-import { FontSize, Palette, Spacing } from '@/constants/theme';
+import { BinderSurface, FontSize, Palette, Spacing } from '@/constants/theme';
 import { fetchBinder, searchBindersPage } from '@/data/binderRepo';
 import type { DemoBinder } from '@/data/binderTypes';
 import { useBinders } from '@/store/binders';
@@ -151,6 +150,8 @@ function ModalsLab() {
           onSetSharePages={(ids) => (isOwn ? store.updateBinder(binder.id, { sharePageIds: ids }) : notMine())}
           onToast={say}
           onPicture={Platform.OS === 'web' ? () => say('The editor draws the open page here; the lab has no open page.') : undefined}
+          // The editor hands Instagram the open page; the lab hands it the first page with cards.
+          pictureInput={Platform.OS === 'web' && page ? () => ({ page, title: binder.title, pageNo: binder.pages.indexOf(page) + 1, mat: BinderSurface.mat }) : undefined}
         />
       ) : null}
       {binder && open?.key === 'print' ? (
@@ -224,6 +225,13 @@ function ModalsLab() {
   );
 }
 
+/** The swatch picker's sample colours: background, accent, text. */
+const LOOKS = {
+  gallery: ['#f6f6f8', '#3B82F6', '#222222'],
+  sunset: ['#f7efe3', '#d9822b', '#3b2f25'],
+  night: ['#131417', '#5B8DF5', '#ececee'],
+} as const;
+
 /** Every shared part on its own, wired to local state only. */
 function PartsGallery() {
   const [seg, setSeg] = useState<'a' | 'b' | 'c'>('b');
@@ -262,7 +270,7 @@ function PartsGallery() {
           ]}
         />
       </Field>
-      <Field label="Swatch picker">
+      <Field label="Swatch picker: choose a look" hint="For picking a colour scheme, such as the app's look in Settings. The sample below takes the picked colours.">
         <SwatchPicker
           value={look}
           onChange={setLook}
@@ -272,16 +280,23 @@ function PartsGallery() {
             { value: 'night', label: 'Night', colours: ['#131417', '#5B8DF5', '#ececee'] },
           ]}
         />
+        <View style={[styles.sample, { backgroundColor: LOOKS[look][0] }]}>
+          <Text style={[styles.sampleText, { color: LOOKS[look][2] }]}>Sample screen</Text>
+          <View style={[styles.sampleBtn, { backgroundColor: LOOKS[look][1] }]}>
+            <Text style={styles.sampleBtnText}>Button</Text>
+          </View>
+        </View>
       </Field>
       <CopyField value="https://michi-maker.com/binder/example" testID="parts-copy" />
-      <Checklist
-        items={[
-          { tone: 'ok', text: '26 placeholders and 3 art pieces on 3 sheets' },
-          { tone: 'warn', text: 'One art piece is cut to fit a pocket' },
-          { tone: 'info', text: 'Print at 100% scale' },
-        ]}
-      />
-      <PriceLine text="Uses 1 of your 3 included prints" amount="Free" />
+      <Field label="Checklist: status in short lines">
+        <Checklist
+          items={[
+            { tone: 'ok', text: 'Link ready to copy' },
+            { tone: 'warn', text: 'One page is hidden from visitors' },
+            { tone: 'info', text: 'The preview picture is still building' },
+          ]}
+        />
+      </Field>
       <MoreOptions summary="Copies on · 4 of 5 pages shown" testID="parts-more">
         <ToggleRow label="Let people duplicate it" detail="Your art stays credited to you." value={toggle} onChange={setToggle} />
         <Field label="Pages shown">
@@ -354,4 +369,8 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three, alignItems: 'stretch' },
   cell: { flexGrow: 1, flexBasis: 260 },
   hint: { fontSize: FontSize.label, color: Palette.muted },
+  sample: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two, padding: Spacing.three, borderRadius: 12, borderWidth: 1, borderColor: Palette.hairline },
+  sampleText: { fontSize: FontSize.body, fontWeight: '600' },
+  sampleBtn: { minHeight: 36, paddingHorizontal: Spacing.three, borderRadius: 999, justifyContent: 'center' },
+  sampleBtnText: { fontSize: FontSize.label, fontWeight: '600', color: '#ffffff' },
 });

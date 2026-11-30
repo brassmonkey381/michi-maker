@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 
-import type { TradeRow, WantRow } from '@/data/collectionLists';
+import { listsRetryMs, loadedListsFor, type TradeRow, type WantRow } from '@/data/collectionLists';
 import {
   addWants,
   fetchMyLists,
@@ -23,6 +23,10 @@ type Snap = { userId: string; wants: WantRow[]; trades: TradeRow[] } | null;
 
 let snap: Snap = null;
 let loading: string | null = null;
+/** The account the mounted hooks want lists for, and the retry after a failed load. */
+let wanted: string | null = null;
+let failures = 0;
+let retry: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void) => {
   listeners.add(fn);
@@ -38,14 +42,25 @@ function put(next: Snap) {
 
 function load(userId: string, force = false) {
   if (!force && (loading === userId || snap?.userId === userId)) return;
+  if (retry) clearTimeout(retry);
+  retry = null;
   loading = userId;
   fetchMyLists(userId)
     .then((l) => {
-      if (loading === userId) put({ userId, ...l });
+      if (loading !== userId) return;
+      failures = 0;
+      put({ userId, ...l });
     })
     .catch(() => {
-      // Not live yet, or offline: empty lists, and the circles still show owned as before.
-      if (loading === userId) put({ userId, wants: [], trades: [] });
+      // A failed load is NOT empty lists (the tables are live; this is offline or a timeout). The
+      // lists stay not ready, so nothing reads them as empty and every write is refused, and the
+      // load is tried again shortly (and on the next mount).
+      if (loading !== userId) return;
+      failures += 1;
+      retry = setTimeout(() => {
+        retry = null;
+        if (wanted === userId) load(userId);
+      }, listsRetryMs(failures));
     })
     .finally(() => {
       if (loading === userId) loading = null;
@@ -75,10 +90,11 @@ export function useCollectionLists(): CollectionLists {
   const s = useSyncExternalStore(subscribe, getSnap, getSnap);
 
   useEffect(() => {
+    wanted = userId;
     if (userId) load(userId);
   }, [userId]);
 
-  const mine = s && s.userId === userId ? s : null;
+  const mine = loadedListsFor(s, userId);
   const wants = mine?.wants ?? EMPTY_W;
   const trades = mine?.trades ?? EMPTY_T;
   const wantedIds = useMemo(() => new Set(wants.map((w) => w.cardId)), [wants]);
@@ -88,7 +104,12 @@ export function useCollectionLists(): CollectionLists {
   const apply = useCallback(
     async (patch: (w: WantRow[], t: TradeRow[]) => { wants: WantRow[]; trades: TradeRow[] }, save: () => Promise<void>) => {
       if (!userId) throw new Error('Sign in to keep a Want list');
-      const before = snap && snap.userId === userId ? snap : { userId, wants: [], trades: [] };
+      // Never write over lists that did not load: they only LOOK empty (bug hunt 2026-11-29).
+      const before = loadedListsFor(snap, userId);
+      if (!before) {
+        load(userId);
+        throw new Error('Your lists are still loading, try again in a moment');
+      }
       put({ userId, ...patch(before.wants, before.trades) });
       try {
         await save();
@@ -107,7 +128,7 @@ export function useCollectionLists(): CollectionLists {
           const have = new Set(w.map((x) => x.cardId));
           return { wants: [...cardIds.filter((id) => !have.has(id)).map((cardId) => ({ cardId, quantity: 1 })), ...w], trades: t };
         },
-        () => addWants(userId!, cardIds),
+        () => addWants(userId!, cardIds, 1, true),
       ),
     [apply, userId],
   );

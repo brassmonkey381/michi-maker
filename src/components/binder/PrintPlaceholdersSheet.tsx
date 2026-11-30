@@ -20,6 +20,10 @@ import { PrintPreview } from '@/components/binder/PrintPreview';
 import { TrialCta } from '@/components/monetization/TrialCta';
 import { PrintCodeNote } from '@/components/monetization/PrintCodeNote';
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell, type ModalAction } from '@/components/ui/modal/ModalShell';
+import { Checklist, Field, InlineButton, MoreOptions, PickerList, PriceLine, Segmented, ToggleRow, type CheckTone } from '@/components/ui/modal/ModalParts';
+import { BinderGrid } from '@/components/binder/BinderGrid';
+import { flag } from '@/lib/flags';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import type { DemoBinder } from '@/data/binderTypes';
 import { fetchUserCards } from '@/data/collectionRepo';
@@ -60,6 +64,8 @@ import { useAuth } from '@/store/auth';
  * this to true to offer the choice again.
  */
 const MATS_PRINT = false;
+/** MIC-086 ('dev'): the sheet on the one modal shell. */
+const MODAL_SHELL = flag('modal-shell');
 /** The mat choice on the print sheet. "Off" prints an art-view page as placeholders, as before. */
 const MAT_OPTIONS = [
   { id: 'off', label: 'Off', blurb: 'Those pages print as placeholders.' },
@@ -73,7 +79,10 @@ export function PrintPlaceholdersSheet({
   returnPage,
   onClose,
   onDone,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag; /lab/modals sets it). */
+  shell?: boolean;
   binder: DemoBinder;
   /** Open with the preview of this binder already rendering (the P key). */
   previewAtOpen?: boolean;
@@ -578,6 +587,223 @@ export function PrintPlaceholdersSheet({
     }
     onClose();
   }, [onClose]);
+
+  // MIC-086 ('dev', ?dev=1): the same sheet on the one modal shell. Every hook, handler and money
+  // rule above is shared; this only lays it out: the sheets first, status as a checklist, the price
+  // in one line, ONE primary in the footer (the free preview beside it), rare options folded.
+  if (shell) {
+    const ready = Platform.OS === 'web' && !guestGated;
+    const empty = !!counts && counts.total === 0;
+    const sheetWord = `${sheets} ${sheets === 1 ? 'sheet' : 'sheets'}`;
+    const noFile = busy || !counts || counts.total === 0;
+    type Plan = { primary?: ModalAction; price?: { text: string; amount: string }; note?: string; extra?: 'trial' | 'code' | 'pool' };
+    const plan: Plan = (() => {
+      if (!ready || empty) return {};
+      if (versionPaidFor) return { primary: { label: `Download ${sheetWord}`, onPress: () => void download(), disabled: noFile, testID: 'print-v2-primary' }, price: { text: 'You already printed this version. Re-downloads are free.', amount: 'Free' } };
+      if (purchased && pState === null) return { primary: { label: 'Checking your unlock', onPress: () => {}, busy: true } };
+      if (purchased && pState === 'unspent')
+        return { primary: { label: `Download ${sheetWord}`, onPress: () => setConfirming('spend'), disabled: noFile, testID: 'print-v2-primary' }, price: { text: 'Your unlock covers this binder as it is now.', amount: 'Paid' } };
+      if (hasFullPrint && !metered) return { primary: { label: `Download ${sheetWord}`, onPress: () => void download(), disabled: noFile, testID: 'print-v2-primary' }, price: { text: 'Included in your plan.', amount: 'Free' } };
+      if (hasFullPrint && printsUsed === null) return { primary: { label: 'Checking your prints', onPress: () => {}, busy: true } };
+      if (hasFullPrint && creditsLeft > 0)
+        return {
+          primary: { label: `Download ${sheetWord}`, onPress: () => setConfirming('credit'), disabled: noFile, testID: 'print-v2-primary' },
+          price: { text: `Uses 1 of your included prints (${creditsLeft} of ${allocation} left ${periodWord}).`, amount: 'Free' },
+          extra: poolOffer.state === 'available' ? 'pool' : undefined,
+        };
+      if (hasFullPrint) {
+        if (poolOffer.state === 'available')
+          return { primary: { label: `Use my ${poolOffer.total} prints for the year`, onPress: () => setConfirming('pool'), busy: allowance.unlocking, testID: 'print-v2-primary' }, note: `You’ve used your ${allocation} included ${allocation === 1 ? 'print' : 'prints'} ${periodWord}. ${poolOffer.total} are paid for this year.`, extra: 'code' };
+        return {
+          primary: CHECKOUT_OPEN ? { label: `Unlock this binder · ${BINDER_PDF_PRICE}`, onPress: () => setConfirming('buy'), busy: buying, testID: 'print-v2-primary' } : undefined,
+          note:
+            poolOffer.state === 'needsFirstPrint'
+              ? ANNUAL_POOL.needsFirstPrint(poolOffer.total)
+              : `You’ve used your ${allocation} included ${allocation === 1 ? 'print' : 'prints'} ${periodWord}. They renew ${printWindow?.kind === 'year' ? 'when your plan renews' : 'next billing month'}.`,
+          extra: 'code',
+        };
+      }
+      if (entLoading || ((purchased || hasFullPrint) && pState === null)) return { primary: { label: 'Checking', onPress: () => {}, busy: true } };
+      if (purchased && pState === 'edited')
+        return {
+          primary: CHECKOUT_OPEN ? { label: `Unlock this version · ${BINDER_PDF_PRICE}`, onPress: () => setConfirming('buy'), busy: buying, testID: 'print-v2-primary' } : undefined,
+          note: `This binder changed since you bought its PDF. Your bought ${versions.length === 1 ? 'version is' : 'versions are'} below.`,
+          extra: 'code',
+        };
+      if (CHECKOUT_OPEN)
+        return { primary: { label: `Unlock · ${BINDER_PDF_PRICE}`, onPress: () => setConfirming('buy'), busy: buying, testID: 'print-v2-primary' }, price: { text: 'One time. This version is yours to download forever.', amount: BINDER_PDF_PRICE }, extra: 'trial' };
+      return { note: `The print-ready PDF is ${BINDER_PDF_PRICE} a binder. Purchases aren’t open quite yet.` };
+    })();
+    // The confirm step takes the footer: Cancel on the left, the named spend on the right.
+    const confirm = confirming ? confirmCopy[confirming] : null;
+    const primary: ModalAction | undefined = confirm
+      ? { label: confirm.cta, onPress: runConfirmed, busy: busy || buying || (confirming === 'pool' && allowance.unlocking), testID: 'print-v2-confirm' }
+      : busy
+        ? { label: 'Making your PDF', onPress: () => {}, busy: true }
+        : plan.primary;
+    const secondary: ModalAction | undefined = confirm
+      ? { label: 'Cancel', onPress: () => setConfirming(null), testID: 'print-v2-cancel' }
+      : !ready
+        ? { label: 'Close', onPress: closeWithDecline }
+        : empty
+          ? { label: exBusy ? 'Making example' : 'Free example', onPress: downloadExample, busy: exBusy, testID: 'print-v2-example' }
+          : { label: 'Free preview', onPress: openPreview, disabled: !counts, testID: 'print-v2-preview' };
+    const checks: { tone: CheckTone; text: string; key: string }[] = [];
+    if (counts && counts.total > 0) {
+      const parts = [
+        `${counts.cards} ${counts.cards === 1 ? 'placeholder' : 'placeholders'}`,
+        counts.art ? `${counts.art} art ${counts.art === 1 ? 'piece' : 'pieces'}` : '',
+        counts.inserts ? `${counts.inserts} ${counts.inserts === 1 ? 'insert' : 'inserts'}` : '',
+        counts.mats ? `${counts.mats} ${counts.mats === 1 ? 'mat' : 'mats'}` : '',
+      ].filter(Boolean);
+      checks.push({ key: 'n', tone: 'ok', text: `${parts.join(', ')} on ${sheetWord}` });
+      if (colorOwned && ownedCount > 0) checks.push({ key: 'own', tone: 'ok', text: `${ownedCount} cards you own print in green` });
+      if (counts.art > 0 && counts.artSheetsSpaced > counts.artSheets)
+        checks.push({ key: 'opt', tone: 'ok', text: `Packed onto ${counts.artSheets} cardstock ${counts.artSheets === 1 ? 'sheet' : 'sheets'} instead of ${counts.artSheetsSpaced}, about $${((counts.artSheetsSpaced - counts.artSheets) * CARDSTOCK_SHEET_USD).toFixed(2)} saved` });
+      if (cutWarnings.length) checks.push({ key: 'cut', tone: 'warn', text: `${cutWarnings.length === 1 ? 'One art piece' : `${cutWarnings.length} art pieces`} won’t fit a pocket whole, so the sheet cuts ${cutWarnings.length === 1 ? 'it' : 'them'} (More options)` });
+      checks.push({ key: 'scale', tone: 'info', text: 'Print at 100% scale, cut on the guides, slide into the sleeves' });
+    }
+    const facePages = binder.pages.filter((p) => p.slots.some((sl) => sl.cardId || sl.imageUrl)).slice(0, 3);
+    return (
+      <>
+        <ModalShell
+          title="Print fill sheets"
+          subtitle={counts && counts.total > 0 ? `${sheetWord} at real card size, to slip into your sleeves.` : 'Cut-ready sheets at real card size.'}
+          onClose={closeWithDecline}
+          primary={primary}
+          secondary={secondary}
+          testID="print-v2">
+          {guestGated ? (
+            <SignInPerk surface="print_sheet" message="Placeholder labels read the full card catalog. Create a free account to print them." />
+          ) : Platform.OS !== 'web' ? (
+            <Text style={pv.hint}>Printing is on the web app for now. Open michi-maker.com to print this binder.</Text>
+          ) : (
+            <>
+              {facePages.length ? (
+                <View style={pv.paper} testID="print-v2-paper">
+                  {facePages.map((pg, i) => (
+                    <View key={pg.id} style={[pv.sheet, facePages.length > 1 && i !== Math.floor(facePages.length / 2) && (i === 0 ? pv.tiltL : pv.tiltR)]}>
+                      <BinderGrid page={pg} width={92} pageStyle={binder.pageStyle} outerEdge="right" />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {!catalog && loading ? <LogoLoader label="Loading the card catalog…" /> : null}
+              {busy ? <LogoLoader label="Making your PDF…" variant="thinking" /> : null}
+              {empty ? <Text style={pv.hint}>This binder’s pockets are empty. Nothing to print yet.</Text> : null}
+              {checks.length ? <Checklist items={checks} /> : null}
+              {confirm ? (
+                <View style={pv.confirm} testID="print-v2-confirm-box">
+                  <Text style={pv.confirmTitle}>{confirm.title}</Text>
+                  <Text style={pv.hint}>{confirm.body}</Text>
+                </View>
+              ) : (
+                <>
+                  {plan.price ? <PriceLine text={plan.price.text} amount={plan.price.amount} /> : null}
+                  {plan.note ? <Text style={pv.hint}>{plan.note}</Text> : null}
+                  {plan.extra === 'pool' ? <InlineButton label={`Use all ${poolOffer.state === 'none' ? 0 : poolOffer.total} of this year’s prints instead`} onPress={() => setConfirming('pool')} /> : null}
+                  {plan.extra === 'trial' ? (
+                    <TrialCta message={`New here? ${TRIAL_CTA_TEXT} and print this binder.`} surface="print_gate" onImpression={markOfferShown} onBeforeStart={markTrialStarted} />
+                  ) : null}
+                  {plan.extra === 'trial' || plan.extra === 'code' ? <PrintCodeNote /> : null}
+                  {allowance.error ? <Text style={pv.hint}>{allowance.error}</Text> : null}
+                </>
+              )}
+              {error ? <Text style={[pv.hint, pv.bad]}>{error}</Text> : null}
+
+              {versions.length > 0 ? (
+                <Field label="Your printed versions" hint="Each one downloads again free, forever.">
+                  <PickerList
+                    rows={versions.map((v) => {
+                      const isBusy = archBusyPath != null && archBusyPath === (v.pdfPath ?? 'pending');
+                      return {
+                        key: v.fingerprint,
+                        title: new Date(v.spentAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }),
+                        detail: isBusy ? 'Downloading…' : `${v.sheets != null ? `${v.sheets} ${v.sheets === 1 ? 'sheet' : 'sheets'} · ` : ''}tap to download`,
+                        thumb: <Text style={pv.verGlyph}>⤓</Text>,
+                        onPress: () => void downloadArchived(v),
+                      };
+                    })}
+                  />
+                </Field>
+              ) : null}
+
+              <MoreOptions
+                testID="print-v2-more"
+                summary={[ownedIds && ownedIds.size > 0 ? (colorOwned ? 'Owned cards in green' : 'Owned cards in grey') : '', fileList.length ? `${fileList.length} ${fileList.length === 1 ? 'file' : 'files'}` : ''].filter(Boolean).join(' · ') || undefined}>
+                {ownedIds && ownedIds.size > 0 && counts && counts.total > 0 ? (
+                  <ToggleRow label="Colour the cards I own" detail="Green on the sheet means go and grab it; grey is still wanted." value={colorOwned} onChange={setColorOwned} testID="print-v2-owned" />
+                ) : null}
+                {MATS_PRINT && hasArtView && counts && counts.total > 0 ? (
+                  <Field label="Art-view pages" hint={MAT_OPTIONS.find((m) => m.id === matChoice)?.blurb}>
+                    <Segmented value={matChoice} options={MAT_OPTIONS.map((m) => ({ value: m.id, label: m.label }))} onChange={setMatChoice} testID="print-v2-mats" />
+                  </Field>
+                ) : null}
+                {fileList.length ? (
+                  <Field label={fileList.length === 1 ? 'The download: 1 PDF' : `The download: ${fileList.length} PDFs in one zip`}>
+                    {fileList.map((f) => (
+                      <Text key={f.section} style={pv.hint}>{`${f.name} · ${f.size}${f.paper ? `, ${f.paper}` : ''}`}</Text>
+                    ))}
+                  </Field>
+                ) : null}
+                {cutWarnings.length ? (
+                  <Field label="Pieces the sheet cuts">
+                    {cutWarnings.map((w) => (
+                      <Text key={`${w.page}-${w.row}-${w.col}`} style={[pv.hint, pv.bad]}>
+                        {printCutWarningText(w)}
+                      </Text>
+                    ))}
+                  </Field>
+                ) : null}
+                {empty ? (
+                  <InlineButton
+                    label="View the example binder"
+                    onPress={() => {
+                      onClose();
+                      router.push(`/binder/${EXAMPLE_FILL_SHEET_BINDER.id}`);
+                    }}
+                  />
+                ) : null}
+                <Text style={pv.hint}>Made on your device from art you supplied, for your own collection. The rights to that art are yours to hold.</Text>
+              </MoreOptions>
+            </>
+          )}
+        </ModalShell>
+        {previewOpen ? (
+          <PrintPreview
+            files={previewFiles}
+            preparing={!previewFiles && !previewError}
+            error={previewError}
+            onClose={() => setPreviewOpen(false)}
+            footer={
+              purchased && pState !== 'edited' ? null : CHECKOUT_OPEN ? (
+                <InlineButton
+                  label={`Get the print-ready PDF · ${BINDER_PDF_PRICE}`}
+                  onPress={() => {
+                    setPreviewOpen(false);
+                    setConfirming('buy');
+                  }}
+                  busy={buying}
+                  testID="print-preview-buy"
+                />
+              ) : null
+            }
+          />
+        ) : null}
+        <PdfUnlockedModal
+          visible={cameFromCheckout && purchased && !celebrated}
+          binderTitle={binder.title}
+          files={fileList}
+          downloaded={autoDownloaded}
+          downloading={busy && autoStarted && !autoDownloaded}
+          onClose={() => {
+            setCelebrated(true);
+            consumeCheckoutResult();
+          }}
+        />
+      </>
+    );
+  }
 
   return (
     <DialogCard title="Print fill sheets" onClose={closeWithDecline}>
@@ -1187,4 +1413,17 @@ const styles = StyleSheet.create({
   },
   toggleBoxOn: { backgroundColor: Palette.accent, borderColor: Palette.accent },
   toggleTick: { color: Palette.accentText, fontSize: 12, fontWeight: Weight.bold, lineHeight: 14 },
+});
+
+/** MIC-086: the remade sheet's own few styles (the parts bring the rest). */
+const pv = StyleSheet.create({
+  paper: { flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end', gap: Spacing.two, backgroundColor: Palette.panelAlt, borderRadius: Radius.lg, paddingVertical: Spacing.four, paddingHorizontal: Spacing.three },
+  sheet: { backgroundColor: Palette.white, padding: 6, borderRadius: 3, shadowColor: '#000000', shadowOpacity: 0.15, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  tiltL: { transform: [{ rotate: '-5deg' }, { translateY: 4 }], opacity: 0.9 },
+  tiltR: { transform: [{ rotate: '5deg' }, { translateY: 4 }], opacity: 0.9 },
+  hint: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
+  bad: { color: Palette.danger },
+  confirm: { gap: Spacing.one, padding: Spacing.three, borderRadius: Radius.lg, borderWidth: 1, borderColor: Palette.accent, backgroundColor: Palette.selectionSoft },
+  confirmTitle: { fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },
+  verGlyph: { width: 30, textAlign: 'center', fontSize: 18, color: Palette.accent },
 });

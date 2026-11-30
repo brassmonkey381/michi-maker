@@ -1,0 +1,193 @@
+/**
+ * THE ONE MODAL (MIC-086, owner 2026-11-30: "for consistency, we would want one type of modal
+ * applied across the whole site"). Every action modal is the same four parts in the same places:
+ *
+ *   header  title, a one-line subtitle that says what happens, and a 44 pt ×
+ *   body    scrolls; preview first, options after, rare ones under <MoreOptions>
+ *   footer  pinned: a secondary on the left, ONE filled primary on the right that names the result
+ *
+ * Desktop: a centred card, 440 wide. Under 700 (Breakpoints.phone): the same content as a bottom
+ * sheet with a grab handle. Same scrim, radius and shadow everywhere. Escape (onRequestClose) and a
+ * tap on the scrim close it; on the web react-native-web's Modal traps focus while it is open.
+ *
+ * DialogCard (ui/DialogCard) is the older scaffold this grows out of: the same scrim and sheet, no
+ * subtitle, no footer. Surfaces move over one at a time (the audit's catalogue lists them).
+ */
+import type { ReactNode } from 'react';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Breakpoints, FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
+
+export interface ModalAction {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+  /** Shows a spinner and takes no second press. */
+  busy?: boolean;
+  /** A destructive primary (delete a binder). */
+  tone?: 'danger';
+  testID?: string;
+}
+
+export const MODAL_WIDTH = 440;
+
+export function ModalShell({
+  visible = true,
+  title,
+  subtitle,
+  onClose,
+  children,
+  primary,
+  secondary,
+  footer,
+  width = MODAL_WIDTH,
+  testID,
+}: {
+  visible?: boolean;
+  title: string;
+  /** One line under the title: what this does, or the state it is in. */
+  subtitle?: string;
+  onClose: () => void;
+  children: ReactNode;
+  /** The one filled button, on the right. Name the result ("Download 3 sheets"), not "OK". */
+  primary?: ModalAction;
+  /** On the left: Done, Cancel, a free preview. */
+  secondary?: ModalAction;
+  /** Replaces the two-button footer when a surface needs something else there. */
+  footer?: ReactNode;
+  width?: number;
+  testID?: string;
+}) {
+  const { width: screenW } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const asSheet = screenW < Breakpoints.phone;
+  const hasFooter = !!(footer || primary || secondary);
+
+  return (
+    <Modal visible={visible} transparent animationType={asSheet ? 'slide' : 'fade'} onRequestClose={onClose}>
+      <Pressable style={[styles.scrim, asSheet ? styles.scrimSheet : styles.scrimCentre]} onPress={onClose}>
+        <Pressable
+          onPress={(e) => e.stopPropagation()}
+          accessibilityRole={'dialog' as never}
+          accessibilityLabel={title}
+          testID={testID}
+          style={[styles.card, asSheet ? styles.sheet : [styles.centred, { maxWidth: width }]]}>
+          {asSheet ? <View style={styles.handle} /> : null}
+          <View style={styles.header}>
+            <View style={styles.titles}>
+              <Text style={styles.title} numberOfLines={2}>
+                {title}
+              </Text>
+              {subtitle ? (
+                <Text style={styles.subtitle} numberOfLines={2}>
+                  {subtitle}
+                </Text>
+              ) : null}
+            </View>
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" testID="modal-close" style={({ pressed }) => [styles.x, pressed && styles.pressed]}>
+              <Text style={styles.xGlyph}>×</Text>
+            </Pressable>
+          </View>
+          <ScrollView style={styles.body} contentContainerStyle={styles.bodyIn} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
+            {children}
+          </ScrollView>
+          {hasFooter ? (
+            <View style={[styles.footer, asSheet && { paddingBottom: Spacing.three + insets.bottom }]} testID="modal-footer">
+              {footer ?? (
+                <>
+                  {secondary ? <FooterButton action={secondary} /> : null}
+                  {primary ? <FooterButton action={primary} primary /> : null}
+                </>
+              )}
+            </View>
+          ) : asSheet ? (
+            <View style={{ height: insets.bottom }} />
+          ) : null}
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
+
+function FooterButton({ action, primary }: { action: ModalAction; primary?: boolean }) {
+  const off = action.disabled || action.busy;
+  return (
+    <Pressable
+      onPress={off ? undefined : action.onPress}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!off, busy: !!action.busy }}
+      testID={action.testID}
+      style={({ pressed }) => [
+        styles.btn,
+        primary ? styles.btnPrimary : styles.btnSecondary,
+        primary && action.tone === 'danger' && styles.btnDanger,
+        (pressed || off) && styles.pressed,
+      ]}>
+      {action.busy ? <ActivityIndicator size="small" color={primary ? Palette.accentText : Palette.accent} /> : null}
+      <Text style={[styles.btnText, primary && styles.btnTextPrimary]} numberOfLines={1}>
+        {action.label}
+      </Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  scrim: { flex: 1, backgroundColor: Palette.scrim45 },
+  scrimCentre: { alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
+  scrimSheet: { justifyContent: 'flex-end' },
+  card: {
+    backgroundColor: Palette.surface,
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOpacity: 0.18,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 8,
+  },
+  centred: { width: '100%', maxHeight: '100%', borderRadius: Radius.sheet },
+  sheet: { width: '100%', maxHeight: '92%', borderTopLeftRadius: Radius.sheet, borderTopRightRadius: Radius.sheet },
+  handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: Palette.scrim30, marginTop: Spacing.two },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.two,
+    paddingLeft: Spacing.four,
+    paddingRight: Spacing.two,
+    paddingTop: Spacing.three,
+    paddingBottom: Spacing.three,
+    borderBottomWidth: 1,
+    borderBottomColor: Palette.hairline,
+  },
+  titles: { flex: 1, minWidth: 0, gap: 2, paddingTop: Spacing.one },
+  title: { fontSize: FontSize.lg, lineHeight: 24, fontWeight: Weight.bold, color: Palette.ink },
+  subtitle: { fontSize: FontSize.body, lineHeight: 20, color: Palette.muted },
+  x: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.control },
+  xGlyph: { fontSize: 26, lineHeight: 28, color: Palette.muted },
+  body: { flexShrink: 1 },
+  bodyIn: { padding: Spacing.four, gap: Spacing.four },
+  footer: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.four,
+    paddingVertical: Spacing.three,
+    borderTopWidth: 1,
+    borderTopColor: Palette.hairline,
+    backgroundColor: Palette.surface,
+  },
+  btn: {
+    minHeight: 44,
+    paddingHorizontal: Spacing.four,
+    borderRadius: Radius.pill,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.two,
+  },
+  btnSecondary: { borderWidth: 1, borderColor: Palette.controlBorder, backgroundColor: Palette.surface, flexShrink: 0 },
+  btnPrimary: { flex: 1, backgroundColor: Palette.accent },
+  btnDanger: { backgroundColor: Palette.danger },
+  btnText: { fontSize: FontSize.control, fontWeight: Weight.semibold, color: Palette.ink },
+  btnTextPrimary: { color: Palette.accentText },
+  pressed: { opacity: 0.6 },
+});

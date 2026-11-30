@@ -55,3 +55,27 @@ export const HOLIDAY_SIGNUP_PITCH = 'Create a free account to start PRO free unt
 
 /** Said at checkout and above "Manage billing" during a holiday trial. */
 export const HOLIDAY_CANCEL_NOTE = 'Cancelling during the free trial ends PRO right away.';
+
+/**
+ * Which one-time holiday pop-up a visitor gets (MIC-073, owner 11-26): 'thanks' only for a PAYING
+ * subscriber, 'offer' for someone who may start the holiday trial, else none. A Stripe trialist
+ * (holiday or 3-day) holds PRO but has paid nothing, so they get no thank-you (bug hunt 2026-11-29).
+ */
+export function holidayPopupVariant(p: {
+  web: boolean;
+  holidayOn: boolean;
+  loading: boolean;
+  isPaid: boolean;
+  /** The old in-app trial is running (useTrial state 'active'). */
+  inAppTrial: boolean;
+  /** holiday_status: on a holiday trial now. */
+  onHolidayTrial: boolean;
+  /** holiday_status: on any michi PRO/VIP Stripe trial now. */
+  onTrial: boolean;
+  eligible: boolean;
+}): 'offer' | 'thanks' | null {
+  if (!p.web || !p.holidayOn || p.loading) return null;
+  const paying = p.isPaid && !p.inAppTrial && !p.onHolidayTrial && !p.onTrial;
+  if (paying) return 'thanks';
+  return p.eligible ? 'offer' : null;
+}

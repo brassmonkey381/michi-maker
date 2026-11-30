@@ -15,7 +15,7 @@ import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { syncPrintCodes } from '@/data/checkout';
-import { HOLIDAY_CTA_LABEL, holidayActive } from '@/data/holiday';
+import { HOLIDAY_CTA_LABEL, holidayActive, holidayPopupVariant } from '@/data/holiday';
 import { fetchReferralSummary, type PrintCode } from '@/data/referrals';
 import { useHolidayTrial } from '@/hooks/use-holiday-trial';
 import { useTier } from '@/hooks/use-tier';
@@ -135,14 +135,17 @@ export function HolidayPopup() {
   const [codes, setCodes] = useState<string[]>([]);
 
   const web = Platform.OS === 'web' && typeof window !== 'undefined';
-  const paidPlan = isPaid && trial.state !== 'active';
-  const variant: HolidayPopupVariant | null = !web || !holidayActive() || tierLoading || holiday.loading
-    ? null
-    : paidPlan
-      ? 'thanks'
-      : holiday.eligible
-        ? 'offer'
-        : null;
+  // A Stripe trialist (holiday or 3-day) is not a paying subscriber: no thank-you (MIC-073).
+  const variant: HolidayPopupVariant | null = holidayPopupVariant({
+    web,
+    holidayOn: holidayActive(),
+    loading: tierLoading || holiday.loading,
+    isPaid,
+    inAppTrial: trial.state === 'active',
+    onHolidayTrial: holiday.onHolidayTrial,
+    onTrial: holiday.onTrial,
+    eligible: holiday.eligible,
+  });
 
   useEffect(() => {
     if (!variant || seen() || isQaVisit()) return;

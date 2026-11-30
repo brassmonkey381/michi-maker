@@ -72,6 +72,8 @@ export interface HolidayStatus {
   eligible: boolean;
   /** This account is on a holiday trial now (drives the cancel warning). */
   onHolidayTrial: boolean;
+  /** On any michi PRO/VIP Stripe trial now (holiday or 3-day): nothing paid yet. */
+  onTrial: boolean;
   endsAt: string | null;
 }
 
@@ -79,9 +81,9 @@ export interface HolidayStatus {
 export async function fetchHolidayStatus(): Promise<HolidayStatus> {
   try {
     const d = (await invokeStripe({ action: 'holiday_status' })) as Partial<HolidayStatus>;
-    return { active: !!d.active, eligible: !!d.eligible, onHolidayTrial: !!d.onHolidayTrial, endsAt: d.endsAt ?? null };
+    return { active: !!d.active, eligible: !!d.eligible, onHolidayTrial: !!d.onHolidayTrial, onTrial: !!d.onTrial, endsAt: d.endsAt ?? null };
   } catch {
-    return { active: false, eligible: false, onHolidayTrial: false, endsAt: null };
+    return { active: false, eligible: false, onHolidayTrial: false, onTrial: false, endsAt: null };
   }
 }
 

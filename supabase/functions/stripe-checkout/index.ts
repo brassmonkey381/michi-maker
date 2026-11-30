@@ -733,15 +733,19 @@ Deno.serve(async (req: Request) => {
     const eligible = await holidayEligible(stripe, service, user.id, hm?.stripe_customer_id);
     // On a holiday trial right now? Drives the "cancelling ends PRO right away" warning.
     let onHolidayTrial = false;
+    // On ANY michi PRO/VIP Stripe trial (holiday or 3-day)? Such a member has paid nothing yet, so
+    // the subscriber thank-you pop-up is not theirs (MIC-073, owner 11-26: it is for paying subscribers).
+    let onTrial = false;
     if (hm?.stripe_customer_id) {
       try {
         const subs = await stripe.subscriptions.list({ customer: hm.stripe_customer_id, status: 'trialing', limit: 10 });
         onHolidayTrial = subs.data.some((s) => s.metadata?.holiday_trial === 'true');
+        onTrial = subs.data.some((s) => /^michi_(pro|vip)/.test(s.items?.data?.[0]?.price?.lookup_key ?? ''));
       } catch {
         // soft
       }
     }
-    return json(200, { active: true, eligible, onHolidayTrial, endsAt: new Date(end).toISOString() });
+    return json(200, { active: true, eligible, onHolidayTrial, onTrial, endsAt: new Date(end).toISOString() });
   }
 
   // ── Checkout ────────────────────────────────────────────────────────────

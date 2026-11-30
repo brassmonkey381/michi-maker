@@ -26,6 +26,8 @@ interface BinderThumbProps {
    * page's bottom edge (owner, 2026-11-11). Every number, runs as ranges; "+N" only on overflow.
    */
   matchPages?: readonly number[];
+  /** A chip on the preview's bottom-left (admins: how long a Featured binder has left; owner, 2026-11-30). */
+  cornerBadge?: string | null;
 }
 
 /** The post-it's type: 11px, and a digit or comma at about 6.4px. */
@@ -52,7 +54,7 @@ function PagesTag({ pages, width }: { pages: readonly number[]; width: number })
   );
 }
 
-export function BinderThumb({ binder, width, onPress, accessory, footer, matchPages }: BinderThumbProps) {
+export function BinderThumb({ binder, width, onPress, accessory, footer, matchPages, cornerBadge }: BinderThumbProps) {
   // The first page with something in it, so a binder that opens on a blank page still shows
   // what it holds (previewPages.facePage).
   const firstPage = facePage(binder.pages);
@@ -130,6 +132,13 @@ export function BinderThumb({ binder, width, onPress, accessory, footer, matchPa
         </ThemedText>
       </View>
       </View>
+      {cornerBadge ? (
+        <View style={[styles.cornerBadge, matchPages?.length ? styles.sizeChipOverTag : null]} pointerEvents="none" testID="binder-corner-badge">
+          <ThemedText style={styles.cornerBadgeText} numberOfLines={1}>
+            {cornerBadge}
+          </ThemedText>
+        </View>
+      ) : null}
       {matchPages?.length ? <PagesTag pages={matchPages} width={width} /> : null}
       {footer ? <View style={{ marginTop: 6 }}>{footer}</View> : null}
     </Pressable>
@@ -191,6 +200,17 @@ const styles = StyleSheet.create({
   },
   /** Clear of the matching-pages post-it, which hangs over the page's bottom edge. */
   sizeChipOverTag: { bottom: 16 },
+  cornerBadge: {
+    position: 'absolute',
+    left: 6,
+    bottom: 6,
+    maxWidth: '55%',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    backgroundColor: 'rgba(59, 123, 234, 0.9)',
+  },
+  cornerBadgeText: { fontSize: 13, lineHeight: 17, fontWeight: '700', color: '#fff' },
   sizeChipText: { fontSize: 11, lineHeight: 15, fontWeight: '700', color: '#fff' },
   /** The shelf's box: a cover shorter than it sits in the middle. */
   box: { justifyContent: 'center', alignItems: 'center' },

@@ -50,6 +50,13 @@ import { fetchStockArtForAspect, fetchStockArtForPanel } from '@/lib/stockArt';
 import { scoreThemes } from '@/lib/themeScores';
 import { useAuth } from '@/store/auth';
 import { useBinders } from '@/store/binders';
+import { DropdownSelect } from '@/components/ui/DropdownSelect';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, Field, MoreOptions, PriceLine, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): Story binder on the one modal shell: the story first, rare choices folded, Build pinned. */
+const MODAL_SHELL = flag('modal-shell');
 
 type Source = 'catalog' | 'collection';
 type BuildMode = 'spreads' | 'pages';
@@ -69,7 +76,10 @@ export function StoryBinderSheet({
   onClose,
   onBuilt,
   onCap,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   visible: boolean;
   onClose: () => void;
   /** The binder exists and its art is in (or was skipped): the parent opens it. */
@@ -346,6 +356,160 @@ export function StoryBinderSheet({
   const thin = counts.filter((c) => c < 6).length;
   const curated = mode === 'pages';
 
+  if (shell) {
+    const buildLabel = curated
+      ? `Build ${template.title.toLowerCase()} · up to ${template.spreads.length * perTheme} pages`
+      : `Build ${template.title.toLowerCase()} · ${1 + template.spreads.length * 2} pages${withCover && coversAllowed ? ' + cover' : ''}`;
+    const shapeKey = `${shape.rows}x${shape.cols}`;
+    const noCollection = !owned || owned.size === 0;
+    const moreSummary = [
+      WIZARD_SHAPES.find((s) => s.shape.rows === shape.rows && s.shape.cols === shape.cols)?.label.split(' ')[0],
+      source === 'catalog' ? 'whole catalog' : 'my collection',
+      rarity === 'illustration' ? 'illustration rares' : 'every printing',
+      withArt ? 'art filled' : 'art left empty',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return (
+      <ModalShell
+        visible={visible}
+        title="Story binder · early access"
+        subtitle={curated ? 'A whole binder, one idea per page, art panels dressed for you.' : 'A cover, then one two-page spread per theme, art panels dressed for you.'}
+        onClose={close}
+        testID="story-v2"
+        footer={
+          progress ? (
+            <View style={styles.progress}>
+              <ActivityIndicator />
+              <View style={styles.progressText}>
+                <ThemedText type="smallBold">
+                  {progress.label.startsWith('Planning ') ? 'Planning the pages' : 'Dressing the pages'} · {Math.min(progress.done + 1, progress.total)} of {progress.total}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                  {progress.label}
+                  {progress.failed ? ` · ${progress.failed} skipped` : ''}
+                </ThemedText>
+              </View>
+            </View>
+          ) : undefined
+        }
+        primary={progress ? undefined : { label: buildLabel, onPress: () => void build(), disabled: !ready, testID: 'story-build' }}>
+        {!ready ? (
+          <View style={styles.center}>
+            {loadError ? null : <ActivityIndicator />}
+            <ThemedText type="small" themeColor="textSecondary">
+              {loadError ?? 'Loading the tagged cards…'}
+            </ThemedText>
+          </View>
+        ) : (
+          <View style={[styles.shellBody, building && styles.chipOff]} pointerEvents={building ? 'none' : 'auto'}>
+            <Field label="Build">
+              <Segmented<BuildMode>
+                value={mode}
+                options={[
+                  { value: 'spreads', label: 'Themed spreads' },
+                  { value: 'pages', label: 'Curated pages' },
+                ]}
+                onChange={setMode}
+                testID="story-mode"
+              />
+            </Field>
+            {curated ? (
+              <>
+                <Field label="Pages per theme, up to">
+                  <Segmented
+                    value={String(perTheme)}
+                    options={[2, 3, 4, 6].map((k) => ({ value: String(k), label: String(k) }))}
+                    onChange={(v) => setPerTheme(Number(v))}
+                    testID="story-per-theme"
+                  />
+                </Field>
+                <Field label="Fill" hint={strictness === 'strict' ? 'Stops when the next card would weaken the idea; an art panel takes the gap.' : 'Lets a near match in.'}>
+                  <Segmented<FillStrictness>
+                    value={strictness}
+                    options={[
+                      { value: 'strict', label: 'One idea, strictly' },
+                      { value: 'fuller', label: 'Fuller pages' },
+                    ]}
+                    onChange={setStrictness}
+                    testID="story-fill"
+                  />
+                </Field>
+              </>
+            ) : null}
+            <Field label="Story" hint={template.blurb}>
+              <DropdownSelect
+                label="Story"
+                caption={false}
+                plain
+                value={templateId}
+                options={STORY_TEMPLATES.map((t) => ({ id: t.id, label: t.title }))}
+                onChange={setTemplateId}
+                testID="story-template"
+              />
+            </Field>
+            <View>
+              {template.spreads.map((theme, i) => (
+                <PriceLine key={theme.id} text={theme.title} amount={`${counts[i]} cards`} />
+              ))}
+            </View>
+            {thin > 0 && !curated ? (
+              <Checklist
+                items={[{ tone: 'warn', text: `${thin === 1 ? 'One theme has' : `${thin} themes have`} fewer than six cards; those spreads will have empty pockets.` }]}
+              />
+            ) : null}
+            <MoreOptions summary={moreSummary} testID="story-more">
+              <Field label="Page shape">
+                <Segmented
+                  value={shapeKey}
+                  options={WIZARD_SHAPES.map((s) => ({ value: `${s.shape.rows}x${s.shape.cols}`, label: s.label }))}
+                  onChange={(v) => {
+                    const s = WIZARD_SHAPES.find((w) => `${w.shape.rows}x${w.shape.cols}` === v);
+                    if (s) setShape(s.shape);
+                  }}
+                  testID="story-shape"
+                />
+              </Field>
+              <Field label="Cards from">
+                <Segmented<Source>
+                  value={source}
+                  options={[
+                    { value: 'catalog', label: 'The whole catalog' },
+                    { value: 'collection', label: 'My collection', disabled: noCollection },
+                  ]}
+                  onChange={setSource}
+                  testID="story-source"
+                />
+              </Field>
+              <Field label="Printings">
+                <Segmented<RarityMode>
+                  value={rarity}
+                  options={[
+                    { value: 'illustration', label: 'Illustration rares' },
+                    { value: 'all', label: 'Every printing' },
+                  ]}
+                  onChange={setRarity}
+                  testID="story-rarity"
+                />
+              </Field>
+              <ToggleRow label="Fill the art panels automatically" detail={withArt ? undefined : 'The panels are left for you'} value={withArt} onChange={setWithArt} testID="story-art" />
+              {coversAllowed && !curated ? (
+                <ToggleRow
+                  label="Dress the cover too"
+                  detail="Title, contents, credits and the hero cards on the four cover surfaces"
+                  value={withCover}
+                  onChange={setWithCover}
+                  testID="story-cover"
+                />
+              ) : null}
+            </MoreOptions>
+          </View>
+        )}
+        {error ? <Checklist items={[{ tone: 'warn', text: error }]} /> : null}
+      </ModalShell>
+    );
+  }
+
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={close}>
       <Pressable style={styles.backdrop} onPress={close}>
@@ -601,6 +765,7 @@ const styles = StyleSheet.create({
   error: { color: Palette.danger },
   progress: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.two },
   progressText: { flex: 1, gap: 2 },
+  shellBody: { gap: Spacing.three },
   primary: { backgroundColor: Palette.accent, borderRadius: Radius.pill, paddingVertical: 10, alignItems: 'center' },
   primaryOff: { opacity: 0.5 },
   primaryText: { color: Palette.accentText, fontSize: FontSize.control, fontWeight: Weight.semibold },

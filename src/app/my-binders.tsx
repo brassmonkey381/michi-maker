@@ -23,9 +23,13 @@ import { BinderCoverSheet } from '@/components/binder/BinderCoverSheet';
 import { BinderCoverGrid } from '@/components/binder/BinderCoverGrid';
 import { BinderShelf } from '@/components/binder/BinderShelf';
 import { flag } from '@/lib/flags';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { TextField } from '@/components/ui/modal/parts/D';
 
 /** MIC-017 piece 6 ('dev'): the Grid / Shelf switch and the quiet empty shelf. */
 const SHELF = flag('mybinders-shelf');
+/** MIC-086 ('dev'): Rename on the one modal shell. */
+const MODAL_SHELL = flag('modal-shell');
 const VIEW_KEY = 'michi.binderView';
 /** The viewer's last pick, this device only; the grid when there is none or storage is blocked. */
 function savedView(): 'grid' | 'shelf' {
@@ -719,12 +723,26 @@ function RenameDialog({
   onChange,
   onSave,
   onCancel,
+  shell = MODAL_SHELL,
 }: {
   value: string;
   onChange: (v: string) => void;
   onSave: () => void;
   onCancel: () => void;
+  shell?: boolean;
 }) {
+  if (shell) {
+    return (
+      <ModalShell
+        title="Rename binder"
+        onClose={onCancel}
+        testID="rename-v2"
+        secondary={{ label: 'Cancel', onPress: onCancel }}
+        primary={{ label: 'Save', onPress: onSave, testID: 'rename-save' }}>
+        <TextField value={value} onChangeText={onChange} placeholder="Binder title" onSubmit={onSave} autoFocus testID="rename-input" />
+      </ModalShell>
+    );
+  }
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
       <Pressable style={styles.renameBackdrop} onPress={onCancel}>

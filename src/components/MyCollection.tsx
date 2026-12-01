@@ -76,6 +76,14 @@ import { useCatalog } from '@/hooks/use-catalog';
 import { useAuth } from '@/store/auth';
 import { SHOW_CROSS_APP } from '@/lib/crossApp';
 import { useBinders } from '@/store/binders';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, InlineButton, PickerList, RowGlyph, type PickerRow } from '@/components/ui/modal/ModalParts';
+import { CardFace, CheckRows, ShortList } from '@/components/ui/modal/parts/D';
+import { sortByRecentEdit } from '@/data/binderTypes';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the collection's card, bulk, add/reclaim and build-from pickers on the one modal shell. */
+const MODAL_SHELL = flag('modal-shell');
 
 const TILE_W = 96;
 const CARD_ASPECT = 88 / 63;
@@ -1204,7 +1212,18 @@ function CollectionStrip({
         />
       ) : null}
 
-      {chooser === 'add' ? (
+      {chooser === 'add' && MODAL_SHELL ? (
+        <ModalShell
+          title={`Add ${placeableIds.length} card${placeableIds.length === 1 ? '' : 's'} to`}
+          subtitle="Pick a binder, or start a new one."
+          onClose={() => setChooser(null)}
+          testID="collection-add-v2">
+          <ShortList
+            rows={sortByRecentEdit(store.userBinders).map((b) => ({ key: b.id, title: b.title, detail: `${b.pages.length} page${b.pages.length === 1 ? '' : 's'}`, onPress: () => addTo(b.id) }))}
+            tail={[{ key: '__new', title: 'New binder', create: true, onPress: addToNew, testID: 'collection-add-new' }]}
+          />
+        </ModalShell>
+      ) : chooser === 'add' ? (
         <Modal visible transparent animationType="fade" onRequestClose={() => setChooser(null)}>
           <Pressable style={styles.backdrop} onPress={() => setChooser(null)}>
             <Pressable onPress={(e) => e.stopPropagation()} style={styles.chooserWrap}>
@@ -1285,7 +1304,38 @@ function CollectionStrip({
         onClose={() => setRebuildUnit(null)}
       />
 
-      {pickerOpen ? (
+      {pickerOpen && MODAL_SHELL ? (
+        <ModalShell
+          title="Build from which collections?"
+          subtitle={buildGroups && buildGroups.length > 0 ? 'We draft a binder from their unplaced cards.' : undefined}
+          onClose={() => setPickerOpen(false)}
+          testID="collection-picker-v2"
+          primary={
+            buildGroups && buildGroups.length > 0
+              ? {
+                  label: `Continue · ${selectedCopyCount} card${selectedCopyCount === 1 ? '' : 's'}`,
+                  onPress: confirmPicker,
+                  disabled: selectedBuildCards.size === 0,
+                  testID: 'collection-picker-continue',
+                }
+              : undefined
+          }>
+          {!buildGroups ? (
+            <Checklist items={[{ tone: 'info', text: 'Loading your collections…' }]} />
+          ) : buildGroups.length === 0 ? (
+            <Checklist items={[{ tone: 'info', text: 'Nothing left to place. Every owned copy is already in a binder.' }]} />
+          ) : (
+            <>
+              <InlineButton label={allCollectionsSelected ? 'Clear all' : 'Select all'} onPress={toggleAllCollections} testID="collection-picker-all" />
+              <CheckRows
+                rows={buildGroups.map((g) => ({ key: g.id, title: g.name, aside: `${g.copies} card${g.copies === 1 ? '' : 's'}`, on: !excludedCollections.has(g.id) }))}
+                onToggle={(id) => toggleCollection(id)}
+                testID="collection-picker-rows"
+              />
+            </>
+          )}
+        </ModalShell>
+      ) : pickerOpen ? (
         <Modal visible transparent animationType="fade" onRequestClose={() => setPickerOpen(false)}>
           <Pressable style={styles.backdrop} onPress={() => setPickerOpen(false)}>
             <Pressable onPress={(e) => e.stopPropagation()} style={styles.pickerWrap}>
@@ -1384,7 +1434,13 @@ function CollectionStrip({
         }}
       />
 
-      {chooser === 'reclaim' ? (
+      {chooser === 'reclaim' && MODAL_SHELL ? (
+        <ModalShell title="Reclaim one copy from" subtitle="It comes out of that binder's last pocket holding it." onClose={() => setChooser(null)} testID="collection-reclaim-v2">
+          <ShortList
+            rows={reclaimSources.map(({ binder, count }) => ({ key: binder.id, title: binder.title, detail: `${count} placed`, onPress: () => reclaimFrom(binder.id) }))}
+          />
+        </ModalShell>
+      ) : chooser === 'reclaim' ? (
         <Modal visible transparent animationType="fade" onRequestClose={() => setChooser(null)}>
           <Pressable style={styles.backdrop} onPress={() => setChooser(null)}>
             <Pressable onPress={(e) => e.stopPropagation()} style={styles.chooserWrap}>
@@ -1546,6 +1602,7 @@ function CollectionCardModal({
   onViewSet,
   onReclaim,
   onClose,
+  shell = MODAL_SHELL,
 }: {
   card: UserCard;
   free: number;
@@ -1556,6 +1613,8 @@ function CollectionCardModal({
   onViewSet?: () => void;
   onReclaim?: () => void;
   onClose: () => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
   const uri = cardThumbUrl(card.cardId, 245);
   const meta = catalogCard
@@ -1564,6 +1623,25 @@ function CollectionCardModal({
   const sub = catalogCard
     ? [catalogCard.rarity, catalogCard.stage].filter(Boolean).join(' · ')
     : '';
+  if (shell) {
+    // Order kept: Add (the primary, in the footer), then Find similar, View set, Reclaim.
+    const rows: PickerRow[] = [
+      ...(onFindSimilar ? [{ key: 'similar', title: 'Find similar', thumb: <RowGlyph>≈</RowGlyph>, onPress: onFindSimilar, testID: 'collection-card-similar' }] : []),
+      ...(onViewSet ? [{ key: 'set', title: 'View set', thumb: <RowGlyph>▤</RowGlyph>, onPress: onViewSet, testID: 'collection-card-set' }] : []),
+      ...(onReclaim ? [{ key: 'reclaim', title: 'Reclaim from a binder', detail: 'Take one copy back out', thumb: <RowGlyph>↩</RowGlyph>, onPress: onReclaim, testID: 'collection-card-reclaim' }] : []),
+    ];
+    return (
+      <ModalShell
+        title={catalogCard?.name ?? `Card ${card.cardId}`}
+        subtitle={`You own ${card.quantity} · ${free} free to place${placed > 0 ? ` · ${placed} in binders` : ''}`}
+        onClose={onClose}
+        testID="collection-card-v2"
+        primary={{ label: free === 0 ? 'No free copies to place' : 'Add to a binder', onPress: onAddToBinder, disabled: free === 0, testID: 'collection-card-add' }}>
+        <CardFace uri={uri} lines={[meta, sub]} />
+        {rows.length > 0 ? <PickerList rows={rows} /> : null}
+      </ModalShell>
+    );
+  }
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
@@ -1654,6 +1732,7 @@ function CollectionBulkModal({
   onFindSimilar,
   onReclaim,
   onClose,
+  shell = MODAL_SHELL,
 }: {
   cardIds: string[];
   placeable: number;
@@ -1661,9 +1740,37 @@ function CollectionBulkModal({
   onFindSimilar?: () => void;
   onReclaim?: () => void;
   onClose: () => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
   const shown = cardIds.slice(0, 6);
   const extra = cardIds.length - shown.length;
+  if (shell) {
+    const rows: PickerRow[] = [
+      ...(onFindSimilar ? [{ key: 'similar', title: 'Find similar', thumb: <RowGlyph>≈</RowGlyph>, onPress: onFindSimilar, testID: 'collection-bulk-similar' }] : []),
+      ...(onReclaim ? [{ key: 'reclaim', title: 'Reclaim from a binder', detail: 'Take one copy back out', thumb: <RowGlyph>↩</RowGlyph>, onPress: onReclaim, testID: 'collection-bulk-reclaim' }] : []),
+    ];
+    return (
+      <ModalShell
+        title={`${cardIds.length} card${cardIds.length === 1 ? '' : 's'} selected`}
+        onClose={onClose}
+        testID="collection-bulk-v2"
+        primary={onAdd ? { label: `Add ${placeable} to a binder`, onPress: onAdd, testID: 'collection-bulk-add' } : undefined}>
+        <View style={styles.bulkThumbs}>
+          {shown.map((id) => (
+            <Image key={id} source={{ uri: cardThumbUrl(id, 245) }} style={styles.bulkThumb} contentFit="contain" cachePolicy="memory-disk" transition={80} draggable={false} />
+          ))}
+          {extra > 0 ? (
+            <View style={[styles.bulkThumb, styles.bulkMore]}>
+              <Text style={[styles.bulkMoreText, { fontSize: FontSize.label }]}>+{extra}</Text>
+            </View>
+          ) : null}
+        </View>
+        {!onAdd ? <Checklist items={[{ tone: 'info', text: 'None of these have a free copy left to place.' }]} /> : null}
+        {rows.length > 0 ? <PickerList rows={rows} /> : null}
+      </ModalShell>
+    );
+  }
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>

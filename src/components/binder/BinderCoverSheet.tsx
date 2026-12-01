@@ -13,17 +13,52 @@ import { BinderCoverPicker } from '@/components/binder/BinderCoverPicker';
 import { ThemedText } from '@/components/themed-text';
 import { Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import type { BinderCover, DemoBinder } from '@/data/binderTypes';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { ToggleRow } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the cover sheet on the one modal shell, wide enough for the picker's preview. */
+const MODAL_SHELL = flag('modal-shell');
 
 export function BinderCoverSheet({
   binder,
   onChange,
   onClose,
+  shell = MODAL_SHELL,
 }: {
   binder: DemoBinder;
   /** A cover, or null for "no binder": the shell and everything placed on it go. */
   onChange: (cover: BinderCover | null) => void;
   onClose: () => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
+  if (shell) {
+    const cover = binder.cover;
+    return (
+      <ModalShell
+        title="Binder cover"
+        subtitle="Which binder these pages live in. Changes apply as you pick."
+        onClose={onClose}
+        width={720}
+        testID="cover-v2"
+        secondary={{ label: 'Done', onPress: onClose, testID: 'cover-done' }}>
+        {cover ? (
+          <ToggleRow
+            label="Show cover"
+            detail="Use the front cover as this binder's face on the shelf"
+            value={!!cover.showCover}
+            onChange={(v) => onChange({ ...cover, showCover: v })}
+            testID="cover-show"
+          />
+        ) : null}
+        <BinderCoverPicker binder={binder} onChange={onChange} />
+        <ThemedText type="small" themeColor="textSecondary">
+          To put art on its covers, open the binder in Edit and pick FC, IFC, IBC or BC.
+        </ThemedText>
+      </ModalShell>
+    );
+  }
   return (
     <Modal transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>

@@ -16,6 +16,12 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, Vi
 import { Palette } from '@/constants/theme';
 import { toggleChip } from '@/constants/ui';
 import type { BinderSort } from '@/data/viewPrefs';
+import { DropdownSelect } from '@/components/ui/DropdownSelect';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): on a desk, Show and Sort are the house dropdown instead of this file's copy of it.
+ *  On a phone the one "Sort" popover (both sections) stays: it is its own container. */
+const MODAL_SHELL = flag('modal-shell');
 
 export interface MenuOption<T extends string> {
   id: T;
@@ -164,6 +170,34 @@ export function MyBindersBar<V extends string>({
           <Text style={[toggleChip.text, prices && toggleChip.textActive]}>{prices ? '✓ Prices' : 'Prices'}</Text>
         </Pressable>
       </View>
+      {MODAL_SHELL && !narrow ? (
+        <View style={styles.group}>
+          {show ? (
+            <DropdownSelect<V>
+              label="Show"
+              caption={false}
+              plain
+              minWidth={0}
+              value={show.value}
+              options={show.options}
+              display={`Show: ${showLabel}`}
+              onChange={(v) => show.onPick(v)}
+              testID="bar-show"
+            />
+          ) : null}
+          <DropdownSelect<BinderSort>
+            label="Sort"
+            caption={false}
+            plain
+            minWidth={0}
+            value={effective}
+            options={sorts.map((s) => ({ id: s, label: SORT_LABELS[s] }))}
+            display={`Sort: ${SORT_LABELS[effective]}`}
+            onChange={onSort}
+            testID="bar-sort"
+          />
+        </View>
+      ) : (
       <View style={styles.group}>
         {showSection && !narrow ? (
           <MenuChip text={`Show: ${showLabel}`} a11y={`Show: ${showLabel}`} sections={[showSection]} testID="bar-show" />
@@ -175,6 +209,7 @@ export function MyBindersBar<V extends string>({
           testID="bar-sort"
         />
       </View>
+      )}
     </View>
   );
 }

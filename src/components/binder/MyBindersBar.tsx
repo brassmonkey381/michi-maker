@@ -72,7 +72,7 @@ function MenuChip({ text, a11y, sections, testID }: { text: string; a11y: string
             <ScrollView>
               {sections.map((s) => (
                 <View key={s.title}>
-                  {sections.length > 1 ? <Text style={styles.sectionTitle}>{s.title}</Text> : null}
+                  {sections.length > 1 ? <Text style={[styles.sectionTitle, MODAL_SHELL && styles.sectionTitleShell]}>{s.title}</Text> : null}
                   {s.options.map((o) => {
                     const on = o.id === s.value;
                     return (
@@ -203,7 +203,7 @@ export function MyBindersBar<V extends string>({
           <MenuChip text={`Show: ${showLabel}`} a11y={`Show: ${showLabel}`} sections={[showSection]} testID="bar-show" />
         ) : null}
         <MenuChip
-          text={narrow ? 'Sort' : `Sort: ${SORT_LABELS[effective]}`}
+          text={narrow && !MODAL_SHELL ? 'Sort' : `Sort: ${SORT_LABELS[effective]}`}
           a11y={`Sort: ${SORT_LABELS[effective]}${showSection && narrow ? `. Show: ${showLabel}` : ''}`}
           sections={showSection && narrow ? [sortSection, showSection] : [sortSection]}
           testID="bar-sort"
@@ -235,6 +235,8 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   sectionTitle: { fontSize: 13, fontWeight: '700', color: Palette.muted, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
+  // MIC-086 round 6 (row 54): the house section heading, upper case and muted.
+  sectionTitleShell: { textTransform: 'uppercase', letterSpacing: 0.5 },
   item: { minHeight: 44, justifyContent: 'center', paddingVertical: 8, paddingHorizontal: 14, marginHorizontal: 6, borderRadius: 8 },
   itemOn: { backgroundColor: Palette.accent },
   itemText: { fontSize: 15, fontWeight: '600', color: Palette.ink },

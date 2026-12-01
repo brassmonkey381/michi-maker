@@ -71,18 +71,18 @@ export interface CapWall {
   preview?: { page: DemoPage; nextNo: number };
 }
 
-function NextPagePreview({ page, nextNo }: { page: DemoPage; nextNo: number }) {
+function NextPagePreview({ page, nextNo, shell }: { page: DemoPage; nextNo: number; shell?: boolean }) {
   const empty: DemoPage = { ...page, id: 'next', slots: [] };
   return (
     <View style={styles.preview} testID="cap-preview">
       <View style={styles.previewPage}>
         <BinderGrid page={page} width={116} />
-        <Text style={styles.previewLabel}>page {nextNo - 1}</Text>
+        <Text style={[styles.previewLabel, shell && styles.previewLabelShell]}>page {nextNo - 1}</Text>
       </View>
       <Text style={styles.arrow}>→</Text>
       <View style={styles.previewPage}>
         <BinderGrid page={empty} width={116} />
-        <Text style={styles.previewLabel}>page {nextNo}</Text>
+        <Text style={[styles.previewLabel, shell && styles.previewLabelShell]}>page {nextNo}</Text>
       </View>
     </View>
   );
@@ -218,8 +218,8 @@ function CapGateShell({ wall, onDismiss, onResolve }: { wall: CapWall; onDismiss
         testID="cap-v2"
         secondary={{ label: 'Not now', onPress: () => onDismiss('not_now'), testID: 'cap-v2-later' }}
         primary={primary}>
-        {wall.preview ? <NextPagePreview page={wall.preview.page} nextNo={wall.preview.nextNo} /> : null}
-        <Lede center={!!wall.preview}>{message}</Lede>
+        {wall.preview ? <NextPagePreview page={wall.preview.page} nextNo={wall.preview.nextNo} shell /> : null}
+        <Lede>{message}</Lede>
         {offer.eligible ? (
           <FinePrint>
             No credit card required. Full PRO for {TRIAL_DAYS_TEXT}, starting now, then back to Free on its own. Nothing
@@ -238,6 +238,8 @@ const styles = StyleSheet.create({
   preview: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: Spacing.three },
   previewPage: { alignItems: 'center', gap: 4 },
   previewLabel: { fontSize: MODAL_SHELL ? 13 : 12, color: Palette.muted },
+  // Round 6: 13 on the shell however it was reached (the lab passes `shell` without the flag).
+  previewLabelShell: { fontSize: 13 },
   arrow: { fontSize: 22, color: Palette.muted },
   plan: { color: Palette.accent, fontWeight: '800', letterSpacing: 0.5 },
   laterText: { color: Palette.muted },

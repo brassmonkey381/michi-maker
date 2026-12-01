@@ -10,11 +10,12 @@
  * them would move cards. The mismatch is stated instead, and left to them.
  */
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { CoverSurface } from '@/components/binder/BinderCover';
 import { ThemedText } from '@/components/themed-text';
-import { Palette, Spacing } from '@/constants/theme';
+import { Segmented } from '@/components/ui/modal/ModalParts';
+import { Palette, Spacing, Weight } from '@/constants/theme';
 import {
   BINDER_MODELS,
   binderColourway,
@@ -33,14 +34,31 @@ function pageMismatch(binder: DemoBinder, model: BinderModel): string | null {
   return `${all ? 'Your pages are' : `${off} of your pages are`} not ${model.cols}x${model.rows}. They are left exactly as they are; nothing is re-paged.`;
 }
 
+/** MIC-086 round 6 (row 51): the four surfaces as one Segmented on a phone-width sheet. */
+const SURFACE_SEG_LABELS: Record<(typeof COVER_SURFACES)[number], string> = {
+  front: 'Front',
+  frontInside: 'Inside front',
+  backInside: 'Inside back',
+  back: 'Back',
+};
+
 export function BinderCoverPicker({
   binder,
   onChange,
+  shell = false,
 }: {
   binder: DemoBinder;
   /** A cover, or null for "no binder" (the shell and anything placed on it are removed). */
   onChange: (cover: BinderCover | null) => void;
+  /**
+   * MIC-086 round 6: drawn inside the modal shell. Swatches get 44 pt taps and a check on the
+   * picked one, and below 500 px the picker stacks: picture, surfaces as a Segmented, then the
+   * full list (the sheet scrolls, not an inner list).
+   */
+  shell?: boolean;
 }) {
+  const { width: windowWidth } = useWindowDimensions();
+  const stacked = shell && windowWidth < 500;
   const current = binder.cover;
   // ON BY DEFAULT when a cover is first chosen (owner, 2026-10-13); a binder that already has one
   // keeps whatever its owner set.
@@ -64,10 +82,23 @@ export function BinderCoverPicker({
 
   const mismatch = pageMismatch(binder, model);
 
+  const List = stacked ? View : ScrollView;
+  const listProps = stacked ? { style: styles.listInner } : { style: styles.list, contentContainerStyle: styles.listInner };
+
   return (
-    <View style={styles.wrap}>
-      <View style={styles.previewCol}>
+    <View style={[styles.wrap, stacked && styles.wrapStacked]}>
+      <View style={[styles.previewCol, stacked && styles.previewColStacked]}>
         <CoverSurface model={model} colourwayId={colour.id} surface={surface} width={200} />
+        {stacked ? (
+          <View style={styles.segWrap}>
+            <Segmented
+              value={surface}
+              onChange={setSurface}
+              testID="binder-cover-surface"
+              options={COVER_SURFACES.map((id) => ({ value: id, label: SURFACE_SEG_LABELS[id] }))}
+            />
+          </View>
+        ) : (
         <View style={styles.surfaceRow}>
           {COVER_SURFACES.map((id) => (
             <Pressable
@@ -83,9 +114,10 @@ export function BinderCoverPicker({
             </Pressable>
           ))}
         </View>
+        )}
       </View>
 
-      <ScrollView style={styles.list} contentContainerStyle={styles.listInner}>
+      <List {...listProps}>
         {/* NO BINDER (owner, 2026-10-13): the way back to bare pages, and the way to drop a cover
             that was picked by mistake. It is the first entry so it is a choice like the others. */}
         <Pressable
@@ -98,7 +130,9 @@ export function BinderCoverPicker({
           <ThemedText type="small" themeColor="textSecondary">
             {current
               ? 'Remove the cover. Anything placed on its covers goes with it.'
-              : 'The pages on their own, no shell. Pick a binder below to give them one.'}
+              : shell
+                ? 'The pages on their own, no shell.'
+                : 'The pages on their own, no shell. Pick a binder below to give them one.'}
           </ThemedText>
         </Pressable>
         {BINDER_MODELS.map((m) => {
@@ -116,8 +150,23 @@ export function BinderCoverPicker({
                 {m.blurb}
               </ThemedText>
               {on ? (
-                <View style={styles.swatchRow}>
-                  {m.colourways.map((c) => (
+                <View style={[styles.swatchRow, shell && styles.swatchRowShell]}>
+                  {m.colourways.map((c) =>
+                    shell ? (
+                      // 44 pt tap around the 28 pt dot; picked = accent ring + tick.
+                      <Pressable
+                        key={c.id}
+                        onPress={() => onChange({ modelId: m.id, colourway: c.id, surfaces: current?.surfaces, showCover })}
+                        accessibilityLabel={c.name}
+                        accessibilityState={{ selected: c.id === colour.id }}
+                        style={styles.swatchHit}>
+                        <View style={[styles.swatchRing, c.id === colour.id && styles.swatchRingOn]}>
+                          <View style={[styles.swatch, styles.swatchShell, { backgroundColor: c.shell, borderColor: c.stitch }]}>
+                            {c.id === colour.id ? <Text style={styles.swatchTick}>{'\u2713'}</Text> : null}
+                          </View>
+                        </View>
+                      </Pressable>
+                    ) : (
                     <Pressable
                       key={c.id}
                       onPress={() => onChange({ modelId: m.id, colourway: c.id, surfaces: current?.surfaces, showCover })}
@@ -128,7 +177,8 @@ export function BinderCoverPicker({
                         c.id === colour.id && styles.swatchOn,
                       ]}
                     />
-                  ))}
+                    ),
+                  )}
                 </View>
               ) : null}
               {on ? (
@@ -144,14 +194,17 @@ export function BinderCoverPicker({
             {mismatch}
           </ThemedText>
         ) : null}
-      </ScrollView>
+      </List>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', gap: Spacing.three, alignItems: 'flex-start' },
+  wrapStacked: { flexDirection: 'column', alignItems: 'stretch' },
   previewCol: { alignItems: 'center', gap: Spacing.two },
+  previewColStacked: { gap: Spacing.three },
+  segWrap: { alignSelf: 'stretch' },
   surfaceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center', maxWidth: 210 },
   chip: {
     borderWidth: 1,
@@ -176,5 +229,11 @@ const styles = StyleSheet.create({
   swatchRow: { flexDirection: 'row', gap: 8, marginTop: 6, flexWrap: 'wrap' },
   swatch: { width: 28, height: 28, borderRadius: 14, borderWidth: 2 },
   swatchOn: { borderWidth: 3 },
+  swatchRowShell: { gap: 0, marginTop: 2, marginLeft: -8 },
+  swatchHit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  swatchRing: { width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  swatchRingOn: { borderColor: Palette.accent },
+  swatchShell: { alignItems: 'center', justifyContent: 'center' },
+  swatchTick: { color: Palette.white, fontSize: 13, fontWeight: Weight.bold, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 2 },
   note: { marginTop: Spacing.one },
 });

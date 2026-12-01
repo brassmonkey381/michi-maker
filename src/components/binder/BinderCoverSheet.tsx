@@ -14,7 +14,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import type { BinderCover, DemoBinder } from '@/data/binderTypes';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { ToggleRow } from '@/components/ui/modal/ModalParts';
+import { Section, ToggleRow } from '@/components/ui/modal/ModalParts';
 import { flag } from '@/lib/flags';
 
 /** MIC-086 ('dev'): the cover sheet on the one modal shell, wide enough for the picker's preview. */
@@ -38,24 +38,28 @@ export function BinderCoverSheet({
     return (
       <ModalShell
         title="Binder cover"
-        subtitle="Which binder these pages live in. Changes apply as you pick."
+        subtitle="Changes apply as you pick."
         onClose={onClose}
         width={720}
         testID="cover-v2"
         secondary={{ label: 'Done', onPress: onClose, testID: 'cover-done' }}>
         {cover ? (
-          <ToggleRow
-            label="Show cover"
-            detail="Use the front cover as this binder's face on the shelf"
-            value={!!cover.showCover}
-            onChange={(v) => onChange({ ...cover, showCover: v })}
-            testID="cover-show"
-          />
+          <Section title="Shelf">
+            <ToggleRow
+              label="Show cover"
+              detail="Use the front cover as this binder's face on the shelf"
+              value={!!cover.showCover}
+              onChange={(v) => onChange({ ...cover, showCover: v })}
+              testID="cover-show"
+            />
+          </Section>
         ) : null}
-        <BinderCoverPicker binder={binder} onChange={onChange} />
-        <ThemedText type="small" themeColor="textSecondary">
-          To put art on its covers, open the binder in Edit and pick FC, IFC, IBC or BC.
-        </ThemedText>
+        <Section title="Binder">
+          <BinderCoverPicker binder={binder} onChange={onChange} shell />
+          <ThemedText type="small" themeColor="textSecondary">
+            To put art on its covers, open the binder in Edit and pick FC, IFC, IBC or BC.
+          </ThemedText>
+        </Section>
       </ModalShell>
     );
   }

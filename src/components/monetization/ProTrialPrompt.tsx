@@ -144,14 +144,13 @@ export function ProTrialPrompt({ surface, shell = MODAL_SHELL }: { surface: Prom
         // No primary if they stopped being eligible before the paint: TrialCta drew nothing then too.
         primary={offer.eligible ? { label: `Start free ${TRIAL_DAYS_ADJ} PRO trial`, busy: offer.starting, testID: 'trial-prompt-v2-go', onPress: () => void offer.start() } : undefined}>
         <Lede>
-          You were offered a free PRO trial when you first signed up, before you had much in here to use it on. It has
-          been sitting unclaimed since. PRO lifts every limit on binders, pages and Slice Studio artworks, and unlocks the
-          searches: Art Similarity, Advanced Color and Value.
+          You were offered a free PRO trial when you first signed up, before you had much in here to use it on. PRO
+          lifts every limit on binders, pages and Slice Studio artworks, and unlocks the searches: Art Similarity,
+          Advanced Color and Value.
         </Lede>
         {offer.eligible ? (
           <FinePrint>
-            No credit card required. Full PRO for {TRIAL_DAYS_TEXT}, starting now, then back to Free on its own. Nothing
-            to cancel, and you are never charged.
+            No credit card required. Full PRO for {TRIAL_DAYS_TEXT}, then back to Free on its own. You are never charged.
           </FinePrint>
         ) : null}
         {offer.eligible && offer.error ? <ErrorLine>{offer.error}</ErrorLine> : null}

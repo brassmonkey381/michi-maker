@@ -104,8 +104,7 @@ export function HolidayPopupView({
         ) : (
           <Lede>
             This community made Michi what it is. Here&apos;s a little something back:{' '}
-            <Text style={styles.strongInk}>PRO is free until Jan 1.</Text> Start the free trial and keep PRO through the
-            holidays.
+            <Text style={styles.strongInk}>PRO is free until Jan 1.</Text>
           </Lede>
         )}
       </ModalShell>

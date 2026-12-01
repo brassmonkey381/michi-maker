@@ -46,12 +46,21 @@ import { endTurn, takeTurn } from '@/lib/promptQueue';
 import { pruneAvatars, uploadAvatarImage } from '@/lib/uploadAvatar';
 import { useAuth } from '@/store/auth';
 import type { Profile } from '@/types/domain';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 ('dev'): the question on the one modal shell. The × is still the "not an answer" close;
+ * "No thanks" (the footer's secondary) is still the recorded decline.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 const SLOT = 'avatar-consent';
 /** Mounted in the root layout, not on a screen — see PromptEventSurface for why `app` exists. */
 const SURFACE = 'app' as const;
 
-export function AvatarConsentPrompt() {
+export function AvatarConsentPrompt({ shell = MODAL_SHELL }: { shell?: boolean } = {}) {
   const auth = useAuth();
   const [photo, setPhoto] = useState<{ url: string; blob: Blob } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -193,6 +202,29 @@ export function AvatarConsentPrompt() {
         close();
       });
   };
+
+  if (shell) {
+    return (
+      <ModalShell
+        title="Your profile photo"
+        subtitle="Put it on your profile, or leave it off."
+        onClose={close}
+        testID="avatar-consent-v2"
+        secondary={{ label: 'No thanks', onPress: decline, disabled: busy, testID: 'avatar-consent-v2-no' }}
+        primary={{ label: 'Use this photo', onPress: accept, busy, testID: 'avatar-consent-v2-yes' }}>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.body}>
+          When you signed in with Google we copied your account photo across, and for a while it showed on your public profile. We took it down, because we never asked you.
+        </ThemedText>
+        <View style={styles.photoRow}>
+          <Image source={{ uri: photo.url }} style={styles.photo} contentFit="cover" />
+          <ThemedText type="small" themeColor="textSecondary" style={styles.caption}>
+            Shown next to your binders and on your public profile. Change or remove it any time in Account.
+          </ThemedText>
+        </View>
+        {error ? <Checklist items={[{ tone: 'warn', text: error }]} /> : null}
+      </ModalShell>
+    );
+  }
 
   return (
     <DialogCard visible title="Your profile photo" onClose={close} maxWidth={420}>

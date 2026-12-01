@@ -59,6 +59,8 @@ const ADD_ALL_LABEL = flag('editor-hand') ? 'Add to hand or page' : undefined;
 const BIG_SELECTION = flag('editor-hand');
 /** MIC-017 piece 5: the new browse header and layout ('dev' flag). */
 const BROWSE_DOCK = flag('browse-dock');
+/** MIC-086 ('dev'): the game menu is a popover and stays one; its rows and words come up to the house rules (44 / 15 / 13). */
+const MODAL_SHELL = flag('modal-shell');
 /** The hand's search (MIC-017 part 2): about two more cards per row in the side panel. */
 export const CARD_BROWSE_TILE_WIDTH_DENSE = 96;
 /** Series/set art tile height (px) — tall so the cover art (which fills the tile) reads big. */
@@ -740,7 +742,7 @@ function GameMenu({
         <Text style={[styles.gameBtnText, tall && styles.gameBtnTextTall, { color: accentText }]} numberOfLines={1}>
           {gameLabel(game)}
         </Text>
-        <Text style={[styles.gameChevron, { color: accentText }]}>{'▾'}</Text>
+        <Text style={[styles.gameChevron, MODAL_SHELL && styles.v2Small, { color: accentText }]}>{'▾'}</Text>
       </Pressable>
       {at ? (
         <Modal visible transparent animationType="none" onRequestClose={() => setAt(null)}>
@@ -757,8 +759,9 @@ function GameMenu({
                   }}
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
-                  style={[styles.gameItem, on && { backgroundColor: accent }]}>
-                  <Text style={[styles.gameItemText, { color: on ? accentText : ink }]}>{gameLabel(g)}</Text>
+                  testID={MODAL_SHELL ? `picker-game-${g}` : undefined}
+                  style={[styles.gameItem, MODAL_SHELL && styles.v2Item, on && { backgroundColor: accent }]}>
+                  <Text style={[styles.gameItemText, MODAL_SHELL && styles.v2ItemText, { color: on ? accentText : ink }]}>{gameLabel(g)}</Text>
                 </Pressable>
               );
             })}
@@ -789,4 +792,8 @@ const styles = StyleSheet.create({
   gameCard: { position: 'absolute', width: 220, borderRadius: 12, borderWidth: 1, paddingVertical: 6, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   gameItem: { paddingVertical: 9, paddingHorizontal: 14, marginHorizontal: 6, borderRadius: 8 },
   gameItemText: { fontSize: 14, fontWeight: '600' },
+  // MIC-086 ('modal-shell'): DropdownSelect's row metrics.
+  v2Item: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
+  v2ItemText: { fontSize: 15 },
+  v2Small: { fontSize: 13 },
 });

@@ -23,7 +23,7 @@ import { fetchCardsByIds, sendBrowseCommand, type CatalogCard } from 'tcgscan-br
 import { Image } from 'expo-image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Modal, Pressable, StyleSheet, TextInput, View, useWindowDimensions,
+  ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
 
 import { ArtWindow, StockCard } from '@/components/binder/ArtViewCard';
@@ -53,6 +53,8 @@ import { flag } from '@/lib/flags';
 
 /** MIC-017 piece 13 ('dev'): the daily puzzle's heading in colour. */
 const PLAY_COLOUR = flag('play-board');
+/** MIC-086 ('dev'): the zoom stays a lightbox; it gains a visible 44 pt ×. */
+const MODAL_SHELL = flag('modal-shell');
 
 export default function DailyScreen() {
   const router = useRouter();
@@ -545,6 +547,11 @@ export default function DailyScreen() {
                 transition={120}
               />
             ) : null}
+            {MODAL_SHELL ? (
+              <Pressable onPress={() => setZoom(null)} accessibilityRole="button" accessibilityLabel="Close" testID="daily-zoom-close" style={({ pressed }) => [styles.v2ZoomX, pressed && { opacity: 0.6 }]}>
+                <Text style={styles.v2ZoomXText}>×</Text>
+              </Pressable>
+            ) : null}
           </Pressable>
         </Modal>
       <Confetti pieces={confetti} />
@@ -663,4 +670,6 @@ const styles = StyleSheet.create({
     padding: Spacing.four,
   },
   zoomImage: { width: '100%', height: '100%', maxWidth: 640 },
+  v2ZoomX: { position: 'absolute', top: Spacing.three, right: Spacing.three, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.surface },
+  v2ZoomXText: { fontSize: 26, lineHeight: 28, color: Palette.ink },
 });

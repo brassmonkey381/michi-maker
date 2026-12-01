@@ -27,6 +27,8 @@ import { type CatalogCard, type CatalogSet, findSimilarToMany, getBrowseLanguage
 
 import { Seg } from '@/components/binder/inspector/controls';
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Field, InlineButton, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
 import { DropdownSelect } from '@/components/ui/DropdownSelect';
 import { PageShell } from '@/components/layout/PageShell';
 import { ThemedText } from '@/components/themed-text';
@@ -66,6 +68,10 @@ import { flag } from '@/lib/flags';
 
 /** MIC-017 piece 12 ('dev'): the checklist build view for a set. */
 const SET_BUILD = flag('setbinders-build');
+/** MIC-086 ('dev'): the Filters sheet on the one modal shell; Clear all and Show N cards pinned in its footer. */
+const MODAL_SHELL = flag('modal-shell');
+/** MIC-086: facet chips shown before "Show all (N)" (the picked ones always show). */
+const FACET_PEEK = 12;
 /** MIC-045 M4 ('dev'): the builder as numbered steps beside a live checklist preview. */
 const SET_PREVIEW = flag('setbinders-preview');
 
@@ -221,6 +227,8 @@ export default function CollectScreen() {
   const [openFacet, setOpenFacet] = useState<FacetKey | null>(null);
   // MIC-058: every filter in one "Filters" sheet (MIC-017 rules), not a row of chips.
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // MIC-086 shell only: which facets are opened past their first FACET_PEEK chips.
+  const [facetsAll, setFacetsAll] = useState<string[]>([]);
   const toggleFacet = (facet: FacetKey, id: string) =>
     setFilters((f) => ({ ...f, [facet]: f[facet].includes(id) ? f[facet].filter((x) => x !== id) : [...f[facet], id] }));
   const activeFilters = FACETS.filter((f) => filters[f.id].length).length + (filters.fullArt ? 1 : 0) + (filters.pokemonOnly ? 1 : 0) + (filters.owned !== 'all' ? 1 : 0);
@@ -718,7 +726,50 @@ export default function CollectScreen() {
       ) : null}
     </View>
   );
-  const filtersSheetEl = unfiltered && facets ? (
+  const filtersSheetEl = unfiltered && facets && MODAL_SHELL ? (
+    <ModalShell
+      visible={filtersOpen}
+      title="Filters"
+      subtitle={activeFilters ? `${activeFilters} on` : undefined}
+      onClose={() => setFiltersOpen(false)}
+      width={560}
+      testID="collect-filters-v2"
+      secondary={{ label: 'Clear all', onPress: () => { setFilters(NO_FILTERS); setOpenFacet(null); }, disabled: !activeFilters, testID: 'collect-clear-filters' }}
+      primary={{ label: result ? `Show ${result.pockets.length} cards` : 'Done', onPress: () => setFiltersOpen(false), testID: 'collect-filters-done' }}>
+      {facetsFor(game).filter((f) => (needs === 'set' ? f.id !== 'series' && f.id !== 'sets' : true)).map((f) => {
+        const all = facets[f.id];
+        const open = facetsAll.includes(f.id);
+        const shown = open ? all.slice(0, 60) : all.filter((o, i) => i < FACET_PEEK || filters[f.id].includes(o.id));
+        return (
+          <Field key={f.id} label={filters[f.id].length ? `${f.label} · ${filters[f.id].length}` : f.label}>
+            <View style={styles.v2Chips} testID={`collect-facet-${f.id}`}>
+              {all.length === 0 ? <ThemedText type="small" themeColor="textSecondary">Nothing to pick here.</ThemedText> : null}
+              {shown.map((o) => {
+                const on = filters[f.id].includes(o.id);
+                return (
+                  <Pressable key={o.id} onPress={() => toggleFacet(f.id, o.id)} style={[styles.sortChip, styles.v2Chip, on && styles.sortChipOn]} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
+                    <ThemedText type="small" style={[styles.sortText, on && styles.sortTextOn]}>{`${o.label} ${o.count}`}</ThemedText>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {!open && all.length > shown.length ? <InlineButton label={`Show all (${all.length})`} onPress={() => setFacetsAll((v) => [...v, f.id])} /> : null}
+            {open && all.length > 60 ? <ThemedText type="small" themeColor="textSecondary">{`${all.length - 60} more not shown.`}</ThemedText> : null}
+          </Field>
+        );
+      })}
+      <Field label="Show">
+        {/* The other games' catalogues carry no full-art flag; the switch would empty the result. */}
+        {secondary ? null : <ToggleRow label="Full art only" value={filters.fullArt} onChange={() => setFilters((v) => ({ ...v, fullArt: !v.fullArt }))} testID="collect-full-art" />}
+        <ToggleRow label={heroOnlyLabel(game)} value={filters.pokemonOnly} onChange={() => setFilters((v) => ({ ...v, pokemonOnly: !v.pokemonOnly }))} testID="collect-pokemon-only" />
+      </Field>
+      {ownedIds ? (
+        <Field label="Owned">
+          <Segmented<(typeof OWNED_FILTERS)[number]['id']> value={filters.owned} options={OWNED_FILTERS.map((o) => ({ value: o.id, label: o.label }))} onChange={(o) => setFilters((v) => ({ ...v, owned: o }))} testID="collect-owned-filter" />
+        </Field>
+      ) : null}
+    </ModalShell>
+  ) : unfiltered && facets ? (
     <DialogCard visible={filtersOpen} onClose={() => setFiltersOpen(false)} title="Filters" maxWidth={560}>
       <View style={styles.m5Sheet} testID="collect-filters">
         {facetsFor(game).filter((f) => (needs === 'set' ? f.id !== 'series' && f.id !== 'sets' : true)).map((f) => (
@@ -1155,6 +1206,9 @@ const styles = StyleSheet.create({
   m5FilterTextOn: { color: Palette.accentText },
   m5Sheet: { gap: Spacing.three },
   m5Facet: { gap: Spacing.one },
+  // MIC-086 shell: the facet chips on the sheet's own ground, 13 pt.
+  v2Chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  v2Chip: { borderWidth: 1, borderColor: Palette.controlBorder },
   m5FacetHead: { fontSize: 13, fontWeight: '700', letterSpacing: 0.5, color: Palette.ink, textTransform: 'uppercase' },
   m5Chip: { minHeight: 44, borderWidth: 1, borderColor: Palette.hairlineStrong, backgroundColor: Palette.surface },
   m5ChipText: { fontSize: 13 },

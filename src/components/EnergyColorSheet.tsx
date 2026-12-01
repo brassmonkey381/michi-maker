@@ -15,6 +15,11 @@ import { sendBrowseCommand } from 'tcgscan-browse';
 import { TriColorUpsell } from '@/components/binder/TriColorUpsell';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import type { Catalog } from '@/lib/catalog';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): Colour by type on the one modal shell; the PRO row first, then the swatches. */
+const MODAL_SHELL = flag('modal-shell');
 
 /** The eleven TCG energy types + a vivid swatch each. `query` is the grammar token the tap runs. */
 const ENERGY: { type: string; color: string }[] = [
@@ -67,7 +72,10 @@ export function EnergyColorSheet({
   catalog,
   game = 'pokemon',
   onClose,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   catalog: Catalog | null;
   /** Which game the browser behind this sheet is showing. Pokémon's energy types by default. */
   game?: string;
@@ -82,6 +90,36 @@ export function EnergyColorSheet({
     sendBrowseCommand({ type: 'search', query: `type:${type.toLowerCase()}` });
     onClose();
   };
+
+  if (shell) {
+    return (
+      <>
+        <ModalShell title="Search by color" subtitle={`Pick one ${noun} to browse its cards.`} onClose={onClose} testID="energy-color-v2">
+          <Pressable onPress={() => setUpsell(true)} accessibilityRole="button" style={({ pressed }) => [styles.upsellRow, pressed && styles.pressed]}>
+            <View style={styles.upsellText}>
+              <View style={styles.upsellHead}>
+                <Text style={styles.upsellTitle}>Tri-Color Search</Text>
+                <View style={styles.proPill}>
+                  <Text style={[styles.proPillText, styles.v2Pill]}>PRO</Text>
+                </View>
+              </View>
+              <Text style={[styles.upsellDesc, styles.v2Desc]}>Mix up to three colours and rank every card by how close its artwork is.</Text>
+              <Text style={styles.upsellCta}>See how it works →</Text>
+            </View>
+          </Pressable>
+          <View style={styles.grid}>
+            {swatches.map((e) => (
+              <Pressable key={e.type} onPress={() => pick(e.type)} accessibilityRole="button" accessibilityLabel={e.type} style={({ pressed }) => [styles.swatchItem, pressed && styles.pressed]}>
+                <View style={[styles.swatch, { backgroundColor: e.color }]} />
+                <Text style={styles.swatchLabel}>{e.type}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </ModalShell>
+        <TriColorUpsell visible={upsell} onClose={() => setUpsell(false)} catalog={catalog} onBeforeUpgrade={onClose} />
+      </>
+    );
+  }
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -183,4 +221,7 @@ const styles = StyleSheet.create({
     borderColor: Palette.accent,
   },
   proPillText: { fontSize: FontSize.tag, color: Palette.accentText, fontWeight: '700', letterSpacing: 0.5 },
+  // MIC-086: the 13 pt floor for the pill and the one-line pitch.
+  v2Pill: { fontSize: FontSize.label },
+  v2Desc: { lineHeight: 18 },
 });

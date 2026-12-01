@@ -33,6 +33,11 @@ import {
 } from '@/data/listBrowse';
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
 import type { Catalog } from '@/lib/catalog';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the list Filters sheet on the one modal shell; Clear and Done in its footer. */
+const MODAL_SHELL = flag('modal-shell');
 
 const SHOW = [
   { value: 'all', label: 'All' },
@@ -150,6 +155,26 @@ function FiltersSheet({
   const choices = useMemo(() => filterChoices(rows), [rows]);
   const opts = (all: string[], anyLabel: string): DropdownOption<string>[] => [{ id: ANY, label: anyLabel }, ...all.map((v) => ({ id: v, label: v }))];
   const pick = (k: keyof ListFilters) => (v: string) => onChange({ ...value, [k]: v === ANY ? '' : v });
+  if (MODAL_SHELL) {
+    const on = activeFilterCount(value);
+    return (
+      <ModalShell
+        visible={visible}
+        title="Filters"
+        subtitle={on ? `${on} on` : undefined}
+        onClose={onClose}
+        width={560}
+        testID="lists-filters-v2"
+        secondary={{ label: 'Clear', onPress: () => onChange(NO_FILTERS), disabled: on === 0 }}
+        primary={{ label: 'Done', onPress: onClose }}>
+        <View style={styles.sheetBody} testID="lists-filters">
+          <DropdownSelect label="Set" value={value.set || ANY} options={opts(choices.set, 'Any set')} onChange={pick('set')} testID="lists-filter-set" />
+          <DropdownSelect label="Type" value={value.type || ANY} options={opts(choices.type, 'Any type')} onChange={pick('type')} testID="lists-filter-type" />
+          <DropdownSelect label="Rarity" value={value.rarity || ANY} options={opts(choices.rarity, 'Any rarity')} onChange={pick('rarity')} testID="lists-filter-rarity" />
+        </View>
+      </ModalShell>
+    );
+  }
   return (
     <Sheet
       visible={visible}

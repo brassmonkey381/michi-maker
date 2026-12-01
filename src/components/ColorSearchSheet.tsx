@@ -17,6 +17,15 @@ import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { stopsForCard } from '@/lib/cardPalette';
 import { colorIndexHolding, searchLoadedIndexes, usePokemonColorIndexes } from '@/lib/colorIndexes';
 import { track } from '@/lib/analytics';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, Field, MoreOptions, Segmented } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 ('dev'): Colour search on the one modal shell: the region as a Segmented, its help in a
+ * fold, Take from a card first, the mix bar and picker, and Find matches as the footer's primary.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 const REGIONS: { value: ColorRegion; label: string }[] = [
   { value: 'noborder', label: 'Full art' },
@@ -69,7 +78,10 @@ export function ColorSearchSheet({
   onEyedropper,
   onResults,
   onClose,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   seedCardId?: string;
   seedName?: string;
   /** A card the eyedropper just took: its palette lands on the mix bar as this sheet reopens. */
@@ -163,6 +175,62 @@ export function ColorSearchSheet({
       track('search.no_results', { kind: seedCardId ? 'similar' : 'color' });
     }
   };
+
+  if (shell) {
+    const waiting = reading && !loadFailed;
+    return (
+      <ModalShell
+        title={seedCardId ? `Similar by color${seedName ? `: ${seedName}` : ''}` : 'Search by color'}
+        subtitle={seedCardId ? 'Cards whose palette is closest to this card.' : undefined}
+        onClose={onClose}
+        testID="color-search-v2"
+        primary={{ label: busy ? 'Searching…' : 'Find matches', onPress: () => void findMatches(), busy, disabled: similarUnavailable, testID: 'color-search-v2-go' }}>
+        <Field label="Colours from">
+          <Segmented<ColorRegion> value={region} options={REGIONS} onChange={pickRegion} testID="color-search-v2-region" />
+        </Field>
+        <MoreOptions title="What do these look at?">
+          {REGION_HELP.map((h) => (
+            <View key={h.label} style={styles.v2HelpItem}>
+              <Image source={h.img} style={styles.v2HelpImg} contentFit="contain" />
+              <View style={styles.flex1}>
+                <Text style={styles.helpLabel}>{h.label}</Text>
+                <Text style={styles.v2Text}>{h.desc}</Text>
+              </View>
+            </View>
+          ))}
+        </MoreOptions>
+
+        {similarUnavailable ? (
+          <Checklist items={[{ tone: 'warn', text: 'Similar by color needs the on-device colour data, still publishing. Use the colour picker meanwhile.' }]} />
+        ) : !seedCardId ? (
+          <>
+            {onEyedropper ? (
+              <View style={styles.v2CardRow}>
+                <Pressable
+                  onPress={onEyedropper}
+                  style={({ pressed }) => [styles.cardBtn, styles.v2CardBtn, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Take colours from a card on screen"
+                  testID="color-take-from-card">
+                  <Eyedropper />
+                  <Text style={styles.cardBtnTxt}>Take from a card</Text>
+                </Pressable>
+                <Text style={[styles.v2Text, styles.flex1]}>Then tap any card on screen.</Text>
+              </View>
+            ) : null}
+            <Field label="Or mix by hand" hint={reading ? (loadFailed ? 'The colour data did not load. Check the connection and press Colors again.' : 'Reading this card’s colours…') : 'Drag a stop to reweight it; pick its colour below.'}>
+              <View style={waiting ? styles.waiting : undefined} pointerEvents={waiting ? 'none' : 'auto'}>
+                <GradientMixBar stops={stops} active={active} onChange={setStops} onActive={setActive} />
+                <HsvColorPicker rgb={stops[active].rgb} onChange={(rgb) => setStops((prev) => prev.map((s, i) => (i === active ? { ...s, rgb } : s)))} />
+              </View>
+            </Field>
+          </>
+        ) : null}
+
+        {note ? <Checklist items={[{ tone: 'info', text: note }]} /> : null}
+      </ModalShell>
+    );
+  }
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -339,4 +407,11 @@ const styles = StyleSheet.create({
   searchBtnOff: { opacity: 0.5 },
   searchBtnText: { fontSize: FontSize.control, fontWeight: Weight.bold, color: Palette.accentText },
   pressed: { opacity: 0.7 },
+  // MIC-086 shell
+  flex1: { flex: 1, minWidth: 0 },
+  v2Text: { fontSize: FontSize.label, lineHeight: 18, color: Palette.ink2 },
+  v2HelpItem: { flexDirection: 'row', gap: Spacing.three, alignItems: 'center' },
+  v2HelpImg: { width: 96, height: 166, borderRadius: Radius.control, backgroundColor: Palette.surface },
+  v2CardRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  v2CardBtn: { minHeight: 44 },
 });

@@ -19,6 +19,12 @@ import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import type { TableRow } from '@/data/collectionLists';
 import type { Catalog } from '@/lib/catalog';
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, Field, ToggleRow } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): a card's sheet on the one modal shell; each copy's "For trade" a ToggleRow. */
+const MODAL_SHELL = flag('modal-shell');
 
 export interface ListsActions {
   setWantQuantity: (cardId: string, quantity: number) => Promise<void>;
@@ -33,7 +39,10 @@ export function ListsView({
   share,
   actions,
   initialOpen = null,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw the card's sheet on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   rows: TableRow[];
   ready: boolean;
   catalog: Catalog | null;
@@ -79,7 +88,17 @@ export function ListsView({
   return (
     <View>
       <ListsGrid rows={browse} owner title={null} above={shareRow} onOpen={actions ? (r) => setOpen(r.cardId) : undefined} />
-      {actions ? (
+      {actions && shell ? (
+        <ModalShell
+          visible={!!openRow}
+          title={openRow ? openRow.info.name || openRow.cardId : ''}
+          subtitle={openRow?.info.setName || undefined}
+          onClose={() => setOpen(null)}
+          testID="lists-card-v2"
+          primary={{ label: 'Done', onPress: () => setOpen(null) }}>
+          {openRow ? <CardSheet row={openRow} setName="" actions={actions} shell /> : null}
+        </ModalShell>
+      ) : actions ? (
         <Sheet visible={!!openRow} title={openRow ? openRow.info.name || openRow.cardId : ''} onClose={() => setOpen(null)}>
           {openRow ? <CardSheet row={openRow} setName={openRow.info.setName} actions={actions} /> : null}
         </Sheet>
@@ -89,10 +108,49 @@ export function ListsView({
 }
 
 /** One card, opened: its art, its want quantity, and every copy with its own "For trade" switch. */
-function CardSheet({ row, setName, actions: lists }: { row: TableRow; setName: string; actions: ListsActions }) {
+function CardSheet({ row, setName, actions: lists, shell = false }: { row: TableRow; setName: string; actions: ListsActions; shell?: boolean }) {
   const manifestReady = useImageManifest();
   const [err, setErr] = useState<string | null>(null);
   const run = (p: Promise<void>) => p.then(() => setErr(null)).catch((e) => setErr(e instanceof Error ? e.message : 'That did not save'));
+  if (shell) {
+    return (
+      <View style={styles.detail} testID={`lists-sheet-${row.cardId}`}>
+        <View style={styles.sheetTop}>
+          <Image source={{ uri: (manifestReady ? cardThumbUrl(row.cardId, 245) : '') || undefined }} style={styles.sheetArt} contentFit="cover" />
+          <View style={styles.sheetFacts}>
+            <Text style={[styles.fact, styles.ownedText]}>{`✓ ${row.owned} owned`}</Text>
+            <View style={styles.wantLine}>
+              <Text style={[styles.fact, styles.wantText]}>♥ Want</Text>
+              <Pressable onPress={() => run(lists.setWantQuantity(row.cardId, row.want - 1))} disabled={row.want === 0} accessibilityRole="button" accessibilityLabel="Want one fewer" style={[styles.step, row.want === 0 && styles.stepOff]}>
+                <Text style={styles.stepText}>-</Text>
+              </Pressable>
+              <Text style={[styles.qty, styles.wantText]} testID="lists-want-qty">{row.want}</Text>
+              <Pressable onPress={() => run(lists.setWantQuantity(row.cardId, Math.min(99, row.want + 1)))} accessibilityRole="button" accessibilityLabel="Want one more" style={styles.step}>
+                <Text style={styles.stepText}>+</Text>
+              </Pressable>
+            </View>
+            <Text style={[styles.fact, styles.tradeText]}>{`⇄ ${row.trade} for trade`}</Text>
+          </View>
+        </View>
+        <Field label="For trade">
+          {row.copies.length === 0 ? (
+            <ThemedText type="small" themeColor="textSecondary">You don&apos;t own a copy yet.</ThemedText>
+          ) : (
+            row.copies.map((c) => (
+              <ToggleRow
+                key={c.entryId}
+                label={`${c.quantity > 1 ? `${c.quantity} x ` : ''}${c.variant}${c.hasScan ? ', scanned' : ''}`}
+                value={c.trade > 0}
+                onChange={(on) => run(on ? lists.markTrade(c.entryId, c.quantity) : lists.unmarkTrade([c.entryId]))}
+                testID={`lists-copy-${c.entryId}`}
+              />
+            ))
+          )}
+        </Field>
+        {err ? <Checklist items={[{ tone: 'warn', text: err }]} /> : null}
+      </View>
+    );
+  }
   return (
     <View style={styles.detail} testID={`lists-sheet-${row.cardId}`}>
       <View style={styles.sheetTop}>

@@ -24,6 +24,7 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
+  Text,
   TextInput,
   View,
   useWindowDimensions,
@@ -37,7 +38,7 @@ import { GoogleMark, KeepBinderStrip, useKeyboardInset } from '@/components/auth
 import { ConfirmDialog, type ConfirmSpec } from '@/components/binder/ConfirmDialog';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { FontSize, Palette, Radii, Radius, Spacing, Weight } from '@/constants/theme';
+import { Breakpoints, FontSize, Palette, Radii, Radius, Spacing, Weight } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { providerAvatarUrl, withAvatarOfferAccepted } from '@/data/avatarConsent';
 import { track } from '@/lib/analytics';
@@ -45,6 +46,8 @@ import { pruneAvatars, uploadAvatarImage } from '@/lib/uploadAvatar';
 import { useAuth, type OAuthProvider } from '@/store/auth';
 import { flag } from '@/lib/flags';
 import { PHONE_MAX_WIDTH } from '@/data/binderLayout';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, Field, InlineButton, PickerList, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
 
 /**
  * B4-A (owner pick 2026-11-11; 'auth-compact' dev flag): "make sure we fit everything when possible
@@ -63,6 +66,13 @@ const KEEP = flag('auth-keep');
 import type { Profile } from '@/types/domain';
 
 /**
+ * MIC-086 ('dev'): sign in / create account and the signed-in Account view on the one modal shell.
+ * Same auth calls, guest link, analytics and error lines; the mode is a Segmented, the submit is
+ * the footer's one primary, "Continue as guest" its secondary.
+ */
+const MODAL_SHELL = flag('modal-shell');
+
+/**
  * `onAuthed` fires once a session is established IN the sheet (password sign-in, or a guest's
  * account link), before it closes: the surface that opened it continues what the person was doing
  * (owner, 2026-11-06: Try PRO as a guest makes the account, then goes straight to checkout). The
@@ -77,11 +87,14 @@ export function AuthSheet({
   onClose,
   onAuthed,
   pitch,
+  shell = MODAL_SHELL,
 }: {
   visible: boolean;
   onClose: () => void;
   onAuthed?: () => void;
   pitch?: string;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
   const auth = useAuth();
   // THE CAP IS THE WINDOW, NOT A PERCENTAGE. maxHeight: '90%' was 90% of the card's wrapper, and the
@@ -94,6 +107,16 @@ export function AuthSheet({
   const bottomSheet = KEEP && windowW < PHONE_MAX_WIDTH && !auth.isSignedIn;
   const kbInset = useKeyboardInset(visible && bottomSheet);
   const safe = useSafeAreaInsets();
+
+  if (shell) {
+    // Unmounted while closed, as the old Modal's children were: every open starts fresh.
+    if (!visible) return null;
+    return auth.isSignedIn ? (
+      <ProfileView onClose={onClose} shell />
+    ) : (
+      <AuthForm onClose={onClose} onAuthed={onAuthed} isGuest={auth.isGuest} pitch={pitch} phone={windowW < Breakpoints.phone} shell />
+    );
+  }
 
   if (bottomSheet) {
     return (
@@ -150,6 +173,7 @@ function AuthForm({
   isGuest,
   pitch,
   phone = false,
+  shell = false,
 }: {
   onClose: () => void;
   onAuthed?: () => void;
@@ -157,6 +181,8 @@ function AuthForm({
   pitch?: string;
   /** KEEP only: drawn as the phone's bottom sheet (grab handle, the strip's one-line perks). */
   phone?: boolean;
+  /** MIC-086: render as the one modal shell (it owns its own Modal). */
+  shell?: boolean;
 }) {
   const auth = useAuth();
   const theme = useTheme();
@@ -294,6 +320,172 @@ function AuthForm({
 
   const inputStyle = [styles.input, { color: theme.text, borderColor: theme.backgroundSelected }];
   const placeholder = theme.textSecondary;
+
+  if (shell) {
+    // Order kept from the KEEP form: mode, pitch, the guest's binder, Google, email (method,
+    // fields), status, then the guest line. Submit and Continue as guest sit in the footer.
+    const keeping = isCreate && isGuest;
+    const usingCode = allowCode && method === 'code';
+    const box = (key: NonNullable<typeof focused>) => [
+      styles.keepInput,
+      { color: theme.text, borderColor: focused === key ? Palette.accent : theme.backgroundSelected },
+      focused === key && styles.keepInputFocus,
+    ];
+    const focusProps = (key: NonNullable<typeof focused>) => ({
+      onFocus: () => setFocused(key),
+      onBlur: () => setFocused((cur) => (cur === key ? null : cur)),
+    });
+    const status = [
+      ...(error ? [{ tone: 'warn' as const, text: error, key: 'error' }] : []),
+      ...(info ? [{ tone: 'ok' as const, text: info, key: 'info' }] : []),
+    ];
+    return (
+      <ModalShell
+        title={isCreate ? 'Create account' : 'Welcome back'}
+        subtitle={keeping || pitchLine ? undefined : 'Sync your binders across devices.'}
+        onClose={onClose}
+        testID="auth-v2"
+        secondary={isGuest ? undefined : { label: 'Continue as guest', onPress: () => void run(() => auth.continueAsGuest()), testID: 'auth-v2-guest' }}
+        primary={{
+          label: usingCode ? (codeSent ? 'Verify code' : 'Email me a code') : isCreate ? 'Create account' : 'Sign in',
+          onPress: () => void (usingCode ? submitCode() : submitPassword()),
+          busy,
+          testID: 'auth-v2-submit',
+        }}>
+        <Segmented<'create' | 'signin'>
+          value={isCreate ? 'create' : 'signin'}
+          options={[
+            { value: 'create', label: 'Create account' },
+            { value: 'signin', label: 'Sign in' },
+          ]}
+          onChange={(v) => {
+            setIsCreate(v === 'create');
+            setError(null);
+            setInfo(null);
+          }}
+          testID="auth-tab"
+        />
+        {pitchLine ? (
+          <ThemedText type="smallBold" style={styles.pitch} testID="auth-pitch">
+            {pitchLine}
+          </ThemedText>
+        ) : null}
+        {keeping ? <KeepBinderStrip compact={phone} /> : null}
+
+        <OAuthButton label="Continue with Google" onPress={() => oauth('google')} disabled={busy} icon={<GoogleMark />} tall />
+        <View style={styles.dividerRow}>
+          <View style={[styles.divider, { backgroundColor: theme.backgroundSelected }]} />
+          <ThemedText type="small" themeColor="textSecondary">
+            or with email
+          </ThemedText>
+          <View style={[styles.divider, { backgroundColor: theme.backgroundSelected }]} />
+        </View>
+
+        {allowCode ? (
+          <Segmented<Method>
+            value={method}
+            options={[
+              { value: 'password', label: 'Password' },
+              { value: 'code', label: 'Email code' },
+            ]}
+            onChange={(m) => {
+              setMethod(m);
+              setError(null);
+              setInfo(null);
+            }}
+            testID="auth-method"
+          />
+        ) : null}
+
+        <Field label="Email">
+          <TextInput
+            style={box('email')}
+            placeholder="you@example.com"
+            placeholderTextColor={placeholder}
+            autoCapitalize="none"
+            autoComplete="email"
+            keyboardType="email-address"
+            accessibilityLabel="Email"
+            editable={!(usingCode && codeSent)}
+            value={email}
+            onChangeText={setEmail}
+            {...focusProps('email')}
+          />
+        </Field>
+        {usingCode ? (
+          codeSent ? (
+            <Field label="Code" action={<InlineButton label="Use a different email" onPress={() => setCodeSent(false)} />}>
+              <TextInput
+                style={[box('code'), styles.codeInput]}
+                placeholder="123456"
+                placeholderTextColor={placeholder}
+                keyboardType="number-pad"
+                autoComplete="one-time-code"
+                accessibilityLabel="6-digit code"
+                maxLength={6}
+                value={code}
+                onChangeText={setCode}
+                {...focusProps('code')}
+              />
+            </Field>
+          ) : null
+        ) : (
+          <>
+            <Field label="Password">
+              <View style={[box('password'), styles.keepPasswordRow]}>
+                <TextInput
+                  style={[styles.keepPasswordInput, { color: theme.text }]}
+                  placeholder={isCreate ? 'Pick a password' : 'Your password'}
+                  placeholderTextColor={placeholder}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete={isCreate ? 'new-password' : 'current-password'}
+                  accessibilityLabel="Password"
+                  value={password}
+                  onChangeText={setPassword}
+                  {...focusProps('password')}
+                />
+                <Pressable
+                  onPress={() => setShowPassword((v) => !v)}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                  style={styles.v2Show}>
+                  <ThemedText type="smallBold" style={styles.keepShow}>
+                    {showPassword ? 'Hide' : 'Show'}
+                  </ThemedText>
+                </Pressable>
+              </View>
+            </Field>
+            {isCreate ? (
+              // True: profiles.username is immutable once set (20260711010000_require_immutable_username).
+              <Field label="Username" hint="Shown on your public binders. It can’t be changed later.">
+                <TextInput
+                  style={box('username')}
+                  placeholder="snorlaxfan"
+                  placeholderTextColor={placeholder}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  maxLength={20}
+                  accessibilityLabel="Username"
+                  value={username}
+                  onChangeText={setUsername}
+                  {...focusProps('username')}
+                />
+              </Field>
+            ) : null}
+          </>
+        )}
+
+        {status.length ? <Checklist items={status} /> : null}
+        {keeping ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Your guest binders move into the account.
+          </ThemedText>
+        ) : null}
+      </ModalShell>
+    );
+  }
 
   if (KEEP) {
     // Creating an account as a guest keeps their binders (the account links to the guest's id);
@@ -750,7 +942,7 @@ function AuthForm({
 // Profile (signed in)
 // ---------------------------------------------------------------------------
 
-function ProfileView({ onClose }: { onClose: () => void }) {
+function ProfileView({ onClose, shell = false }: { onClose: () => void; shell?: boolean }) {
   const signOutAction = useBusyAction();
   const auth = useAuth();
   const router = useRouter();
@@ -892,6 +1084,142 @@ function ProfileView({ onClose }: { onClose: () => void }) {
       .updateProfile({ rights_attested_at: new Date().toISOString() })
       .finally(() => setShareBusy(false));
   };
+
+  const askDelete = () =>
+    setDeleteConfirm({
+      title: 'Delete your account?',
+      message:
+        'This removes your profile, binders, saved cards, uploaded art and plan right away, and it cannot be undone. A paid plan is cancelled first, so you are not billed again.',
+      confirmLabel: 'Delete my account',
+      destructive: true,
+      requireText: 'DELETE',
+      onConfirm: () => void runDelete(),
+    });
+  const signOut = () =>
+    signOutAction.run(async () => {
+      await auth.signOut();
+      onClose();
+    });
+
+  if (shell) {
+    // Same order as below: who you are, photo, bio, public page, artist panel, public profile,
+    // sharing, product email; Sign out in the footer; Delete account last in the body.
+    const web = Platform.OS === 'web';
+    return (
+      <ModalShell
+        title="Account"
+        onClose={onClose}
+        testID="account-v2"
+        secondary={{ label: signOutAction.busy ? 'Signing out…' : 'Sign out', onPress: signOut, busy: signOutAction.busy, testID: 'account-v2-signout' }}
+        primary={{ label: 'Done', onPress: onClose }}>
+        <View style={styles.profileRow}>
+          <Pressable onPress={pickAvatar} disabled={!web || avatarBusy} accessibilityRole="button" accessibilityLabel="Change avatar">
+            {avatarUrl ? (
+              <Image source={{ uri: avatarUrl }} style={styles.avatar} contentFit="cover" />
+            ) : (
+              <View style={[styles.avatar, { backgroundColor: Palette.accent }]}>
+                <ThemedText style={styles.avatarText}>{initial}</ThemedText>
+              </View>
+            )}
+          </Pressable>
+          <View style={styles.flex}>
+            <ThemedText type="smallBold" numberOfLines={1}>
+              {username ? `@${username}` : 'Collector'}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+              {email || 'Signed in'}
+            </ThemedText>
+          </View>
+          {web ? <InlineButton label={avatarUrl ? 'Change photo' : 'Add photo'} onPress={pickAvatar} busy={avatarBusy} /> : null}
+        </View>
+        {web && providerPhoto && !avatarUrl ? <InlineButton label="Use my sign-in photo" onPress={useProviderPhoto} disabled={avatarBusy} /> : null}
+        {avatarError ? <Checklist items={[{ tone: 'warn', text: avatarError }]} /> : null}
+
+        <Field label="About you" action={<Text style={styles.v2Count}>{bio.length}/280</Text>}>
+          <TextInput
+            value={bio}
+            onChangeText={(t) => setBioDraft(t.slice(0, 280))}
+            placeholder="Tell collectors what you collect, trade, or build."
+            placeholderTextColor={theme.textSecondary}
+            multiline
+            maxLength={280}
+            accessibilityLabel="About you"
+            style={[styles.bioInput, styles.v2Bio, { color: theme.text, borderColor: theme.backgroundSelected }]}
+          />
+          {bioDirty ? <InlineButton label={bioBusy ? 'Saving…' : 'Save bio'} onPress={saveBio} busy={bioBusy} /> : null}
+        </Field>
+
+        {username && auth.user ? (
+          <PickerList
+            rows={[
+              {
+                key: 'public',
+                title: 'View public profile',
+                detail: `/u/${username}`,
+                onPress: () => {
+                  onClose();
+                  router.push(`/u/${username}` as Href);
+                },
+              },
+            ]}
+          />
+        ) : null}
+
+        {auth.profile?.is_artist ? <ArtistPanel /> : null}
+
+        <ToggleRow
+          label="Public profile"
+          detail={profilePublic ? 'Your public binders can be shared and featured.' : 'Private: every one of your binders is hidden from everyone but you.'}
+          value={profilePublic}
+          onChange={toggleProfilePublic}
+          testID="account-v2-public"
+        />
+
+        <Field label="Sharing">
+          {attestedAt ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              On. New binders start out public; make any binder private from Share. Accepted {new Date(attestedAt).toLocaleDateString()}.
+            </ThemedText>
+          ) : (
+            <>
+              <ThemedText type="small" themeColor="textSecondary">
+                Turn it on and new binders start out public. Make any binder private from Share.
+              </ThemedText>
+              <Pressable
+                onPress={() => setShareChecked((v) => !v)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: shareChecked }}
+                style={styles.v2Attest}>
+                <View style={[styles.attestBox, styles.v2Box, shareChecked && styles.attestBoxOn]}>
+                  {shareChecked ? <ThemedText style={styles.attestTick}>✓</ThemedText> : null}
+                </View>
+                <ThemedText type="small" themeColor="textSecondary" style={styles.attestLabel}>
+                  I own, created, or have the rights to the art I put in binders I share, and I agree to the Terms of Service. I understand I am responsible for what I share.
+                </ThemedText>
+              </Pressable>
+              <InlineButton label={shareBusy ? 'Turning on…' : 'Turn on sharing'} onPress={acceptSharing} busy={shareBusy} disabled={!shareChecked} />
+            </>
+          )}
+        </Field>
+
+        <ToggleRow
+          label="Product email"
+          detail={marketingOn ? 'New features and your plan, now and then. Account email always arrives.' : 'Off. Only account email: sign-in, receipts, plan notices.'}
+          value={marketingOn}
+          onChange={toggleMarketing}
+          testID="account-v2-email"
+        />
+
+        <Pressable onPress={askDelete} disabled={deleting} accessibilityRole="button" accessibilityLabel="Delete account" testID="delete-account" style={({ pressed }) => [styles.v2Delete, pressed && styles.pressed]}>
+          <ThemedText type="small" style={styles.deleteLinkText}>
+            {deleting ? 'Deleting…' : 'Delete account'}
+          </ThemedText>
+        </Pressable>
+        {deleteError ? <Checklist items={[{ tone: 'warn', text: deleteError }]} /> : null}
+        <ConfirmDialog spec={deleteConfirm} onClose={() => setDeleteConfirm(null)} />
+      </ModalShell>
+    );
+  }
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.form}>
@@ -1395,4 +1723,11 @@ const styles = StyleSheet.create({
   deleteLink: { alignItems: 'center', paddingVertical: Spacing.two },
   deleteLinkText: { color: Palette.danger, textDecorationLine: 'underline' },
   deleteError: { color: Palette.danger, textAlign: 'center' },
+  // --- MIC-086 shell -------------------------------------------------------------------------
+  v2Show: { minWidth: 44, minHeight: 42, alignItems: 'center', justifyContent: 'center' },
+  v2Count: { fontSize: FontSize.label, color: Palette.muted },
+  v2Bio: { fontSize: FontSize.body, lineHeight: 20 },
+  v2Attest: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three, minHeight: 44, paddingVertical: Spacing.one },
+  v2Box: { width: 22, height: 22 },
+  v2Delete: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });

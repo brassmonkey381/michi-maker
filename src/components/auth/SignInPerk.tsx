@@ -69,10 +69,13 @@ export function SignInPerk({
   // five-line column. Below this width it takes the full width with the button under it.
   const [boxW, setBoxW] = useState(0);
   const stacked = boxW > 0 && boxW < STACK_BELOW;
+  // CENTRED WHEN STACKED on ?dev=1 (MIC-086 round 6, owner's pick 2026-12-01): message over a
+  // pill-sized button, both centred. The wide row (text left, button right) is unchanged.
+  const centred = stacked && MODAL_SHELL;
   return (
     <>
-      <View style={[styles.note, stacked && styles.noteStacked]} onLayout={(e) => setBoxW(Math.round(e.nativeEvent.layout.width))}>
-        <ThemedText type="small" themeColor="textSecondary" style={[styles.text, stacked && styles.textStacked]}>
+      <View style={[styles.note, stacked && styles.noteStacked, centred && styles.noteCentred]} onLayout={(e) => setBoxW(Math.round(e.nativeEvent.layout.width))}>
+        <ThemedText type="small" themeColor="textSecondary" style={[styles.text, stacked && styles.textStacked, centred && styles.textCentred]}>
           {message}
         </ThemedText>
         <Pressable
@@ -107,6 +110,8 @@ const styles = StyleSheet.create({
   noteStacked: { flexDirection: 'column', alignItems: 'flex-start', gap: Spacing.two },
   text: { flex: 1, lineHeight: 18 },
   textStacked: { flex: 0 },
+  noteCentred: { alignItems: 'center' },
+  textCentred: { textAlign: 'center', alignSelf: 'stretch' },
   btn: {
     backgroundColor: Palette.accent,
     paddingVertical: Spacing.one,

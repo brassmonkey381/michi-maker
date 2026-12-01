@@ -25,6 +25,8 @@ import { sharePictureFailure, shareVisibility } from '@/data/shareVisibility';
 import { useAuth } from '@/store/auth';
 import { Dialog } from 'tcgscan-ui';
 import { useBinders } from '@/store/binders';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { InlineButton } from '@/components/ui/modal/ModalParts';
 
 export function ShareBackdropField({ binder }: { binder: DemoBinder }) {
   const store = useBinders();
@@ -65,6 +67,46 @@ export function ShareBackdropField({ binder }: { binder: DemoBinder }) {
         </>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * MIC-086 round 3 (owner review, 2026-12-01): the backdrop as ONE row on the share sheet,
+ * [picture] Background · Change, which opens the same picker (themes, artists, a link) on its own card.
+ */
+export function ShareBackdropRow({ binder }: { binder: DemoBinder }) {
+  const store = useBinders();
+  const [open, setOpen] = useState(false);
+  const pick = (shareBackdrop: string | null) => store.updateBinder(binder.id, { shareBackdrop });
+  return (
+    <>
+      <View style={styles.bgRow} testID="share-backdrop-row">
+        {binder.shareBackdrop ? (
+          <Image source={{ uri: binder.shareBackdrop }} style={styles.bgThumb} contentFit="cover" />
+        ) : (
+          <View style={[styles.bgThumb, styles.bgNone]} />
+        )}
+        <View style={styles.bgText}>
+          <ThemedText type="smallBold">Background</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+            {binder.shareBackdrop ? 'Your picture' : 'Blurred page art'}
+          </ThemedText>
+        </View>
+        <InlineButton label="Change" onPress={() => setOpen(true)} testID="share-backdrop-change" />
+      </View>
+      <ModalShell
+        visible={open}
+        onClose={() => setOpen(false)}
+        title="Share background"
+        subtitle="Behind the page in link previews and the full-size image. Never printed."
+        testID="share-backdrop-v2"
+        secondary={binder.shareBackdrop ? { label: 'Remove', onPress: () => pick(null), testID: 'share-backdrop-remove' } : undefined}
+        primary={{ label: 'Done', onPress: () => setOpen(false), testID: 'share-backdrop-done' }}>
+        <PresetPictureGrid kind="theme" value={binder.shareBackdrop} onPick={pick} testID="share-backdrop-presets" />
+        <ArtistShelf surface="background" value={binder.shareBackdrop} onPick={(url) => pick(url)} testID="share-backdrop-artists" />
+        <ImageLinkField value={binder.shareBackdrop ?? undefined} onChange={(url) => pick(url ?? null)} testID="share-backdrop-link" />
+      </ModalShell>
+    </>
   );
 }
 
@@ -260,6 +302,10 @@ const styles = StyleSheet.create({
   block: { gap: Spacing.two, marginTop: Spacing.two },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   hint: { lineHeight: 18 },
+  bgRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, minHeight: 44 },
+  bgThumb: { width: 44, height: 44, borderRadius: Radius.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: Palette.hairlineStrong },
+  bgNone: { backgroundColor: Palette.panel },
+  bgText: { flex: 1, minWidth: 0 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center', padding: 16 },
   frame: { backgroundColor: Palette.surface, borderRadius: Radius.panel, padding: 12, gap: 8, alignItems: 'center', justifyContent: 'center' },
   center: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 24 },

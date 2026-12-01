@@ -77,6 +77,8 @@ function ModalsLab() {
   const say = (m: string) => setNote(m);
   const notMine = () => say('Not your binder, so nothing was saved.');
   const page = binder?.pages.find((p) => p.slots.some((sl) => sl.cardId)) ?? binder?.pages[0];
+  // Fill needs a seed card AND empty pockets, or it has nothing to offer (Triage, 2026-12-01).
+  const fillPage = binder?.pages.find((p) => p.slots.some((sl) => sl.cardId) && p.slots.some((sl) => !sl.cardId && !sl.imageUrl)) ?? page;
   // The Add to binder list: your binders, or (signed out) a few public ones to look at.
   const addList = mine.length ? mine : binder ? [binder, ...more.filter((b) => b.id !== binder.id)] : more;
 
@@ -178,12 +180,12 @@ function ModalsLab() {
           onClose={() => setOpen(null)}
         />
       ) : null}
-      {binder && page && open?.key === 'fill' ? (
+      {binder && fillPage && open?.key === 'fill' ? (
         <AutoFillSheet
           visible
           shell={open.shell}
-          page={page}
-          seedCardId={page.slots.find((sl) => sl.cardId)?.cardId ?? null}
+          page={fillPage}
+          seedCardId={fillPage.slots.find((sl) => sl.cardId)?.cardId ?? null}
           onPlaced={(p, label) => say(`${label}: ${p.length} cards would be placed (the lab places nothing).`)}
           onClose={() => setOpen(null)}
         />

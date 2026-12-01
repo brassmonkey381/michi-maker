@@ -22,10 +22,18 @@ import { ActivityIndicator, Platform, Pressable, Share, StyleSheet, Text, TextIn
 
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** `action`: a small control on the label's own line (round 3: "Back to automatic" beside its label). */
+export function Field({ label, hint, action, children }: { label: string; hint?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <View style={s.field}>
-      <Text style={s.label}>{label}</Text>
+      {action ? (
+        <View style={s.labelRow}>
+          <Text style={[s.label, s.flex1]}>{label}</Text>
+          {action}
+        </View>
+      ) : (
+        <Text style={s.label}>{label}</Text>
+      )}
       {children}
       {hint ? <Text style={s.hint}>{hint}</Text> : null}
     </View>
@@ -366,6 +374,7 @@ const s = StyleSheet.create({
   right: { textAlign: 'right' },
   dim: { opacity: 0.55 },
   field: { gap: Spacing.two },
+  labelRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 44 },
   label: { fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
   hint: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
   segTrack: { flexDirection: 'row', backgroundColor: Palette.panel, borderRadius: Radius.pill, padding: 3, gap: 2 },

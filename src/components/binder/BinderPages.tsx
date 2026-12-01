@@ -1542,7 +1542,6 @@ export function BinderPages({
       {settingsOpen && MODAL_SHELL ? (
         <ModalShell
           title={settingsExtras ? 'Settings' : 'View'}
-          subtitle="Changes save as you go."
           onClose={() => onCloseSettings?.()}
           testID="settings-v2"
           primary={{ label: 'Done', onPress: () => onCloseSettings?.(), testID: 'settings-v2-done' }}>
@@ -1583,14 +1582,14 @@ export function BinderPages({
                 </>
               )}
               {ownedCards ? (
-                <Field label="Collection" hint="Only on your screen; not saved in the binder.">
+                <Field label="Collection · only on your screen">
                   <View style={styles.settingsRowControls}>
                     <OwnedPriceToggles owned={showOwned} onOwned={setShowOwned} labels={labelsProp ?? ownLabels} compact />
                     <WantRestButton cardIds={binder.pages.flatMap(pageCardIds)} owned={ownedCards} />
                   </View>
                 </Field>
               ) : null}
-              {canDoubleSide ? <ToggleRow label="Double-sided" detail="Pages face each other as a spread." value={doubleSided} onChange={() => toggleDoubleSided()} /> : null}
+              {canDoubleSide ? <ToggleRow label="Double-sided" value={doubleSided} onChange={() => toggleDoubleSided()} /> : null}
               {count > 1 && !phone ? (
                 <Field label="Page list">
                   <Segmented<'bottom' | 'left'>
@@ -1601,21 +1600,22 @@ export function BinderPages({
                   />
                 </Field>
               ) : null}
-              {swipeNav && count > 1 ? <ToggleRow label="Page strip" detail="Thumbnails of every page under the binder." value={phoneStrip} onChange={setPhoneStrip} testID="settings-v2-strip" /> : null}
+              {swipeNav && count > 1 ? <ToggleRow label="Page strip" value={phoneStrip} onChange={setPhoneStrip} testID="settings-v2-strip" /> : null}
               {phone ? null : (
                 <>
-                  <ToggleRow label="Card labels" detail="Names and numbers under each card." value={labelsOn} onChange={setLabelsOn} testID="settings-v2-labels" />
+                  {/* Round 3: which labels sit right under their own switch, no fold. */}
+                  <ToggleRow label="Card labels" value={labelsOn} onChange={setLabelsOn} testID="settings-v2-labels" />
                   {labelsOn ? (
-                    <MoreOptions title="Which labels" testID="settings-v2-fields">
+                    <View testID="settings-v2-fields">
                       <CaptionFieldRow enabled={labelsOn} fields={labelFields} onToggleField={toggleLabelField} />
-                    </MoreOptions>
+                    </View>
                   ) : null}
                 </>
               )}
               {viewerIsOwner ? (
-                <ToggleRow label="Cut lines" detail="Where a printed fill sheet cuts art to fit real pockets." value={!!view.cutLines} onChange={(on) => view.setPref('cutLines', on)} testID="settings-v2-cut" />
+                <ToggleRow label="Cut lines" value={!!view.cutLines} onChange={(on) => view.setPref('cutLines', on)} testID="settings-v2-cut" />
               ) : null}
-              {scanImages ? <ToggleRow label="Scans" detail="Your own photos of cards you scanned." value={showScans} onChange={setShowScans} /> : null}
+              {scanImages ? <ToggleRow label="Scans" value={showScans} onChange={setShowScans} /> : null}
             </>
           )}
         </ModalShell>

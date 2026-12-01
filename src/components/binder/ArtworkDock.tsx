@@ -19,7 +19,7 @@ import Animated from 'react-native-reanimated';
 import { CARD_PICKER_RAIL_WIDTH } from '@/components/binder/CardPicker';
 import { DockRailFace, markDockOpened } from '@/components/binder/DockRailFace';
 import { useDockResize } from '@/components/binder/DockResizeHandle';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { SharedValue } from 'react-native-reanimated';
 
 import { ArtistShelf } from '@/components/binder/ArtistShelf';
@@ -31,6 +31,17 @@ import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { sheet } from '@/constants/ui';
 import type { ArtAttribution } from '@/data/artworkLibrary';
 import type { SavedSlice } from '@/data/savedSlices';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Segmented } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 ('dev'): too narrow to dock, the panel opens on the one modal shell: the shell's × in
+ * place of "Close Art Dock", the tabs as a 44 pt Segmented. Docked and the rail are unchanged.
+ */
+const MODAL_SHELL = flag('modal-shell');
+type DockTab = 'art' | 'insert' | 'cover';
+const TAB_LABEL: Record<DockTab, string> = { art: 'Artwork', insert: 'Inserts', cover: 'Cover' };
 
 /** The tonal inserts, the same set the picker's Insert tab offered. */
 const INSERT_COLOURS = [
@@ -115,8 +126,10 @@ export function ArtworkDock({
   onResizeReset,
   resizeMin = 0,
   resizeMax = 0,
+  shell = MODAL_SHELL,
   ...panel
-}: ArtworkDockProps) {
+}: ArtworkDockProps & { /** MIC-086: the narrow-window modal on the one shell (default: the flag). */ shell?: boolean }) {
+  const { height: winH } = useWindowDimensions();
   /**
    * ART AND INSERTS, because both are "something that is not a card" and both belong on the side
    * the card browser is not on. Splitting them across the two panels would have put one non-card
@@ -182,37 +195,8 @@ export function ArtworkDock({
     );
   }
 
-  const body = (
-    <>
-      <View style={styles.head}>
-        <View style={styles.tabs}>
-          {tabs.length > 1
-            ? tabs.map((t) => (
-                <Pressable
-                  key={t}
-                  onPress={() => setTab(t)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: tab === t }}
-                  style={[styles.tab, tab === t && styles.tabOn]}>
-                  <Text style={[styles.tabText, tab === t && styles.tabTextOn]}>
-                    {t === 'art' ? 'Artwork' : t === 'insert' ? 'Inserts' : 'Cover'}
-                  </Text>
-                </Pressable>
-              ))
-            : null}
-        </View>
-        {/* Named for what it closes, like the card browser's: "Done" beside the binder's own
-            Done was two different endings one control apart. */}
-        <Pressable
-          onPress={onClose}
-          hitSlop={10}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}>
-          <Text style={styles.closeBtnText}>Close Art Dock</Text>
-        </Pressable>
-      </View>
-      {coverLayers ? <View style={styles.layersSlot}>{coverLayers}</View> : null}
-      {tab === 'cover' && coverTools ? (
+  const tabContent =
+    tab === 'cover' && coverTools ? (
         <ScrollView style={styles.coverBody} contentContainerStyle={styles.coverScroll} keyboardShouldPersistTaps="handled">
           {coverTools}
         </ScrollView>
@@ -258,10 +242,40 @@ export function ArtworkDock({
             </Pressable>
           ) : null}
         </ScrollView>
-      )}
+      );
+  const body = (
+    <>
+      <View style={styles.head}>
+        <View style={styles.tabs}>
+          {tabs.length > 1
+            ? tabs.map((t) => (
+                <Pressable
+                  key={t}
+                  onPress={() => setTab(t)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: tab === t }}
+                  style={[styles.tab, tab === t && styles.tabOn]}>
+                  <Text style={[styles.tabText, tab === t && styles.tabTextOn]}>
+                    {t === 'art' ? 'Artwork' : t === 'insert' ? 'Inserts' : 'Cover'}
+                  </Text>
+                </Pressable>
+              ))
+            : null}
+        </View>
+        {/* Named for what it closes, like the card browser's: "Done" beside the binder's own
+            Done was two different endings one control apart. */}
+        <Pressable
+          onPress={onClose}
+          hitSlop={10}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}>
+          <Text style={styles.closeBtnText}>Close Art Dock</Text>
+        </Pressable>
+      </View>
+      {coverLayers ? <View style={styles.layersSlot}>{coverLayers}</View> : null}
+      {tabContent}
     </>
   );
-
   if (docked) {
     return (
       <Animated.View
@@ -277,6 +291,20 @@ export function ArtworkDock({
         {dockResize.handle}
         {body}
       </Animated.View>
+    );
+  }
+
+  if (shell) {
+    return (
+      <ModalShell title="Art" onClose={onClose} width={640} testID="artwork-modal-v2">
+        {tabs.length > 1 ? (
+          <Segmented<DockTab> value={tab} options={tabs.map((t) => ({ value: t, label: TAB_LABEL[t] }))} onChange={setTab} testID="artwork-tabs" />
+        ) : null}
+        {coverLayers ? <View>{coverLayers}</View> : null}
+        {/* A fixed height: the Artwork tab is a FlatList that fills its parent, and the shell's
+            body is a ScrollView with no height of its own to give it. */}
+        <View style={{ height: Math.max(320, Math.min(560, Math.round(winH * 0.6))) }}>{tabContent}</View>
+      </ModalShell>
     );
   }
 

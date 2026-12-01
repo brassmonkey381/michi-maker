@@ -24,6 +24,14 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Fonts, FontSize, Palette, Radius, Shadows, Spacing, Weight } from '@/constants/theme';
 import { sheet } from '@/constants/ui';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 ('dev'): the tap-opened card moves onto the one modal shell (kicker as the title, the 44 pt
+ * close). The hover card stays a popover; only its kicker comes up to the 13 pt floor.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 /**
  * HOVER SHOWS THE SAME THING THE TAP DOES, at no cost and with no commitment — a pointer is a
@@ -170,7 +178,7 @@ export function useHoverReveal(wanted: boolean, delayMs = 0) {
 function AboutBody({ kicker, text }: { kicker: string; text: string }) {
   return (
     <>
-      <ThemedText style={styles.kicker} numberOfLines={1}>
+      <ThemedText style={[styles.kicker, MODAL_SHELL && styles.kickerV2]} numberOfLines={1}>
         {kicker}
       </ThemedText>
       <View style={styles.rule} />
@@ -185,11 +193,23 @@ export function AboutPopup({
   /** The description itself. The caller decides there is one; this draws it. */
   text,
   onClose,
+  shell = MODAL_SHELL,
 }: {
   kicker: string;
   text: string;
   onClose: () => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
+  if (shell) {
+    return (
+      <ModalShell title={kicker} onClose={onClose} width={520} testID="about-v2">
+        <ThemedText selectable style={styles.body}>
+          {text}
+        </ThemedText>
+      </ModalShell>
+    );
+  }
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <View style={sheet.dialogBackdrop}>
@@ -273,6 +293,8 @@ const styles = StyleSheet.create({
     color: Palette.muted,
     fontWeight: Weight.semibold,
   },
+  /** MIC-086: the 13 pt floor. */
+  kickerV2: { fontSize: FontSize.label, lineHeight: 18, letterSpacing: 0.8 },
   close: { fontSize: FontSize.md, lineHeight: 20, color: Palette.muted },
   rule: { height: 1, backgroundColor: Palette.hairlineStrong, marginTop: Spacing.two, marginBottom: Spacing.three },
   // The binder face, at a size and leading meant for a paragraph rather than a caption.

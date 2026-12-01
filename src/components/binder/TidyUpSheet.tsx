@@ -18,6 +18,13 @@ import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { track } from '@/lib/analytics';
 import { restoreSavedSlices, useRecentlyRemovedSlices, type SavedSlice } from '@/data/savedSlices';
 import { tidyGroups } from '@/data/sliceTidy';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Field, MoreOptions } from '@/components/ui/modal/ModalParts';
+import { TextAction } from '@/components/ui/modal/parts/B';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): on the one modal shell, Delete N pinned in the footer instead of below the grid. */
+const MODAL_SHELL = flag('modal-shell');
 
 const THUMB = 64;
 
@@ -26,7 +33,10 @@ export function TidyUpSheet({
   usedSignatures,
   onDelete,
   onClose,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   slices: readonly SavedSlice[];
   /** Content signatures of every artwork pocket across the account's binders. */
   usedSignatures: ReadonlySet<string>;
@@ -66,6 +76,81 @@ export function TidyUpSheet({
     onDelete(chosen);
     onClose();
   };
+
+  if (shell) {
+    const n = chosen.length;
+    return (
+      <ModalShell
+        title="Tidy up"
+        subtitle={
+          all.length === 0
+            ? used > 0
+              ? 'Every piece in your tray is in a binder.'
+              : 'Your tray is empty.'
+            : `${all.length} piece${all.length === 1 ? ' is' : 's are'} in no binder. Untick anything to keep.`
+        }
+        onClose={onClose}
+        width={560}
+        testID="tidy-v2"
+        secondary={{ label: all.length ? 'Cancel' : 'Close', onPress: onClose }}
+        primary={
+          all.length
+            ? { label: n ? `Delete ${n} piece${n === 1 ? '' : 's'}` : 'Nothing ticked', onPress: del, disabled: !n, tone: 'danger', testID: 'tidy-delete' }
+            : undefined
+        }>
+        {groups.map((g) => {
+          const ids = g.unused.map((s) => s.id);
+          const groupKept = ids.filter((id) => kept.has(id)).length;
+          return (
+            <Field
+              key={g.key}
+              label={`${g.name} · ${g.unused.length} unused${g.usedCount ? `, ${g.usedCount} in use` : ''}`}
+              action={<TextAction label={groupKept === ids.length ? 'Delete all' : 'Keep all'} onPress={() => toggleGroup(ids)} />}>
+              <View style={styles.grid}>
+                {g.unused.map((s) => {
+                  const keep = kept.has(s.id);
+                  return (
+                    <Pressable
+                      key={s.id}
+                      onPress={() => toggle(s.id)}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: !keep }}
+                      accessibilityLabel={keep ? 'Kept' : 'Marked for deletion'}
+                      style={[styles.cell, keep && styles.cellKept]}>
+                      <SliceThumb slice={s} style={{ width: THUMB * s.cs, height: THUMB, borderRadius: Radius.tag }} />
+                      <View style={[styles.tick, styles.tickV2, keep && styles.tickOff]}>
+                        <Text style={styles.tickTextV2}>{keep ? '' : '✓'}</Text>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Field>
+          );
+        })}
+        {removed.length > 0 ? (
+          <MoreOptions title={`Recently removed (${removed.length})`} summary="Restore until you leave the editor">
+            <View style={styles.grid}>
+              {removed.map((s) => (
+                <Pressable
+                  key={s.id}
+                  onPress={() => restoreSavedSlices([s.id])}
+                  accessibilityRole="button"
+                  accessibilityLabel="Restore this piece"
+                  style={[styles.cell, styles.cellKept]}>
+                  <SliceThumb slice={s} style={{ width: THUMB * s.cs, height: THUMB, borderRadius: Radius.tag }} />
+                  <View style={styles.restore}>
+                    <Text style={styles.restoreTextV2}>Restore</Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+            <TextAction label="Restore all" onPress={() => restoreSavedSlices(removed.map((s) => s.id))} />
+          </MoreOptions>
+        ) : null}
+      </ModalShell>
+    );
+  }
 
   return (
     <DialogCard title="Tidy up" onClose={onClose} maxWidth={560}>
@@ -192,5 +277,8 @@ const styles = StyleSheet.create({
   btnText: { fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.ink2 },
   btnDangerText: { color: Palette.white },
   pressed: { opacity: 0.75 },
+  tickV2: { width: 24, height: 24, borderRadius: 12 },
+  tickTextV2: { color: Palette.white, fontSize: FontSize.label, fontWeight: Weight.bold, lineHeight: 18 },
+  restoreTextV2: { color: Palette.white, fontSize: FontSize.label, fontWeight: Weight.semibold },
   note: { fontSize: FontSize.xs, color: Palette.muted3, lineHeight: 15 },
 });

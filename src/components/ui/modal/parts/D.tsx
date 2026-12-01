@@ -51,6 +51,8 @@ export interface CheckRowItem {
   title: string;
   /** A quieter word on the right (a count). */
   aside?: string;
+  /** One quieter line under the title. */
+  detail?: string;
   on: boolean;
   disabled?: boolean;
   testID?: string;
@@ -71,9 +73,16 @@ export function CheckRows({ rows, onToggle, testID }: { rows: readonly CheckRowI
           testID={r.testID}
           style={({ pressed }) => [d.row, i === rows.length - 1 && d.rowLast, (pressed || r.disabled) && d.dim]}>
           <View style={[d.box, r.on && d.boxOn]}>{r.on ? <Text style={d.tick}>✓</Text> : null}</View>
-          <Text style={d.rowText} numberOfLines={1}>
-            {r.title}
-          </Text>
+          <View style={d.rowBody}>
+            <Text style={d.rowText} numberOfLines={1}>
+              {r.title}
+            </Text>
+            {r.detail ? (
+              <Text style={d.aside} numberOfLines={1}>
+                {r.detail}
+              </Text>
+            ) : null}
+          </View>
           {r.aside ? <Text style={d.aside}>{r.aside}</Text> : null}
         </Pressable>
       ))}
@@ -124,7 +133,8 @@ const d = StyleSheet.create({
   box: { width: 24, height: 24, borderRadius: 6, borderWidth: 1.5, borderColor: Palette.controlBorder, alignItems: 'center', justifyContent: 'center' },
   boxOn: { backgroundColor: Palette.accent, borderColor: Palette.accent },
   tick: { fontSize: FontSize.label, fontWeight: Weight.bold, color: Palette.accentText },
-  rowText: { flex: 1, minWidth: 0, fontSize: FontSize.body, color: Palette.ink },
+  rowBody: { flex: 1, minWidth: 0, paddingVertical: Spacing.two },
+  rowText: { fontSize: FontSize.body, color: Palette.ink },
   aside: { fontSize: FontSize.label, color: Palette.muted },
   face: { flexDirection: 'row', gap: Spacing.three, alignItems: 'center' },
   faceImg: { width: 120, height: 120 * (88 / 63), borderRadius: Radius.control },

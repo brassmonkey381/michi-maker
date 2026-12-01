@@ -39,6 +39,13 @@ import type { ThemeScore } from '@/data/storyBinder';
 import { STORY_THEMES } from '@/data/storyThemes';
 import { scoreThemes } from '@/lib/themeScores';
 import { useBinders } from '@/store/binders';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, Field, Segmented } from '@/components/ui/modal/ModalParts';
+import { CheckRows } from '@/components/ui/modal/parts/D';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the build wizard on the one modal shell; the Build button pinned in the footer. */
+const MODAL_SHELL = flag('modal-shell');
 
 export function BuildBinderSheet({
   visible,
@@ -46,7 +53,10 @@ export function BuildBinderSheet({
   onClose,
   onBuilt,
   asDemo = false,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   visible: boolean;
   /** Cards with at least one unplaced copy, paired with their free-copy count. Curated pages take
    *  one copy each; extra copies flow into the bulk sweep. */
@@ -206,6 +216,84 @@ export function BuildBinderSheet({
     onBuilt(binder.id, chosen.length);
     onClose();
   };
+
+  if (shell) {
+    const ready = !!plan && !guestGated && (plan.proposals.length > 0 || plan.bulk.length > 0);
+    const shapeKey = `${shape.rows}x${shape.cols}`;
+    return (
+      <ModalShell
+        visible={visible}
+        title="Build a binder"
+        subtitle={ready ? 'Theme pages from your unplaced cards. Untick any you don’t want.' : undefined}
+        onClose={onClose}
+        testID="build-v2"
+        primary={
+          ready
+            ? {
+                label: `Build binder · ${chosen.length} page${chosen.length === 1 ? '' : 's'}, ${cardTotal} cards`,
+                onPress: build,
+                disabled: chosen.length === 0 || atBinderLimit,
+                testID: 'build-go',
+              }
+            : undefined
+        }>
+        {guestGated ? (
+          <SignInPerk surface="build_sheet" message="Building from your collection reads the full card catalog. Create a free account to use it." />
+        ) : !plan ? (
+          <View style={styles.center}>
+            <LogoLoader label="Reading your collection…" />
+          </View>
+        ) : !ready ? (
+          <Checklist items={[{ tone: 'info', text: 'Nothing left to place. Every owned copy is already in a binder.' }]} />
+        ) : (
+          <>
+            {/* The page first: changing it re-plans everything below. */}
+            <Field label="Page">
+              <Segmented
+                value={shapeKey}
+                options={WIZARD_SHAPES.map((o) => ({ value: `${o.shape.rows}x${o.shape.cols}`, label: o.label }))}
+                onChange={(v) => {
+                  const o = WIZARD_SHAPES.find((w) => `${w.shape.rows}x${w.shape.cols}` === v);
+                  if (o) setShape(o.shape);
+                }}
+                testID="build-shape"
+              />
+            </Field>
+            {atBinderLimit ? (
+              store.tier === 'guest' ? (
+                <SignInPerk surface="binder_cap" message={binderLimitMessage(store.tier, store.limits)} />
+              ) : (
+                <CapGateOffer
+                  message={binderLimitMessage(store.tier, store.limits)}
+                  trialMessage={binderTrialMessage(store.limits)}
+                  surface="build_wizard"
+                  onBeforePress={() => {
+                    // Clear before closing, or the close effect records a dismissal for a conversion.
+                    capShown.current = false;
+                    onClose();
+                  }}
+                />
+              )
+            ) : null}
+            {trimmed > 0 ? (
+              <Checklist items={[{ tone: 'info', text: `Capped at ${maxPages} pages: ${trimmed} bulk or evolution page${trimmed === 1 ? '' : 's'} left out.` }]} />
+            ) : null}
+            <CheckRows
+              rows={[
+                ...plan.proposals.map((p) => ({ key: p.key, title: p.title, detail: p.blurb, aside: `${p.cardIds.length} cards`, on: !excluded.has(p.key) })),
+                ...(plan.bulk.length > 0
+                  ? [{ key: '__bulk', title: 'Bulk sweep', detail: 'Everything else, colour-blocked by energy type', aside: `${plan.bulk.length} page${plan.bulk.length === 1 ? '' : 's'}`, on: bulkOn }]
+                  : []),
+              ]}
+              onToggle={(key) => (key === '__bulk' ? setBulkOn((v) => !v) : togglePage(key))}
+              testID="build-pages"
+            />
+            <TcgscanSynergyNote />
+          </>
+        )}
+      </ModalShell>
+    );
+  }
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>

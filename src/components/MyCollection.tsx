@@ -1592,7 +1592,7 @@ function TileStrip({
  * The browser-style card sheet for a collection tile: image, metadata (once the catalog is in),
  * inventory line, then Add to a binder… / ≈ Find similar / View set / Reclaim… / Cancel.
  */
-function CollectionCardModal({
+export function CollectionCardModal({
   card,
   free,
   placed,
@@ -1725,7 +1725,7 @@ function CollectionCardModal({
  * selection + the same verbs as the inline action bar (Add to a binder / Find similar / Reclaim).
  * Each action is omitted when it doesn't apply (no free copies → no Add, etc.).
  */
-function CollectionBulkModal({
+export function CollectionBulkModal({
   cardIds,
   placeable,
   onAdd,

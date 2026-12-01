@@ -19,6 +19,13 @@ import { useCatalog } from '@/hooks/use-catalog';
 import { useTheme } from '@/hooks/use-theme';
 import { track } from '@/lib/analytics';
 import { SHOW_CROSS_APP } from '@/lib/crossApp';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, Field, InlineButton, MoreOptions } from '@/components/ui/modal/ModalParts';
+import { TextField } from '@/components/ui/modal/parts/D';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): CSV import on the one modal shell; Import pinned in the footer. */
+const MODAL_SHELL = flag('modal-shell');
 
 export function ImportCsvSheet({
   visible,
@@ -28,7 +35,10 @@ export function ImportCsvSheet({
   initialName,
   intro,
   isDemoImport,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   visible: boolean;
   onClose: () => void;
   onImported: (portfolioName: string, cards: number, copies: number) => void;
@@ -162,6 +172,102 @@ export function ImportCsvSheet({
     styles.input,
     { color: theme.text, borderColor: theme.backgroundSelected, backgroundColor: theme.backgroundElement },
   ];
+
+  if (shell) {
+    const canImport = !!analysis && analysis.matches.length > 0;
+    return (
+      <ModalShell
+        visible={visible}
+        title="Import a CSV"
+        subtitle={guestGated ? undefined : 'It becomes a portfolio in your collection.'}
+        onClose={onClose}
+        width={560}
+        testID="csv-v2"
+        primary={
+          guestGated
+            ? undefined
+            : {
+                label: canImport ? `Import ${analysis.totalCopies} cop${analysis.totalCopies === 1 ? 'y' : 'ies'}` : 'Import',
+                onPress: () => void runImport(),
+                busy,
+                disabled: !canImport,
+                testID: 'csv-import',
+              }
+        }>
+        {guestGated ? (
+          <SignInPerk surface="import_sheet" message="Importing reads the full card catalog to match your rows. Create a free account to use it." />
+        ) : (
+          <>
+            {intro ? <Checklist items={[{ tone: 'info', text: intro }]} /> : null}
+            <Field label="Your CSV" hint="A TCGPlayer export, a Product ID column, Name + Set + Number, or productId,quantity lines.">
+              {Platform.OS === 'web' ? <InlineButton label="Choose a .csv file" onPress={pickCsvFile} testID="csv-file" /> : null}
+              <TextInput
+                value={text}
+                onChangeText={(t) => {
+                  source.current = 'paste';
+                  setOverrides({});
+                  setText(t);
+                }}
+                placeholder={Platform.OS === 'web' ? 'or paste it here' : 'Paste your CSV here'}
+                placeholderTextColor={theme.textSecondary}
+                multiline
+                autoCorrect={false}
+                autoCapitalize="none"
+                accessibilityLabel="CSV text"
+                style={[inputStyle, styles.csvBox]}
+              />
+            </Field>
+            <Field label="Portfolio name">
+              <TextField value={name} onChangeText={setName} placeholder="Optional" testID="csv-name" />
+            </Field>
+            {SHOW_CROSS_APP ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                It shows up in <TcgscanLink /> too, and deleting it there removes these cards again.
+              </ThemedText>
+            ) : null}
+            <MoreOptions title="Which columns we read" testID="csv-guide">
+              {CSV_ROLES.map((r) => (
+                <Text key={r} style={styles.guideLabel13}>
+                  {CSV_ROLE_INFO[r].label}
+                  <Text style={styles.guideAccepts}>  ·  {CSV_ROLE_INFO[r].accepts}</Text>
+                </Text>
+              ))}
+              <Text style={styles.guideBlurb13}>
+                A product id is enough on its own; without one, name, set and number are all needed. Named differently? Tap its heading in the
+                preview.
+              </Text>
+            </MoreOptions>
+
+            {!catalog && text.trim() ? (
+              <View style={styles.center}>
+                <LogoLoader label="Loading the card catalog…" />
+              </View>
+            ) : null}
+
+            {analysis ? (
+              <>
+                <CsvPreviewGrid rows={rows} columns={analysis.columns} skipped={skipped} onAssign={assign} />
+                <Checklist
+                  items={[
+                    ...(noKeyColumn
+                      ? [{ tone: 'warn' as const, text: 'Nothing here names a card. Tap a column heading to say which it is, or paste one product id per line.' }]
+                      : []),
+                    {
+                      tone: analysis.matches.length > 0 ? ('ok' as const) : ('warn' as const),
+                      text: `Matched ${analysis.matches.length} card${analysis.matches.length === 1 ? '' : 's'} (${analysis.totalCopies} cop${analysis.totalCopies === 1 ? 'y' : 'ies'})${
+                        analysis.unmatched.length > 0 ? ` · ${analysis.unmatched.length} row${analysis.unmatched.length === 1 ? '' : 's'} skipped` : ''
+                      }`,
+                    },
+                  ]}
+                />
+              </>
+            ) : null}
+            {error ? <Checklist items={[{ tone: 'warn', text: error }]} /> : null}
+          </>
+        )}
+      </ModalShell>
+    );
+  }
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -368,6 +474,8 @@ const styles = StyleSheet.create({
   guideLabel: { fontSize: FontSize.sm, fontWeight: Weight.semibold, color: Palette.ink, lineHeight: 18 },
   guideAccepts: { fontWeight: Weight.regular, color: Palette.muted },
   guideBlurb: { fontSize: FontSize.xs, color: Palette.muted2, lineHeight: 16 },
+  guideLabel13: { fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.ink, lineHeight: 20 },
+  guideBlurb13: { fontSize: FontSize.label, color: Palette.muted, lineHeight: 18 },
   warnBox: { backgroundColor: Palette.dangerBg, borderRadius: Radius.control, borderLeftWidth: 3, borderLeftColor: Palette.danger, paddingVertical: Spacing.two, paddingHorizontal: Spacing.three },
   warnText: { fontSize: FontSize.sm, color: Palette.danger, lineHeight: 18 },
   introBox: {

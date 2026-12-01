@@ -9,16 +9,16 @@
  */
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { labToSrgb, type CatalogCard, type CardPrices, type Lab } from 'tcgscan-browse';
 
 import { Fold, LabButton, LabGate, LabInput, Line, Mono, Panel, labStyles } from '@/components/lab/LabUi';
-import { FontSize, Palette, Radius, Spacing } from '@/constants/theme';
+import { CardBrowse } from '@/components/binder/CardBrowse';
+import { Breakpoints, FontSize, Palette, Radius, Spacing } from '@/constants/theme';
 import {
   cardPalette,
   cardPrices,
   catalogueCard,
-  findCards,
   rawCardRow,
   testQueryOnCard,
   type CardPalette,
@@ -26,61 +26,54 @@ import {
 } from '@/data/cardLabRepo';
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
 import { getPriceSummary } from '@/lib/prices';
+import { useCatalog } from '@/hooks/use-catalog';
 
 export default function CardLabScreen() {
-  return <LabGate title="Card lab">{() => <CardLab />}</LabGate>;
+  return (
+    <LabGate title="Card lab" lab="card" scroll={false}>
+      {() => <CardLab />}
+    </LabGate>
+  );
 }
 
+/**
+ * THE PICKER IS THE BROWSE KIT (MIC-080 round 2, owner 2026-11-30: "i also want to use the
+ * browse-kit for picking cards"): the same search, filters and grid people use on /browse. A
+ * plain tap on a card opens its fields and tags beside the grid (wide) or in place of it (phone,
+ * where Back returns to the grid as it was: the browser stays mounted, only hidden).
+ */
 function CardLab() {
   useImageManifest();
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [found, setFound] = useState<CatalogCard[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { width } = useWindowDimensions();
+  const wide = width >= Breakpoints.rail;
+  const { catalog } = useCatalog(true);
   const [card, setCard] = useState<CatalogCard | null>(null);
-
-  const search = async () => {
-    if (!text.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await findCards(text);
-      setFound(r.cards);
-      setError(r.error);
-      if (r.cards.length === 1) setCard(r.cards[0]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const hideGrid = !wide && !!card;
 
   return (
-    <View style={styles.page}>
-      <View style={labStyles.row}>
-        <View style={[labStyles.grow, styles.box]}>
-          <LabInput value={text} onChangeText={setText} onSubmitEditing={search} placeholder="Card name, query or id" returnKeyType="search" testID="lab-card-query" />
-        </View>
-        <LabButton label="Find" tone="primary" onPress={search} busy={busy} disabled={!text.trim()} />
+    <View style={[styles.split, wide && styles.splitWide]}>
+      <View style={[styles.browser, hideGrid && styles.gone]} testID="lab-card-browser">
+        <CardBrowse
+          touchControls
+          catalog={catalog}
+          selectedCardId={card?.id}
+          onCardTap={(c) => {
+            setCard(c);
+            return true;
+          }}
+        />
       </View>
-      {error ? <Line tone="danger">{error}</Line> : null}
-      {found && !card ? (
-        <Panel title={`${found.length} cards`}>
-          {found.map((c) => (
-            <Pressable key={c.id} onPress={() => setCard(c)} accessibilityRole="button" style={({ pressed }) => [styles.pick, pressed && styles.dim]}>
-              <Line>{`${c.name}  ·  ${c.setName} ${c.number}  ·  ${c.rarity || 'no rarity'}`}</Line>
-              <Mono tone="muted">{c.id}</Mono>
-            </Pressable>
-          ))}
-        </Panel>
-      ) : null}
       {card ? (
-        <>
+        <ScrollView style={[styles.detail, wide && styles.detailWide]} contentContainerStyle={styles.detailIn} keyboardShouldPersistTaps="handled">
           <View style={labStyles.row}>
-            <LabButton label="Back to results" onPress={() => setCard(null)} disabled={!found || found.length < 2} />
+            <LabButton label={wide ? 'Close' : 'Back to cards'} onPress={() => setCard(null)} testID="lab-card-back" />
           </View>
           <CardDetail key={card.id} card={card} />
-        </>
+        </ScrollView>
+      ) : wide ? (
+        <View style={[styles.detail, styles.detailWide, styles.empty]}>
+          <Line tone="muted">Tap a card to see every field and tag the search can use.</Line>
+        </View>
       ) : null}
     </View>
   );
@@ -257,8 +250,15 @@ function QueryTester({ card }: { card: CatalogCard }) {
 
 const styles = StyleSheet.create({
   page: { gap: Spacing.three, paddingBottom: Spacing.five },
+  split: { flex: 1, minHeight: 0, gap: Spacing.three },
+  splitWide: { flexDirection: 'row', alignItems: 'stretch' },
+  browser: { flex: 1, minHeight: 480, minWidth: 0, borderWidth: 1, borderColor: Palette.hairline, borderRadius: Radius.control, overflow: 'hidden' },
+  gone: { display: 'none' },
+  detail: { flex: 1 },
+  detailWide: { flex: 0, flexShrink: 0, width: 460, borderWidth: 1, borderColor: Palette.hairline, borderRadius: Radius.control },
+  detailIn: { gap: Spacing.three, padding: Spacing.three },
+  empty: { padding: Spacing.three },
   box: { minWidth: 200 },
-  pick: { minHeight: 44, justifyContent: 'center', paddingVertical: Spacing.one, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Palette.hairline },
   dim: { opacity: 0.6 },
   head: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three },
   thumb: { width: 160, height: 223, borderRadius: Radius.sm },

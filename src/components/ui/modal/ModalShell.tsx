@@ -139,7 +139,7 @@ function ButtonFooter({ primary, secondary, bottom }: { primary?: ModalAction; s
   const stacked = both && avail > 0 && natural > avail + 0.5;
   return (
     <View
-      style={[styles.footer, stacked && styles.footerStacked, bottom > 0 && { paddingBottom: Spacing.three + bottom }]}
+      style={[styles.footer, (stacked || !both) && styles.footerStacked, bottom > 0 && { paddingBottom: Spacing.three + bottom }]}
       testID="modal-footer"
       onLayout={(e) => setAvail(e.nativeEvent.layout.width - 2 * Spacing.four)}>
       {both ? (
@@ -150,10 +150,11 @@ function ButtonFooter({ primary, secondary, bottom }: { primary?: ModalAction; s
           </View>
         </View>
       ) : null}
-      {stacked ? (
+      {stacked || !both ? (
+        // Stacked, or a lone button: full width (a single small secondary on the left looks unfinished).
         <>
-          <FooterButton action={primary!} primary stacked />
-          <FooterButton action={secondary!} stacked />
+          {primary ? <FooterButton action={primary} primary stacked /> : null}
+          {secondary ? <FooterButton action={secondary} stacked /> : null}
         </>
       ) : (
         <>

@@ -198,7 +198,8 @@ export function SwatchPicker<T extends string>({
   options: readonly { value: T; label: string; colours: readonly string[] }[];
   onChange: (v: T) => void;
 }) {
-  const cols = useColumns(100, Spacing.two);
+  // 140: two columns on a phone, so a full look name ("Gallery Neon") fits and 4 looks fill 2 rows.
+  const cols = useColumns(140, Spacing.two);
   return (
     <View style={s.swatches} accessibilityRole="radiogroup" onLayout={cols.onLayout}>
       {options.map((o) => {
@@ -216,7 +217,7 @@ export function SwatchPicker<T extends string>({
               ))}
             </View>
             <View style={s.swatchFoot}>
-              <Text style={[s.swatchText, s.flex1]} numberOfLines={1}>
+              <Text style={[s.swatchText, s.flex1]} numberOfLines={2}>
                 {o.label}
               </Text>
               {on ? <Text style={s.tickAccent}>✓</Text> : null}

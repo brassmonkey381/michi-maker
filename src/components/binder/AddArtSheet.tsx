@@ -99,7 +99,7 @@ export function AddArtSheet({
         secondary={{ label: 'Advanced editing', onPress: onAdvanced, testID: 'add-art-advanced' }}>
         {/* The upload-time rule (MIC-029, owner 2026-11-09), worded as in the terms. */}
         <Field label="Your own picture" hint={UPLOAD_RULE}>
-          <ArtUploadButton onUploaded={(hosted) => onPick(hosted, { sourceName: 'your upload', origin: 'upload' })} onError={setError} />
+          <ArtUploadButton outlined onUploaded={(hosted) => onPick(hosted, { sourceName: 'your upload', origin: 'upload' })} onError={setError} />
         </Field>
         {busy || error ? (
           <Checklist items={[busy ? { tone: 'info' as const, text: 'Saving a copy to your account…', key: 'busy' } : null, error ? { tone: 'warn' as const, text: error, key: 'err' } : null].filter((x): x is NonNullable<typeof x> => x !== null)} />

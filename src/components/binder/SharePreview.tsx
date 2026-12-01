@@ -12,7 +12,7 @@
  */
 import { Image } from 'expo-image';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { ImageLinkField, PillButton, Seg } from '@/components/binder/inspector/controls';
 import { ArtistShelf } from '@/components/binder/ArtistShelf';
@@ -26,7 +26,15 @@ import { useAuth } from '@/store/auth';
 import { Dialog } from 'tcgscan-ui';
 import { useBinders } from '@/store/binders';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { InlineButton } from '@/components/ui/modal/ModalParts';
+import { Field, InlineButton, Segmented } from '@/components/ui/modal/ModalParts';
+import { ErrorLine, Lede } from '@/components/ui/modal/parts/C';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 round 4 ('dev'): the picture chooser and the private-profile question on the one modal
+ * shell; the quick look stays a lightbox (its own container) with a 44 pt × and a 44 pt download.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 export function ShareBackdropField({ binder }: { binder: DemoBinder }) {
   const store = useBinders();
@@ -130,11 +138,14 @@ export function SharePictureChooser({
   onClose,
   onQuick,
   onDownload,
+  shell = MODAL_SHELL,
 }: {
   intent: 'quick' | 'download';
   onClose: () => void;
   onQuick: (opts: ShareImageOptions) => void;
   onDownload: (opts: ShareImageOptions) => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
   const [opts, setOpts] = useState<ShareImageOptions>(DEFAULT_SHARE_IMAGE);
   const styleBlurb = SHARE_IMAGE_STYLES.find((s) => s.id === opts.style)?.blurb;
@@ -159,6 +170,28 @@ export function SharePictureChooser({
       <ThemedText type="smallBold" style={intent === 'download' ? styles.dlText : undefined}>Download full-size image</ThemedText>
     </Pressable>
   );
+  if (shell) {
+    // The key's own action is the primary; the other is the secondary. Same handlers, same options.
+    const quickAction = { label: 'Quick look', onPress: () => onQuick(opts), testID: 'picture-step-quick' };
+    const downloadAction = { label: 'Download full-size', onPress: () => onDownload(opts), testID: 'picture-step-download' };
+    return (
+      <ModalShell
+        title="The share picture"
+        subtitle="Quick look takes a few seconds; the download about half a minute."
+        onClose={onClose}
+        width={520}
+        testID="picture-step"
+        primary={intent === 'quick' ? quickAction : downloadAction}
+        secondary={intent === 'quick' ? downloadAction : quickAction}>
+        <Field label="Style" hint={styleBlurb}>
+          <Segmented value={opts.style} options={SHARE_IMAGE_STYLES.map((s) => ({ value: s.id, label: s.label }))} onChange={(style) => setOpts((o) => ({ ...o, style }))} testID="picture-step-style" />
+        </Field>
+        <Field label="Cards" hint={viewBlurb}>
+          <Segmented value={opts.artView} options={SHARE_ART_VIEWS.map((v) => ({ value: v.id, label: v.label }))} onChange={(artView) => setOpts((o) => ({ ...o, artView }))} testID="picture-step-cards" />
+        </Field>
+      </ModalShell>
+    );
+  }
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" testID="picture-step">
@@ -185,7 +218,7 @@ export function SharePictureChooser({
 }
 
 /** The quick share image in a modal: the Share sheet's button opens it, and so does Q (owner, 2026-09-16). */
-export function QuickPreviewModal({ binder, options = DEFAULT_SHARE_IMAGE, onClose }: { binder: DemoBinder; options?: ShareImageOptions; onClose: () => void }) {
+export function QuickPreviewModal({ binder, options = DEFAULT_SHARE_IMAGE, onClose, shell = MODAL_SHELL }: { binder: DemoBinder; options?: ShareImageOptions; onClose: () => void; /** MIC-086: the shell's private-profile dialog and the lightbox's 44 pt controls (default: the 'modal-shell' flag). */ shell?: boolean }) {
   const auth = useAuth();
   // WHO CAN SEE IT DECIDES WHETHER THERE IS A PICTURE (MIC-025). A public binder of a private
   // profile is hidden from the renderer like from everyone else, so instead of a request that can
@@ -228,6 +261,20 @@ export function QuickPreviewModal({ binder, options = DEFAULT_SHARE_IMAGE, onClo
   // should have a centralized pop up utility"). The kit's Dialog, alone: the preview window and
   // its download button are not drawn underneath it, so nothing can sit on top of its text. Once
   // the profile is public, visibility flips and the preview window below draws the picture.
+  if (visibility === 'hidden' && shell) {
+    return (
+      <ModalShell
+        title="Your profile is private"
+        onClose={onClose}
+        width={400}
+        testID="profile-private-v2"
+        secondary={{ label: 'Cancel', onPress: onClose, testID: 'profile-private-cancel' }}
+        primary={{ label: fixing === 'busy' ? 'Turning on…' : 'Turn on Public profile', onPress: () => void makeProfilePublic(), busy: fixing === 'busy', testID: 'profile-private-go' }}>
+        <Lede>So this binder and its picture are hidden from everyone but you. Turn on Public profile to share it. Your other public binders will show too.</Lede>
+        {fixing === 'failed' ? <ErrorLine>That did not save. Check your connection and try again.</ErrorLine> : null}
+      </ModalShell>
+    );
+  }
   if (visibility === 'hidden') {
     return (
       <Dialog
@@ -253,6 +300,12 @@ export function QuickPreviewModal({ binder, options = DEFAULT_SHARE_IMAGE, onClo
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close the preview" testID="quick-preview">
         <View style={[styles.frame, { width: Math.min(width - 32, 1100), height: Math.min(height - 120, ((Math.min(width - 32, 1100)) * 1512) / 2568 + 48) }]}>
+          {shell ? (
+            // MIC-086: a lightbox keeps its container, but gets a visible 44 pt × (tap outside was the only way out).
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close the preview" testID="quick-preview-close" style={({ pressed }) => [styles.v2X, pressed && styles.dim]}>
+              <Text style={styles.v2XGlyph}>×</Text>
+            </Pressable>
+          ) : null}
           {state === 'loading' ? (
             <View style={styles.center}>
               <ActivityIndicator color={Palette.accent} />
@@ -282,7 +335,7 @@ export function QuickPreviewModal({ binder, options = DEFAULT_SHARE_IMAGE, onClo
               disabled={hires === 'busy' || state !== 'ok'}
               accessibilityRole="button"
               testID="quick-preview-download"
-              style={({ pressed }) => [styles.dlBtn, (pressed || hires === 'busy' || state !== 'ok') && styles.dim]}>
+              style={({ pressed }) => [styles.dlBtn, shell && styles.v2Btn, (pressed || hires === 'busy' || state !== 'ok') && styles.dim]}>
               {hires === 'busy' ? <ActivityIndicator size="small" color={Palette.accentText} /> : null}
               <ThemedText type="smallBold" style={styles.dlText}>
                 {hires === 'busy' ? 'Rendering, about half a minute…' : 'Download full-size image'}
@@ -326,6 +379,9 @@ const styles = StyleSheet.create({
   // The private-profile Dialog's save error (MIC-025).
   popupError: { color: Palette.danger },
   dim: { opacity: 0.6 },
+  v2Btn: { minHeight: 44, borderRadius: Radius.pill },
+  v2X: { position: 'absolute', top: 4, right: 4, zIndex: 2, width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.surface },
+  v2XGlyph: { fontSize: 26, lineHeight: 28, color: Palette.muted },
   card: { backgroundColor: Palette.surface, borderRadius: Radius.panel, padding: Spacing.four, gap: Spacing.three, width: '100%', maxWidth: 520 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, alignItems: 'center' },
   altBtn: {

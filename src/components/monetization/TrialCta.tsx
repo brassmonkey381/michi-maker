@@ -45,6 +45,62 @@ export function TrialCta({
   surface: string;
   onImpression?: () => void;
 }) {
+  const { eligible, start, starting, error } = useTrialStart({ surface, onBeforeStart, onImpression });
+
+  if (!eligible) return null;
+
+  return (
+    <View style={styles.wrap}>
+      {message ? (
+        <ThemedText type="small" themeColor="textSecondary" style={styles.msg}>
+          {message}
+        </ThemedText>
+      ) : null}
+      <Pressable
+        onPress={start}
+        disabled={starting}
+        style={({ pressed }) => [styles.btn, (pressed || starting) && styles.dim]}>
+        {starting ? (
+          <ActivityIndicator color={Palette.accentText} />
+        ) : (
+          <Text style={styles.btnText}>{`Start free ${TRIAL_DAYS_ADJ} PRO trial`}</Text>
+        )}
+      </Pressable>
+      {/* "No card" was too terse to do its job. The trial creates a `tier_pro` entitlement with an
+          expires_at and no Stripe subscription, so there is genuinely nothing to charge and
+          nothing to cancel — but a reader who has been burned by other trials assumes otherwise
+          and does not start one. Say all three parts plainly. */}
+      <ThemedText type="small" themeColor="textSecondary" style={styles.fine}>
+        No credit card required. Full PRO for {TRIAL_DAYS_TEXT}, starting now, then back to Free on its own.
+        Nothing to cancel, and you are never charged.
+      </ThemedText>
+      {error ? (
+        <ThemedText type="small" style={styles.error}>
+          {error}
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * TrialCta's whole behaviour without its drawing: the eligibility, the one pro.offer_shown, and the
+ * press (trial.start_click, the start_pro_trial RPC with the surface, the tier refresh, and the
+ * fixed-reason failure). MIC-086: the one modal shell puts the trial button in its footer, so it
+ * needs the press without the inline button. TrialCta itself calls this, so there is one copy.
+ * `enabled: false` withholds the impression where the caller would not have mounted TrialCta.
+ */
+export function useTrialStart({
+  surface,
+  onBeforeStart,
+  onImpression,
+  enabled = true,
+}: {
+  surface: string;
+  onBeforeStart?: () => void;
+  onImpression?: () => void;
+  enabled?: boolean;
+}) {
   const trial = useTrial();
   const { refresh: refreshTier } = useTier();
   const shown = useRef(false);
@@ -57,13 +113,11 @@ export function TrialCta({
   // the return-null path below, which is the ABSENCE of an offer (recording it would inflate
   // awareness). Ref-guarded so a re-render or tab switch back doesn't re-emit.
   useEffect(() => {
-    if (!eligible || shown.current) return;
+    if (!enabled || !eligible || shown.current) return;
     shown.current = true;
     track('pro.offer_shown', { surface });
     onImpression?.();
-  }, [eligible, surface, onImpression]);
-
-  if (!eligible) return null;
+  }, [enabled, eligible, surface, onImpression]);
 
   const start = async () => {
     onBeforeStart?.();
@@ -95,38 +149,7 @@ export function TrialCta({
     }
   };
 
-  return (
-    <View style={styles.wrap}>
-      {message ? (
-        <ThemedText type="small" themeColor="textSecondary" style={styles.msg}>
-          {message}
-        </ThemedText>
-      ) : null}
-      <Pressable
-        onPress={start}
-        disabled={trial.starting}
-        style={({ pressed }) => [styles.btn, (pressed || trial.starting) && styles.dim]}>
-        {trial.starting ? (
-          <ActivityIndicator color={Palette.accentText} />
-        ) : (
-          <Text style={styles.btnText}>{`Start free ${TRIAL_DAYS_ADJ} PRO trial`}</Text>
-        )}
-      </Pressable>
-      {/* "No card" was too terse to do its job. The trial creates a `tier_pro` entitlement with an
-          expires_at and no Stripe subscription, so there is genuinely nothing to charge and
-          nothing to cancel — but a reader who has been burned by other trials assumes otherwise
-          and does not start one. Say all three parts plainly. */}
-      <ThemedText type="small" themeColor="textSecondary" style={styles.fine}>
-        No credit card required. Full PRO for {TRIAL_DAYS_TEXT}, starting now, then back to Free on its own.
-        Nothing to cancel, and you are never charged.
-      </ThemedText>
-      {trial.error ? (
-        <ThemedText type="small" style={styles.error}>
-          {trial.error}
-        </ThemedText>
-      ) : null}
-    </View>
-  );
+  return { eligible: enabled && eligible, start, starting: trial.starting, error: trial.error };
 }
 
 const styles = StyleSheet.create({

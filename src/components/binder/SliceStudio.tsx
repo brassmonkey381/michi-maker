@@ -41,6 +41,8 @@ import { hasMoreSliceShapes, shapeKey, shapeLabel, visibleSliceShapes } from '@/
 import { TIER_LIMITS } from '@/data/tiers';
 import { TRIAL_DAYS_TEXT } from '@/data/trialLength';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Section } from '@/components/ui/modal/ModalParts';
+import { TextAction } from '@/components/ui/modal/parts/B';
 import { flag } from '@/lib/flags';
 
 /**
@@ -131,6 +133,43 @@ const GUIDE: { keys: string; action: string }[] = [
   { keys: 'Place on page', action: 'Seat the piece (or the whole cut) on the page you came from' },
   { keys: 'Save to tray', action: 'Keep the pieces in the Artwork panel for later' },
 ];
+
+/**
+ * MIC-086 round 6 (16): the same guide in three sections. `native` is what a phone shows: button
+ * names only, and null for a keyboard-only row.
+ */
+const GUIDE_SECTIONS: { title: string; rows: { web: string; native: string | null; action: string }[] }[] = [
+  {
+    title: 'View',
+    rows: [
+      { web: 'Drag canvas', native: 'Drag canvas', action: 'Pan / reframe the image' },
+      { web: '+ / −  (or scroll)', native: '+ / −', action: 'Zoom in / out' },
+      { web: 'R  ·  ⟲ ⟳', native: '⟲ ⟳', action: 'Rotate 90°' },
+      { web: 'Flip ↔ / ↕', native: 'Flip ↔ / ↕', action: 'Mirror the image' },
+      { web: 'Whole / Sliced', native: 'Whole / Sliced', action: 'Preview the frame whole, or cut into pieces' },
+    ],
+  },
+  {
+    title: 'Pieces',
+    rows: [
+      { web: 'Click a piece', native: 'Tap a piece', action: 'Select it' },
+      { web: 'Shift / Ctrl-click', native: 'Hold a piece', action: 'Add to selection' },
+      { web: 'M  ·  Merge', native: 'Merge', action: 'Join two side-by-side pieces into a folded 1×2' },
+      { web: 'B  ·  Split', native: 'Split', action: 'Break a panel into pieces' },
+      { web: 'Del  ·  Remove', native: 'Remove', action: 'Drop selected pieces (they won’t go to the tray)' },
+      { web: 'Esc', native: null, action: 'Clear selection' },
+    ],
+  },
+  {
+    title: 'Finish',
+    rows: [
+      { web: 'Place on page', native: 'Place on page', action: 'Seat the piece (or the whole cut) on the page you came from' },
+      { web: 'Save to tray', native: 'Save to tray', action: 'Keep the pieces in the Artwork panel for later' },
+    ],
+  },
+];
+/** Below this the guide's keys stack over their action instead of sitting in a column beside it. */
+const GUIDE_STACK_W = 560;
 
 function makeGrid(rows: number, cols: number): Panel[] {
   const out: Panel[] = [];
@@ -1162,9 +1201,16 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
             live at the top of the left controls column (see studioActions below). */}
         {!embedded ? (
           <View style={styles.header}>
-            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" style={MODAL_SHELL ? v2.tap : undefined}>
-              <Text style={styles.headerAction}>Close</Text>
-            </Pressable>
+            {MODAL_SHELL ? (
+              // Round 6 (15): a 44 pt ×, as every other surface closes.
+              <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" testID="studio-close" style={({ pressed }) => [v2.close, pressed && styles.pressed]}>
+                <Text style={v2.closeGlyph}>×</Text>
+              </Pressable>
+            ) : (
+              <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
+                <Text style={styles.headerAction}>Close</Text>
+              </Pressable>
+            )}
             <View style={styles.headerRight}>
               {titleEl}
               {helpBtn}
@@ -1376,7 +1422,9 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
                   ))}
                   {/* Ten shapes in one row ran off the side of the panel and buried the three
                       people reach for. The rest are one tap away and stay open once opened. */}
-                  {hasMoreSliceShapes(grid, { rows: pageRows, cols: pageCols }) ? (
+                  {hasMoreSliceShapes(grid, { rows: pageRows, cols: pageCols }) && MODAL_SHELL ? (
+                    <TextAction label={moreShapes ? '− less' : '+ more'} onPress={() => setMoreShapes((v) => !v)} testID="studio-more-shapes" />
+                  ) : hasMoreSliceShapes(grid, { rows: pageRows, cols: pageCols }) ? (
                     <Seg
                       label={moreShapes ? '− less' : '+ more'}
                       active={false}
@@ -1423,13 +1471,34 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
                 {/* On by default. It only ever bends the last few pixels, so it costs nothing
                     until it saves you — but framing deliberately off-grid is a real thing to want,
                     and it should not take fighting the tool. */}
-                <IconBtn
-                  label="⌗"
-                  onPress={() => setSnap((v) => !v)}
-                  active={snap}
-                  disabled={fit === 'contain'}
-                />
+                {MODAL_SHELL ? null : (
+                  <IconBtn
+                    label="⌗"
+                    onPress={() => setSnap((v) => !v)}
+                    active={snap}
+                    disabled={fit === 'contain'}
+                  />
+                )}
               </View>
+
+              {/* Round 6 (15): Snap as a labelled switch after its own divider, still off on
+                  Original (contain), where there is no frame to snap. */}
+              {MODAL_SHELL ? <View style={styles.divider} /> : null}
+              {MODAL_SHELL ? (
+                <Pressable
+                  onPress={() => setSnap((v) => !v)}
+                  disabled={fit === 'contain'}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: snap, disabled: fit === 'contain' }}
+                  accessibilityLabel="Snap to pockets"
+                  testID="studio-snap"
+                  style={({ pressed }) => [v2.snap, pressed && styles.pressed, fit === 'contain' && styles.disabled]}>
+                  <Text style={v2.snapLabel}>Snap to pockets</Text>
+                  <View style={[v2.track, snap && v2.trackOn]}>
+                    <View style={[v2.knob, snap && v2.knobOn]} />
+                  </View>
+                </Pressable>
+              ) : null}
 
               <View style={styles.grow} />
 
@@ -1442,8 +1511,9 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
             </View>
           ) : null}
 
-          {/* Interaction hint — lives with the controls (left), not over the canvas. */}
-          {hasImage ? (
+          {/* Interaction hint — lives with the controls (left), not over the canvas. Round 6 (15):
+              gone under the shell; the (?) guide holds the same words. */}
+          {hasImage && !MODAL_SHELL ? (
             <Text style={[styles.hint, MODAL_SHELL && v2.text]}>
               Drag to pan · scroll or pinch to zoom (⌘/Ctrl for fine, Shift for coarse) · click a
               piece to select · hold (or ⌘/Ctrl-click) to select more · ⌘/Ctrl-Z undoes
@@ -1580,15 +1650,22 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
 
         {guideOpen && MODAL_SHELL ? (
           <ModalShell title="Controls & shortcuts" onClose={() => setGuideOpen(false)} width={520} testID="studio-guide-v2">
-            <View style={v2.guide}>
-              {GUIDE.map((g) => (
-                <View key={g.keys} style={v2.guideRow}>
-                  <Text style={v2.guideKeys}>{g.keys}</Text>
-                  <Text style={v2.guideAction}>{g.action}</Text>
-                </View>
-              ))}
-            </View>
-            {Platform.OS !== 'web' ? <Text style={v2.guideNote}>Keyboard shortcuts are web-only. Use the buttons on touch.</Text> : null}
+            {/* Round 6 (16): VIEW / PIECES / FINISH; on a phone, button names only. */}
+            {GUIDE_SECTIONS.map((sec) => (
+              <Section key={sec.title} title={sec.title}>
+                {sec.rows.map((g) => {
+                  const keys = Platform.OS === 'web' ? g.web : g.native;
+                  if (!keys) return null;
+                  const stack = width < GUIDE_STACK_W;
+                  return (
+                    <View key={g.web} style={stack ? v2.guideRowStack : v2.guideRow}>
+                      <Text style={[v2.guideKeys, stack && v2.guideKeysStack]}>{keys}</Text>
+                      <Text style={v2.guideAction}>{g.action}</Text>
+                    </View>
+                  );
+                })}
+              </Section>
+            ))}
           </ModalShell>
         ) : guideOpen ? (
           <Modal visible transparent animationType="fade" onRequestClose={() => setGuideOpen(false)}>
@@ -1946,9 +2023,17 @@ const v2 = StyleSheet.create({
   tap: { minHeight: 44, justifyContent: 'center' },
   helpBtn: { width: 44, height: 44 },
   text: { fontSize: FontSize.label, lineHeight: 18 },
-  guide: { gap: 10 },
   guideRow: { flexDirection: 'row', gap: 12, alignItems: 'baseline' },
-  guideKeys: { width: 150, fontSize: FontSize.label, lineHeight: 20, fontWeight: Weight.bold, color: Palette.accent },
-  guideAction: { flex: 1, fontSize: FontSize.body, lineHeight: 20, color: Palette.ink2 },
-  guideNote: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
+  guideRowStack: { gap: 2 },
+  guideKeys: { width: 150, fontSize: FontSize.body, lineHeight: 20, fontWeight: Weight.bold, color: Palette.ink },
+  guideKeysStack: { width: 'auto' },
+  guideAction: { flexGrow: 1, flexShrink: 1, fontSize: FontSize.body, lineHeight: 20, color: Palette.ink2 },
+  close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  closeGlyph: { fontSize: 26, lineHeight: 28, color: Palette.ink2 },
+  snap: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  snapLabel: { fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.ink2 },
+  track: { width: 44, height: 26, borderRadius: 13, backgroundColor: Palette.hairlineStrong, justifyContent: 'center' },
+  trackOn: { backgroundColor: Palette.accent },
+  knob: { width: 20, height: 20, borderRadius: 10, marginLeft: 3, backgroundColor: Palette.white },
+  knobOn: { marginLeft: 21 },
 });

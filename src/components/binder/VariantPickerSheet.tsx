@@ -96,7 +96,8 @@ export function VariantPickerSheet({
             const isCurrent = variant === current;
             return {
               key: variant,
-              title: `${chip.label}${isCurrent ? ' ✓' : ''}`,
+              // The list draws the selected ✓ itself (round 6, C1).
+              title: chip.label,
               // An absent price is a finish nobody has priced, not a missing finish.
               detail: typeof value === 'number' ? formatUsd(value) : 'No price listed',
               selected: isCurrent,

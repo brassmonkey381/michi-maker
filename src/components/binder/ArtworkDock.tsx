@@ -32,7 +32,8 @@ import { sheet } from '@/constants/ui';
 import type { ArtAttribution } from '@/data/artworkLibrary';
 import type { SavedSlice } from '@/data/savedSlices';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { Segmented } from '@/components/ui/modal/ModalParts';
+import { Field, Segmented } from '@/components/ui/modal/ModalParts';
+import { TextAction } from '@/components/ui/modal/parts/B';
 import { flag } from '@/lib/flags';
 
 /**
@@ -202,6 +203,46 @@ export function ArtworkDock({
         </ScrollView>
       ) : tab === 'art' ? (
         <ArtworkPanel {...panel} />
+      ) : shell ? (
+        // Round 6 (18): Field headings, 13 pt text, Leave empty as a 44 pt text action.
+        <ScrollView contentContainerStyle={styles.insertScrollV2} showsVerticalScrollIndicator={false}>
+          <Field label="Colours">
+            <Text style={styles.insertTextV2}>A plain colour behind a pocket: a divider, a spacer, or a rest between runs of cards.</Text>
+            <View style={styles.swatches}>
+              {INSERT_COLOURS.map((c) => (
+                <Pressable
+                  key={c}
+                  onPress={() => onPickInsert?.(c, 1, 1)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Insert ${c}`}
+                  style={[styles.swatch, { backgroundColor: c }]}
+                />
+              ))}
+            </View>
+          </Field>
+          {onPickPictureInsert ? (
+            <Field label="Picture insert" testID="insert-picture">
+              <Text style={styles.uploadRule}>{UPLOAD_RULE}</Text>
+              <View style={styles.uploadRow}>
+                <ArtUploadButton
+                  onUploaded={(hosted) => {
+                    setInsertError(null);
+                    onPickPictureInsert(hosted, { sourceName: 'your upload', origin: 'upload' });
+                  }}
+                  onError={setInsertError}
+                />
+                <Text style={[styles.insertTextV2, styles.flex1]}>A picture of your own in one pocket.</Text>
+              </View>
+              {insertError ? <Text style={[styles.insertError, styles.insertErrorV2]}>{insertError}</Text> : null}
+              <ArtistShelf surface="slot" onPick={(hosted, attribution) => onPickPictureInsert(hosted, attribution)} testID="insert-artists" />
+            </Field>
+          ) : null}
+          {onClear ? (
+            <View style={styles.clearRowV2}>
+              <TextAction label="Leave the pocket empty" onPress={onClear} testID="insert-clear" />
+            </View>
+          ) : null}
+        </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={styles.insertScroll} showsVerticalScrollIndicator={false}>
           <Text style={styles.insertHint}>
@@ -380,4 +421,9 @@ const styles = StyleSheet.create({
   closeBtn: { paddingVertical: 7, paddingHorizontal: 14, borderRadius: Radius.pill, backgroundColor: Palette.accent },
   closeBtnPressed: { opacity: 0.7 },
   closeBtnText: { fontSize: FontSize.label, fontWeight: Weight.bold, color: Palette.accentText },
+  insertScrollV2: { gap: Spacing.four, paddingBottom: Spacing.four },
+  insertTextV2: { fontSize: FontSize.label, color: Palette.muted2, lineHeight: 18 },
+  insertErrorV2: { fontSize: FontSize.label },
+  flex1: { flex: 1, minWidth: 0 },
+  clearRowV2: { alignItems: 'flex-start' },
 });

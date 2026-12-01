@@ -24,6 +24,7 @@ import { ArtUploadButton } from '@/components/binder/ArtUploadButton';
 import { StockArtSearch } from '@/components/binder/StockArtSearch';
 import { DialogCard } from '@/components/ui/DialogCard';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { TextAction } from '@/components/ui/modal/parts/B';
 import { Checklist, Field, InlineButton, MoreOptions } from '@/components/ui/modal/ModalParts';
 import { flag } from '@/lib/flags';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
@@ -105,7 +106,7 @@ export function AddArtSheet({
         ) : null}
         <Field
           label={lead.label ? `Free photos for ${lead.label}` : 'Free photos'}
-          action={<InlineButton label={findOpen ? 'Hide' : 'Show'} onPress={() => setFindOpen((v) => !v)} testID="add-art-find" />}>
+          action={<TextAction label={findOpen ? 'Hide' : 'Show'} onPress={() => setFindOpen((v) => !v)} testID="add-art-find" />}>
           {findOpen ? (
             <StockArtSearch
               initialQuery={lead.query}

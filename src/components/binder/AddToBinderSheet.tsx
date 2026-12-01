@@ -14,7 +14,7 @@ import { binderMetaLine } from '@/data/binderShape';
 import { sortByRecentEdit, type DemoBinder } from '@/data/binderTypes';
 import { BinderGrid } from '@/components/binder/BinderGrid';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { PickerList, SearchField } from '@/components/ui/modal/ModalParts';
+import { Field, PickerList, SearchField, Segmented } from '@/components/ui/modal/ModalParts';
 import { facePage } from '@/data/previewPages';
 import { flag } from '@/lib/flags';
 
@@ -44,8 +44,14 @@ export function AddToBinderSheet({
   emptyText = 'You don’t have any binders yet. “New binder” starts one with this card.',
   accessory,
   subtitle,
+  sendAs,
   shell = MODAL_SHELL,
 }: {
+  /**
+   * Round 6 (32): sending a page. On the shell this draws a "Send as" Segmented (A copy / Move it)
+   * in place of `accessory`; the old sheet keeps drawing `accessory`.
+   */
+  sendAs?: { move: boolean; onChange: (move: boolean) => void };
   /** MIC-086: one line under the title on the shell ("It goes in the next empty pocket"). */
   subtitle?: string;
   /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
@@ -68,11 +74,26 @@ export function AddToBinderSheet({
     // Round 3 (owner review, 2026-12-01): the 6 latest, then "Show all (N)"; search always looks at all.
     const recent = sortByRecentEdit(binders);
     const matched = q.trim() ? recent.filter((b) => b.title.toLowerCase().includes(q.trim().toLowerCase())) : recent;
-    const capped = !q.trim() && !all && matched.length > RECENT_SHOWN;
+    // Round 6 (32): hiding a single row behind "Show all" saves nothing, so cap only past one more.
+    const capped = !q.trim() && !all && matched.length > RECENT_SHOWN + 1;
     const shown = capped ? matched.slice(0, RECENT_SHOWN) : matched;
     return (
       <ModalShell title={title} subtitle={subtitle} onClose={onClose} testID="add-to-binder-v2">
-        {accessory}
+        {sendAs ? (
+          <Field label="Send as">
+            <Segmented<'copy' | 'move'>
+              value={sendAs.move ? 'move' : 'copy'}
+              options={[
+                { value: 'copy', label: 'A copy' },
+                { value: 'move', label: 'Move it' },
+              ]}
+              onChange={(v) => sendAs.onChange(v === 'move')}
+              testID="add-to-binder-v2-send-as"
+            />
+          </Field>
+        ) : (
+          accessory
+        )}
         {binders.length >= SEARCH_FROM ? <SearchField value={q} onChangeText={setQ} placeholder="Search your binders" /> : null}
         {binders.length === 0 ? (
           <ThemedText type="small" themeColor="textSecondary">
@@ -97,7 +118,7 @@ export function AddToBinderSheet({
                 onPress: () => onPick(b.id),
               };
             }),
-            ...(capped ? [{ key: 'all', title: `Show all (${binders.length})`, detail: 'Or search above', onPress: () => setAll(true), testID: 'add-to-binder-v2-all' }] : []),
+            ...(capped ? [{ key: 'all', title: `Show all (${binders.length})`, onPress: () => setAll(true), testID: 'add-to-binder-v2-all' }] : []),
             ...(onNew ? [{ key: 'new', title: 'New binder', create: true, onPress: onNew }] : []),
           ]}
         />

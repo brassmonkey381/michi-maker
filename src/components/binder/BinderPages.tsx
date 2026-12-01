@@ -43,14 +43,17 @@ import { useBinders } from '@/store/binders';
 import { ThemedText } from '@/components/themed-text';
 import { Seg as KitSeg } from 'tcgscan-ui';
 import { CompletionMeter } from '@/components/collect/CompletionMeter';
-import { OwnedPriceToggles } from '@/components/binder/OwnedPriceToggles';
+import { OwnedPriceToggles, pricesOn, setPricesOn } from '@/components/binder/OwnedPriceToggles';
 import { binderCompletion, completionOf, pageCardIds, pageCompletion, toFinish } from '@/data/completion';
 import { usePriceSummaryWhen } from '@/lib/prices';
 import { ThemedView } from '@/components/themed-view';
 import { BinderSurface, FontSize, Palette, Radius, Weight } from '@/constants/theme';
 import { flag } from '@/lib/flags';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { Field, InlineButton, MoreOptions, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
+import { ChipToggles, Field, Section, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
+import { ActionRows, type ActionRow } from '@/components/ui/modal/parts/B';
+import { SignInPerk } from '@/components/auth/SignInPerk';
+import { useCatalog } from '@/hooks/use-catalog';
 import { LabelsHelpSheet } from '@/components/binder/LabelsHelp';
 
 /** MIC-017 binder-book ('dev' flag): the viewer is a book on a desk; a slim page count replaces the filmstrip. */
@@ -69,7 +72,7 @@ function readPhoneStrip(): boolean {
 import { pillChip, toggleChip, sheet } from '@/constants/ui';
 import { setHoverSuspended } from '@/components/binder/hoverGate';
 import { AboutHoverCard, PAGE_DESCRIPTION_PLACEHOLDER, useHoverReveal } from '@/components/binder/AboutPopup';
-import { hasTextCaption, type CaptionFieldKey } from '@/data/cardCaption';
+import { hasTextCaption, pickerFields, type CaptionFieldKey } from '@/data/cardCaption';
 import { PAGE_PAD, PEEK_MIN_WIDTH, PHONE_DOCK_MIN_WIDTH, SPREAD_GAP, bookLayout, pageHeightAt, spreadLayout } from '@/data/binderLayout';
 import { useCardLabelPrefs, type CardLabelPrefsState } from '@/hooks/use-card-label-prefs';
 import { useViewPrefs, type ViewPrefsState } from '@/hooks/use-view-prefs';
@@ -321,6 +324,12 @@ export interface BinderPagesProps {
   /** This page's tools, first in the sheet (a phone, editing): a row of pills from the caller. */
   settingsActions?: ReactNode;
   /**
+   * MIC-086 round 6 (27), shell only: the same tools as 48 pt rows (Redo, Your art and inserts,
+   * Send page, Delete last). When given, the shell sheet draws these instead of `settingsActions`;
+   * the old sheet keeps the pills.
+   */
+  settingsActionRows?: readonly ActionRow[];
+  /**
    * EVERYTHING NEEDED TO DRAW THE COVER'S TOOLS SOMEWHERE ELSE — or null when no cover surface is
    * being decorated. Reported after each commit, never during render, because this component
    * clears its own cover state mid-render to keep the page turn frame-accurate and a child may
@@ -373,6 +382,7 @@ export function BinderPages({
   onCloseSettings,
   settingsExtras,
   settingsActions,
+  settingsActionRows,
   onCoverContext,
   view: viewProp,
   labels: labelsProp,
@@ -1521,6 +1531,22 @@ export function BinderPages({
     return () => el.removeEventListener('wheel', onWheel);
   }, [count, forward, backward, step, canShut, shut]);
 
+  // Round 6 (27): THIS PAGE on the shell. With rows from the caller, the actions are 48 pt rows in
+  // today's order (Delete last, in red); without them, the caller's pills as before.
+  const thisPageV2 = settingsActionRows?.length ? (
+    <Section title="This page" testID="settings-v2-page">
+      <ActionRows rows={settingsActionRows} />
+    </Section>
+  ) : settingsActions ? (
+    settingsExtras ? (
+      <Field label="This page">
+        <View style={styles.settingsRowControls}>{settingsActions}</View>
+      </Field>
+    ) : (
+      <View style={styles.settingsRowControls}>{settingsActions}</View>
+    )
+  ) : null;
+
   return (
     <>
       {/* MEASURED, NOT GUESSED. The height budget was a 320px constant, which is wrong the moment
@@ -1556,11 +1582,7 @@ export function BinderPages({
           ) : null}
           {settingsExtras && settingsTab === 'binder' ? (
             <>
-              {settingsActions ? (
-                <Field label="This page">
-                  <View style={styles.settingsRowControls}>{settingsActions}</View>
-                </Field>
-              ) : null}
+              {thisPageV2}
               {settingsExtras}
               {toolPills ? <View style={styles.settingsRowControls}>{toolPills}</View> : null}
               {phone && autoFlip ? (
@@ -1573,7 +1595,7 @@ export function BinderPages({
             <>
               {settingsExtras ? null : (
                 <>
-                  {settingsActions ? <View style={styles.settingsRowControls}>{settingsActions}</View> : null}
+                  {thisPageV2}
                   {toolPills ? <View style={styles.settingsRowControls}>{toolPills}</View> : null}
                   {phone && autoFlip ? (
                     <Field label="Autoplay">
@@ -1582,42 +1604,44 @@ export function BinderPages({
                   ) : null}
                 </>
               )}
-              {ownedCards ? (
-                <Field label="Collection · only on your screen">
-                  <View style={styles.settingsRowControls}>
-                    <OwnedPriceToggles owned={showOwned} onOwned={setShowOwned} labels={labelsProp ?? ownLabels} compact />
-                    <WantRestButton cardIds={binder.pages.flatMap(pageCardIds)} owned={ownedCards} />
-                  </View>
-                </Field>
-              ) : null}
-              {canDoubleSide ? <ToggleRow label="Double-sided" value={doubleSided} onChange={() => toggleDoubleSided()} /> : null}
-              {count > 1 && !phone ? (
-                <Field label="Page list">
-                  <Segmented<'bottom' | 'left'>
-                    value={railLeft ? 'left' : 'bottom'}
-                    options={[{ value: 'bottom', label: 'Below the page' }, { value: 'left', label: 'On the left' }]}
-                    onChange={(v) => view.setPref('navDock', v)}
-                    testID="settings-v2-nav"
-                  />
-                </Field>
-              ) : null}
-              {swipeNav && count > 1 ? <ToggleRow label="Page strip" value={phoneStrip} onChange={setPhoneStrip} testID="settings-v2-strip" /> : null}
-              {phone ? null : (
-                <>
-                  {/* Round 3: which labels sit right under their own switch, no fold. */}
-                  <ToggleRow label="Card labels" value={labelsOn} onChange={setLabelsOn} testID="settings-v2-labels" />
-                  {labelsOn ? (
-                    <View testID="settings-v2-fields">
-                      <CaptionFieldRow enabled={labelsOn} fields={labelFields} onToggleField={toggleLabelField} />
-                      <LabelsHelpLink />
-                    </View>
+              {/* Round 6 (27): sections in today's order. Owned and Prices first (MIC-061), as
+                  switches; "Mark all ♥" right after them; Card labels with its fields under it. */}
+              {ownedCards || !phone || scanImages ? (
+                <Section title="On the cards">
+                  {ownedCards ? (
+                    <>
+                      <ToggleRow label="Owned" value={showOwned} onChange={setShowOwned} testID="settings-v2-owned" />
+                      <ToggleRow label="Prices" value={pricesOn(labelsProp ?? ownLabels)} onChange={(on) => setPricesOn(labelsProp ?? ownLabels, on)} testID="settings-v2-prices" />
+                      <View style={styles.settingsRowControls}>
+                        <WantRestButton cardIds={binder.pages.flatMap(pageCardIds)} owned={ownedCards} />
+                      </View>
+                    </>
                   ) : null}
-                </>
-              )}
-              {viewerIsOwner ? (
-                <ToggleRow label="Cut lines" value={!!view.cutLines} onChange={(on) => view.setPref('cutLines', on)} testID="settings-v2-cut" />
+                  {phone ? null : <CardLabelsToggle on={labelsOn} onChange={setLabelsOn} fields={labelFields} onToggleField={toggleLabelField} />}
+                  {scanImages ? <ToggleRow label="Scans" value={showScans} onChange={setShowScans} testID="settings-v2-scans" /> : null}
+                </Section>
               ) : null}
-              {scanImages ? <ToggleRow label="Scans" value={showScans} onChange={setShowScans} /> : null}
+              {canDoubleSide || (count > 1 && !phone) || (swipeNav && count > 1) ? (
+                <Section title="Layout">
+                  {canDoubleSide ? <ToggleRow label="Double-sided" value={doubleSided} onChange={() => toggleDoubleSided()} /> : null}
+                  {count > 1 && !phone ? (
+                    <Field label="Page list">
+                      <Segmented<'bottom' | 'left'>
+                        value={railLeft ? 'left' : 'bottom'}
+                        options={[{ value: 'bottom', label: 'Below the page' }, { value: 'left', label: 'On the left' }]}
+                        onChange={(v) => view.setPref('navDock', v)}
+                        testID="settings-v2-nav"
+                      />
+                    </Field>
+                  ) : null}
+                  {swipeNav && count > 1 ? <ToggleRow label="Page strip" value={phoneStrip} onChange={setPhoneStrip} testID="settings-v2-strip" /> : null}
+                </Section>
+              ) : null}
+              {viewerIsOwner ? (
+                <Section title="Printing">
+                  <ToggleRow label="Cut lines" value={!!view.cutLines} onChange={(on) => view.setPref('cutLines', on)} testID="settings-v2-cut" />
+                </Section>
+              ) : null}
             </>
           )}
         </ModalShell>
@@ -3057,13 +3081,32 @@ const styles = StyleSheet.create({
   pageDescription: { marginTop: 4, textAlign: 'center' },
 });
 
-/** MIC-086 round 4: the "?" for card labels on the round 3 Settings sheet (?dev=1). */
-function LabelsHelpLink() {
-  const [open, setOpen] = useState(false);
+/**
+ * MIC-086 round 6 (28): Card labels on the Settings sheet (?dev=1). The (i) on the row opens the
+ * labels help; the fields are left-aligned chips indented under the switch, only while it is on.
+ * A guest gets the sign-in note there instead (labels read the catalog, a signed-in perk).
+ */
+function CardLabelsToggle({ on, onChange, fields, onToggleField }: { on: boolean; onChange: (on: boolean) => void; fields: CaptionFieldKey[]; onToggleField: (key: CaptionFieldKey) => void }) {
+  const [help, setHelp] = useState(false);
+  const { guestGated } = useCatalog(false);
   return (
     <>
-      <InlineButton label="What the labels show" onPress={() => setOpen(true)} testID="settings-v2-labels-help" />
-      {open ? <LabelsHelpSheet onClose={() => setOpen(false)} /> : null}
+      <ToggleRow label="Card labels" value={on} onChange={onChange} onInfo={() => setHelp(true)} testID="settings-v2-labels">
+        {guestGated ? (
+          <SignInPerk surface="card_labels" message="Card labels read live card data. Create a free account to see set, rarity, price and more under each card." />
+        ) : (
+          <ChipToggles
+            options={pickerFields().map((f) => ({ value: f.key, label: f.label }))}
+            value={fields}
+            onChange={(next) => {
+              const changed = next.find((k) => !fields.includes(k as CaptionFieldKey)) ?? fields.find((k) => !next.includes(k));
+              if (changed) onToggleField(changed as CaptionFieldKey);
+            }}
+            testID="settings-v2-fields"
+          />
+        )}
+      </ToggleRow>
+      {help ? <LabelsHelpSheet onClose={() => setHelp(false)} /> : null}
     </>
   );
 }

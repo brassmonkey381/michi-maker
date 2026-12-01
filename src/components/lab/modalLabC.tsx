@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { FirstPageDoneSheet } from '@/components/binder/FirstPageDoneSheet';
 import { LabelsHelpSheet } from '@/components/binder/LabelsHelp';
 import { LikersSheet } from '@/components/binder/LikersSheet';
+import { RightsPromptView } from '@/components/binder/RightsPrompt';
 import { QrSheet } from '@/components/binder/ShareExtras';
 import { QuickPreviewModal, SharePictureChooser } from '@/components/binder/SharePreview';
 import { Toast } from '@/components/binder/Toast';
@@ -135,7 +136,24 @@ export const LAB_C: { key: string; label: string; note?: string; render: (ctx: C
   {
     key: 'c-toast',
     label: 'Toast',
-    note: 'Follows the page flag (?dev=1), not the Today/New switch.',
-    render: ({ close, say }) => <Toast spec={{ id: 1, message: 'Added to Demo binder', actionLabel: 'Open', onAction: () => say('open') }} onDismiss={close} />,
+    note: 'Follows the page flag (?dev=1), not the Today/New switch. The real "Added to" toast from the home browse (its binder name is the Open link).',
+    render: ({ binder, close, say }) => <Toast spec={{ id: 1, message: `Added to ${binder.title}`, link: { text: binder.title, onPress: () => say('open binder') } }} onDismiss={close} />,
+  },
+  {
+    key: 'c-rights',
+    label: 'Rights prompt',
+    note: 'The dialog alone: accepting is a `say`, nothing is written to the profile.',
+    render: ({ binder, shell, close, say }) => (
+      <RightsPromptView
+        shell={shell}
+        includesThis={!binder.isPublic}
+        busy={false}
+        onAccept={() => {
+          say('turn on sharing');
+          close();
+        }}
+        onClose={close}
+      />
+    ),
   },
 ];

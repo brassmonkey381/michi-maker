@@ -108,12 +108,16 @@ export function LabelsHelpSheet({ onClose }: { onClose: () => void }) {
 function FieldsTab({ v2 }: { v2?: boolean }) {
   return (
     <>
-      <Text style={[styles.intro, v2 && styles.v2Intro]}>
-        Show a card’s details. Most draw on the card itself — codes along the bottom edge, the
-        artist above them, the price in the corner — while the quieter ones sit in a line
-        underneath, joined by “ * ”. Order is fixed however you turn them on, and a field stays
-        blank when the catalog has nothing for it.
-      </Text>
+      {v2 ? (
+        <Text style={[styles.intro, styles.v2Intro]}>What each field shows, on the card or in the line under it.</Text>
+      ) : (
+        <Text style={styles.intro}>
+          Show a card’s details. Most draw on the card itself — codes along the bottom edge, the
+          artist above them, the price in the corner — while the quieter ones sit in a line
+          underneath, joined by “ * ”. Order is fixed however you turn them on, and a field stays
+          blank when the catalog has nothing for it.
+        </Text>
+      )}
       {pickerFields().map((f) => (
         <View key={f.key} style={styles.row}>
           <Text style={styles.rowLabel}>{f.label}</Text>
@@ -206,6 +210,6 @@ const styles = StyleSheet.create({
   rowCode: { width: 52, fontSize: FontSize.label, fontWeight: Weight.bold, color: Palette.ink },
   rowLabel: { width: 84, fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.ink },
   rowDesc: { flex: 1, fontSize: FontSize.label, color: Palette.ink2 },
-  v2Body: { gap: Spacing.two },
+  v2Body: { gap: Spacing.three },
   v2Intro: { fontSize: FontSize.label, lineHeight: 18 },
 });

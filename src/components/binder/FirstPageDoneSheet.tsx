@@ -13,6 +13,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-na
 import { DialogCard } from '@/components/ui/DialogCard';
 import { Field } from '@/components/ui/modal/ModalParts';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { ActionRows } from '@/components/ui/modal/parts/B';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { track } from '@/lib/analytics';
 import { cardThumbUrl } from '@/lib/catalogConfig';
@@ -115,13 +116,9 @@ export function FirstPageDoneSheet({
             ))}
           </View>
         </Field>
-        <Text style={styles.welcome}>
-          There is more on the site: public binders to browse, every card, and the Michi Method.{' '}
-          <Text style={styles.link} accessibilityRole="link" onPress={goHome}>
-            Go to the home page
-          </Text>
-          . Welcome.
-        </Text>
+        {/* Round 6 (43): the welcome leads the sentence; the home page is a 48 pt row, not inline link text. */}
+        <Text style={styles.welcome}>Welcome. There is more on the site: public binders to browse, every card, and the Michi Method.</Text>
+        <ActionRows rows={[{ key: 'home', label: 'Go to the home page', glyph: '⌂', onPress: goHome, testID: 'first-page-done-home' }]} />
       </ModalShell>
     );
   }

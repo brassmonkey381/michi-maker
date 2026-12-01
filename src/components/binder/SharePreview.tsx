@@ -174,19 +174,20 @@ export function SharePictureChooser({
     // The key's own action is the primary; the other is the secondary. Same handlers, same options.
     const quickAction = { label: 'Quick look', onPress: () => onQuick(opts), testID: 'picture-step-quick' };
     const downloadAction = { label: 'Download full-size', onPress: () => onDownload(opts), testID: 'picture-step-download' };
+    // Round 6 (36): each blurb sits behind an (i) on its label instead of a line under the control.
     return (
       <ModalShell
         title="The share picture"
-        subtitle="Quick look takes a few seconds; the download about half a minute."
+        subtitle="Quick look: a few seconds. Full-size: about half a minute."
         onClose={onClose}
         width={520}
         testID="picture-step"
         primary={intent === 'quick' ? quickAction : downloadAction}
         secondary={intent === 'quick' ? downloadAction : quickAction}>
-        <Field label="Style" hint={styleBlurb}>
+        <Field label="Style" info={styleBlurb} testID="picture-step-style-field">
           <Segmented value={opts.style} options={SHARE_IMAGE_STYLES.map((s) => ({ value: s.id, label: s.label }))} onChange={(style) => setOpts((o) => ({ ...o, style }))} testID="picture-step-style" />
         </Field>
-        <Field label="Cards" hint={viewBlurb}>
+        <Field label="Cards" info={viewBlurb} testID="picture-step-cards-field">
           <Segmented value={opts.artView} options={SHARE_ART_VIEWS.map((v) => ({ value: v.id, label: v.label }))} onChange={(artView) => setOpts((o) => ({ ...o, artView }))} testID="picture-step-cards" />
         </Field>
       </ModalShell>
@@ -265,12 +266,13 @@ export function QuickPreviewModal({ binder, options = DEFAULT_SHARE_IMAGE, onClo
     return (
       <ModalShell
         title="Your profile is private"
+        subtitle="This binder and its picture are hidden from everyone but you."
         onClose={onClose}
         width={400}
         testID="profile-private-v2"
         secondary={{ label: 'Cancel', onPress: onClose, testID: 'profile-private-cancel' }}
         primary={{ label: fixing === 'busy' ? 'Turning on…' : 'Turn on Public profile', onPress: () => void makeProfilePublic(), busy: fixing === 'busy', testID: 'profile-private-go' }}>
-        <Lede>So this binder and its picture are hidden from everyone but you. Turn on Public profile to share it. Your other public binders will show too.</Lede>
+        <Lede>Turn on Public profile to share it. Your other public binders will show too.</Lede>
         {fixing === 'failed' ? <ErrorLine>That did not save. Check your connection and try again.</ErrorLine> : null}
       </ModalShell>
     );
@@ -314,7 +316,22 @@ export function QuickPreviewModal({ binder, options = DEFAULT_SHARE_IMAGE, onClo
           ) : null}
           {state === 'failed' ? (
             <View style={styles.center}>
-              <ThemedText type="small" themeColor="textSecondary">{sharePictureFailure(visibility)}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" style={shell ? styles.caption : undefined}>
+                {sharePictureFailure(visibility)}
+              </ThemedText>
+              {/* Round 6 (37): a retry only where one can help. A private or hidden binder's text
+                  already names the switch to change. */}
+              {shell && visibility === 'public' ? (
+                <InlineButton
+                  label="Try again"
+                  onPress={(e?: { stopPropagation?: () => void }) => {
+                    e?.stopPropagation?.();
+                    setState('loading');
+                    setAttempt((n) => n + 1);
+                  }}
+                  testID="quick-preview-retry"
+                />
+              ) : null}
             </View>
           ) : null}
           <Image
@@ -326,25 +343,28 @@ export function QuickPreviewModal({ binder, options = DEFAULT_SHARE_IMAGE, onClo
             onLoad={() => setState('ok')}
             onError={() => setState('failed')}
           />
-          <View style={styles.actions}>
-            <Pressable
-              onPress={(e) => {
-                e.stopPropagation();
-                void downloadHires();
-              }}
-              disabled={hires === 'busy' || state !== 'ok'}
-              accessibilityRole="button"
-              testID="quick-preview-download"
-              style={({ pressed }) => [styles.dlBtn, shell && styles.v2Btn, (pressed || hires === 'busy' || state !== 'ok') && styles.dim]}>
-              {hires === 'busy' ? <ActivityIndicator size="small" color={Palette.accentText} /> : null}
-              <ThemedText type="smallBold" style={styles.dlText}>
-                {hires === 'busy' ? 'Rendering, about half a minute…' : 'Download full-size image'}
+          {/* Round 6 (37): on the shell the download and its caption show only over a drawn picture. */}
+          {shell && state !== 'ok' ? null : (
+            <View style={styles.actions}>
+              <Pressable
+                onPress={(e) => {
+                  e.stopPropagation();
+                  void downloadHires();
+                }}
+                disabled={hires === 'busy' || state !== 'ok'}
+                accessibilityRole="button"
+                testID="quick-preview-download"
+                style={({ pressed }) => [styles.dlBtn, shell && styles.v2Btn, (pressed || hires === 'busy' || state !== 'ok') && styles.dim]}>
+                {hires === 'busy' ? <ActivityIndicator size="small" color={Palette.accentText} /> : null}
+                <ThemedText type="smallBold" style={styles.dlText}>
+                  {hires === 'busy' ? 'Rendering, about half a minute…' : 'Download full-size image'}
+                </ThemedText>
+              </Pressable>
+              <ThemedText type="small" themeColor="textSecondary" style={styles.caption}>
+                {hires === 'failed' ? 'That render did not finish. Try again in a moment.' : 'A low-resolution look. The download is the full version.'}
               </ThemedText>
-            </Pressable>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.caption}>
-              {hires === 'failed' ? 'That render did not finish. Try again in a moment.' : 'A low-resolution look. The download is the full version.'}
-            </ThemedText>
-          </View>
+            </View>
+          )}
         </View>
       </Pressable>
     </Modal>

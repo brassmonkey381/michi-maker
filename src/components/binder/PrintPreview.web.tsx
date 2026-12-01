@@ -23,7 +23,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import type { FillSheetPdf } from '@/data/placeholderPdf';
-import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { ModalShell, type ModalAction } from '@/components/ui/modal/ModalShell';
 import { flag } from '@/lib/flags';
 
 /** MIC-086 ('dev'): the preview on the one modal shell (a × and a sheet on a phone), its buy button in the footer. */
@@ -92,9 +92,12 @@ export function PrintPreview({
   preparing,
   error,
   footer,
+  primary,
   onClose,
   shell = MODAL_SHELL,
 }: {
+  /** Round 6 (40), shell only: the way to buy, as the shell footer's one primary. */
+  primary?: ModalAction;
   /** The preview files from the builder, or null while they are being built. */
   files: FillSheetPdf[] | null;
   /** True while the builder is still working. */
@@ -173,9 +176,10 @@ export function PrintPreview({
         return (
           <View key={s.key} style={styles.sheetWrap}>
             {heading ? (
-              <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+              // Round 6 (40): the Field / Section heading (13 pt, upper case, muted).
+              <Text style={[styles.sectionLabel, styles.v2SectionLabel]} accessibilityRole="header">
                 {heading}
-              </ThemedText>
+              </Text>
             ) : null}
             <img
               src={s.url}
@@ -219,7 +223,8 @@ export function PrintPreview({
         onClose={onClose}
         width={760}
         testID="print-preview-v2"
-        footer={footer ? <View style={styles.v2Foot}>{footer}</View> : undefined}>
+        primary={primary}
+        footer={primary ? undefined : footer}>
         <View style={styles.v2Sheets} testID="print-preview-sheets">
           {sheetList}
         </View>
@@ -309,6 +314,6 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.four },
   error: { color: Palette.danger },
   v2Sheets: { gap: Spacing.three },
-  v2Foot: { flex: 1, alignItems: 'flex-end' },
+  v2SectionLabel: { fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
   footer: { padding: Spacing.four, paddingTop: Spacing.three, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Palette.hairline, gap: Spacing.two },
 });

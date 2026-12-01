@@ -22,11 +22,17 @@ import { FontSize, Palette, Radii, Radius, Spacing, Weight } from '@/constants/t
 import { profileHandle, searchProfiles, type PersonResult } from '@/data/profileRepo';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/store/auth';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { InlineButton, PickerList, SearchField } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): Find people on the one modal shell: a search box and rows, a 44 pt Show more. */
+const MODAL_SHELL = flag('modal-shell');
 
 /** Rows per request. Also the "is there another page" test: a short page is the last page. */
 const PAGE = 30;
 
-export function PeopleSearch({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function PeopleSearch({ visible, onClose, shell = MODAL_SHELL }: { visible: boolean; onClose: () => void; shell?: boolean }) {
   const theme = useTheme();
   const router = useRouter();
   const { user } = useAuth();
@@ -86,6 +92,42 @@ export function PeopleSearch({ visible, onClose }: { visible: boolean; onClose: 
   };
 
   const placeholder = useMemo(() => 'Search people by name…', []);
+
+  if (shell) {
+    return (
+      <ModalShell visible={visible} title="Find people" subtitle={query.trim() ? undefined : 'Collectors with public binders, most liked first.'} onClose={onClose} testID="people-v2">
+        <SearchField value={query} onChangeText={setQuery} placeholder={placeholder} />
+        {results === null ? (
+          <View style={styles.center}>
+            <ActivityIndicator />
+          </View>
+        ) : results.length === 0 ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {query.trim() ? `No people match “${query.trim()}”.` : 'No one has published a public binder yet.'}
+          </ThemedText>
+        ) : (
+          <PickerList
+            rows={results.map((p) => {
+              const initial = (p.username || '?').trim().charAt(0).toUpperCase();
+              return {
+                key: p.id,
+                title: p.username ? `@${p.username}` : 'Unnamed collector',
+                onPress: () => open(profileHandle(p)),
+                thumb: p.avatarUrl ? (
+                  <Image source={{ uri: p.avatarUrl }} style={styles.avatar} contentFit="cover" />
+                ) : (
+                  <View style={styles.avatar}>
+                    <ThemedText style={styles.avatarText}>{initial}</ThemedText>
+                  </View>
+                ),
+              };
+            })}
+          />
+        )}
+        {more ? <InlineButton label="Show more" onPress={() => void loadMore()} busy={loadingMore} /> : null}
+      </ModalShell>
+    );
+  }
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>

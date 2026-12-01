@@ -14,6 +14,12 @@ import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { submitContentReport, type ReportReason, type ReportTarget } from '@/data/reportRepo';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, OptionCards } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): Report on the one modal shell: reason cards, a detail box, Submit in the footer. */
+const MODAL_SHELL = flag('modal-shell');
 
 const REASONS: { key: ReportReason; label: string; hint: string }[] = [
   { key: 'copyright', label: 'Copyright / uses art without permission', hint: 'Tell us who holds the rights and link the original, if you can.' },
@@ -21,7 +27,18 @@ const REASONS: { key: ReportReason; label: string; hint: string }[] = [
   { key: 'other', label: 'Something else', hint: 'Add any detail that helps us look into it.' },
 ];
 
-export function ReportSheet({ target, onClose }: { target: ReportTarget; onClose: () => void }) {
+export function ReportSheet({
+  target,
+  onClose,
+  shell = MODAL_SHELL,
+  submitReport = submitContentReport,
+}: {
+  target: ReportTarget;
+  onClose: () => void;
+  shell?: boolean;
+  /** MIC-086 lab: a stand-in for the insert, so the lab can open Report and file nothing. */
+  submitReport?: typeof submitContentReport;
+}) {
   const [reason, setReason] = useState<ReportReason>('copyright');
   const [details, setDetails] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,13 +49,48 @@ export function ReportSheet({ target, onClose }: { target: ReportTarget; onClose
     if (busy) return;
     setBusy(true);
     setError(null);
-    submitContentReport(target, reason, details)
+    submitReport(target, reason, details)
       .then(() => setDone(true))
       .catch((e) => setError((e as Error).message))
       .finally(() => setBusy(false));
   };
 
   const hint = REASONS.find((r) => r.key === reason)?.hint ?? '';
+
+  if (shell) {
+    return (
+      <ModalShell
+        title={target.profileId ? 'Report this profile' : 'Report this binder'}
+        subtitle={done ? 'Thanks, your report is in.' : 'Rights holders can also file a notice on our DMCA page.'}
+        onClose={onClose}
+        testID="report-v2"
+        secondary={done ? undefined : { label: 'Cancel', onPress: onClose }}
+        primary={done ? { label: 'Done', onPress: onClose } : { label: 'Submit report', onPress: submit, busy, testID: 'report-v2-submit' }}>
+        {done ? (
+          <Checklist
+            items={[
+              { tone: 'ok', text: 'We review every report.' },
+              { tone: 'info', text: 'Content that breaks the rules, or that a rights holder asks us to take down, is removed.' },
+            ]}
+          />
+        ) : (
+          <>
+            <OptionCards<ReportReason> value={reason} options={REASONS.map((r) => ({ value: r.key, title: r.label }))} onChange={setReason} testID="report-v2-reason" />
+            <TextInput
+              value={details}
+              onChangeText={setDetails}
+              placeholder={hint}
+              placeholderTextColor={Palette.muted3}
+              multiline
+              accessibilityLabel="Details"
+              style={styles.input}
+            />
+            {error ? <Checklist items={[{ tone: 'warn', text: error }]} /> : null}
+          </>
+        )}
+      </ModalShell>
+    );
+  }
 
   return (
     <DialogCard title={target.profileId ? 'Report this profile' : 'Report this binder'} onClose={onClose}>

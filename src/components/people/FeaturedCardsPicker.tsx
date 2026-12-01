@@ -16,12 +16,21 @@ import { DialogCard } from '@/components/ui/DialogCard';
 import { Breakpoints, FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { useCatalog } from '@/hooks/use-catalog';
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the picker on the one modal shell (wide), Save in the footer, the hint as its subtitle. */
+const MODAL_SHELL = flag('modal-shell');
 
 export function FeaturedCardsPicker({
   initial,
   onClose,
   onSave,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   /** The card ids shown today, in order. */
   initial: readonly string[];
   onClose: () => void;
@@ -115,6 +124,34 @@ export function FeaturedCardsPicker({
     </View>
   );
 
+  if (shell) {
+    // The shell's header and footer take about 140 more than DialogCard's title did.
+    const shellH = Math.max(320, bodyH - 80);
+    return (
+      <ModalShell
+        title="Featured cards"
+        subtitle={`Pick any three cards, then tap “＋”. Tap a pick to remove it. ${picks.length} of 3.`}
+        onClose={onClose}
+        width={1100}
+        testID="featured-v2"
+        secondary={{ label: 'Cancel', onPress: onClose }}
+        primary={{ label: saving ? 'Saving…' : 'Save featured cards', onPress: save, busy: saving, disabled: picks.length === 0, testID: 'featured-save' }}>
+        <View style={[styles.body, { height: shellH }]} testID="featured-picker">
+          {slots}
+          {note ? <Checklist items={[{ tone: 'warn', text: note }]} /> : null}
+          {catalog ? (
+            browser
+          ) : (
+            <View style={styles.loading}>
+              <ActivityIndicator />
+              <Text style={styles.v2Loading}>Loading cards…</Text>
+            </View>
+          )}
+        </View>
+      </ModalShell>
+    );
+  }
+
   return (
     <DialogCard visible onClose={onClose} maxWidth={1100} title="Featured cards" scroll={false}>
       <View style={[styles.body, { height: bodyH }]} testID="featured-picker">
@@ -167,4 +204,5 @@ const styles = StyleSheet.create({
   saveBtn: { alignSelf: 'flex-end', paddingHorizontal: 16, paddingVertical: 10, borderRadius: Radius.pill, backgroundColor: Palette.accent },
   saveText: { fontSize: FontSize.sm, fontWeight: Weight.semibold, color: Palette.accentText },
   dim: { opacity: 0.55 },
+  v2Loading: { fontSize: FontSize.label, color: Palette.muted },
 });

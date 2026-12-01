@@ -22,6 +22,8 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, Text
 import { fetchSetCards, getApiKey, getApiUrl, type CatalogCard } from 'tcgscan-browse';
 
 import { AuthSheet } from '@/components/auth/AuthSheet';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist } from '@/components/ui/modal/ModalParts';
 import { CardBrowse } from '@/components/binder/CardBrowse';
 import { Toast, type ToastSpec } from '@/components/binder/Toast';
 import { cardPictureAction } from '@/lib/cardPicture';
@@ -99,6 +101,8 @@ const ASK: Record<Kind, string> = {
 
 /** MIC-017 piece 7 ('dev'): the chat in place of the step wizard. */
 const NEWBINDER_CHAT = flag('newbinder-chat');
+/** MIC-086 ('dev'): the guest page cap on the one modal shell, with a visible ×. */
+const MODAL_SHELL = flag('modal-shell');
 /** MIC-017 B1-A ('dev'): note not stop, then the editor at the first open pocket with one tip
  *  (MIC-044 dropped the page-one reveal: the owner wants people editing straight away). */
 const FIRSTRUN_A = flag('firstrun-a');
@@ -516,7 +520,19 @@ function NewBinderWizard() {
       {/* THE GUEST CAP (owner, 2026-11-05): a modal over the picks. Create keeps the first pages;
           an account lifts the cap; the cross goes back to the picks, where the button still says
           81 / NNN. */}
-      <Modal visible={capAsk} transparent animationType="fade" onRequestClose={() => setCapAsk(false)}>
+      {MODAL_SHELL ? (
+        <ModalShell
+          visible={capAsk}
+          title={`This binder wants ${wantPages} pages`}
+          subtitle={`A guest binder holds ${pageCap}. Try unlimited pages with a free account.`}
+          onClose={() => setCapAsk(false)}
+          testID="wizard-cap-ask"
+          secondary={{ label: 'Create account', onPress: () => { setCapAsk(false); setAuthOpen(true); }, testID: 'wizard-cap-account' }}
+          primary={{ label: `Create with ${capped.length} cards`, onPress: () => { setCapAsk(false); create(true); }, testID: 'wizard-cap-truncate' }}>
+          <Checklist items={[{ tone: 'info', text: `Create now keeps the first ${pageCap} pages: ${capped.length} of ${chosen.length} cards.` }]} />
+        </ModalShell>
+      ) : null}
+      <Modal visible={capAsk && !MODAL_SHELL} transparent animationType="fade" onRequestClose={() => setCapAsk(false)}>
         <View style={styles.capBackdrop}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setCapAsk(false)} accessibilityLabel="Close" />
           <View style={styles.capAsk} testID="wizard-cap-ask">

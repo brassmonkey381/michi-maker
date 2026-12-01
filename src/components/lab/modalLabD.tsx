@@ -80,7 +80,7 @@ function PullDemo({ binder, shell, close, say }: Ctx) {
   );
 }
 
-export const LAB_D: { key: string; label: string; note?: string; render: (ctx: Ctx) => ReactNode }[] = [
+export const LAB_D: { key: string; label: string; note?: string; inline?: boolean; render: (ctx: Ctx) => ReactNode }[] = [
   {
     key: 'collection-card',
     label: 'Collection card',
@@ -102,7 +102,8 @@ export const LAB_D: { key: string; label: string; note?: string; render: (ctx: C
   {
     key: 'sort-menu',
     label: 'Sort / show (My Binders bar)',
-    note: 'Popover kept as its own container; on a desk Show and Sort are the house dropdown with the flag on (the shell switch here does nothing: the bar reads the flag).',
+    note: 'Popover kept as its own container; on a desk Show and Sort are the house dropdown with the flag on (the shell switch here does nothing: the bar reads the flag). Opens the bar inside this tile.',
+    inline: true,
     render: ({ say }) => <SortBar say={say} />,
   },
   {

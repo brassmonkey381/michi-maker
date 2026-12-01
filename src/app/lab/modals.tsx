@@ -149,6 +149,8 @@ function ModalsLab() {
                     <LabButton label="Today" onPress={() => setExtra({ key: s.key, shell: false })} testID={`lab-${s.key}-old`} />
                     <LabButton label="New shell" tone="primary" onPress={() => setExtra({ key: s.key, shell: true })} testID={`lab-${s.key}-new`} />
                   </View>
+                  {/* A bar, not an overlay: drawn in its own tile, or it lands below the gallery out of sight. */}
+                  {'inline' in s && s.inline && extra?.key === s.key ? s.render({ binder, shell: extra.shell, close: () => setExtra(null), say }) : null}
                 </Panel>
               </View>
             ))}
@@ -159,7 +161,7 @@ function ModalsLab() {
 
       <PartsGallery />
       {binder && extra
-        ? LAB_EXTRA.find((s) => s.key === extra.key)?.render({ binder, shell: extra.shell, close: () => setExtra(null), say })
+        ? LAB_EXTRA.find((s) => s.key === extra.key && !('inline' in s && s.inline))?.render({ binder, shell: extra.shell, close: () => setExtra(null), say })
         : null}
 
       {binder && open?.key === 'share' ? (

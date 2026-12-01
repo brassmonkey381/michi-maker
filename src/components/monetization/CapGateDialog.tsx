@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
   later: { alignSelf: 'center', marginTop: Spacing.three },
   preview: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: Spacing.three },
   previewPage: { alignItems: 'center', gap: 4 },
-  previewLabel: { fontSize: 12, color: Palette.muted },
+  previewLabel: { fontSize: MODAL_SHELL ? 13 : 12, color: Palette.muted },
   arrow: { fontSize: 22, color: Palette.muted },
   plan: { color: Palette.accent, fontWeight: '800', letterSpacing: 0.5 },
   laterText: { color: Palette.muted },

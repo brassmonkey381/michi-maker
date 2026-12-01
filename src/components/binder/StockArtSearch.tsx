@@ -18,6 +18,10 @@ import { FontSize, Palette, Radius, Weight } from '@/constants/theme';
 import { flatChip } from '@/constants/ui';
 import { track } from '@/lib/analytics';
 import { searchStockArt, type StockHit, type StockKind, type StockOrientation } from '@/lib/stockArt';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 (?dev=1): text at the 13 px floor. */
+const MODAL_SHELL = flag('modal-shell');
 
 export function StockArtSearch({
   onPick,
@@ -172,15 +176,15 @@ const styles = StyleSheet.create({
   kinds: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   kind: { paddingVertical: 3, paddingHorizontal: 10, borderRadius: Radius.pill, borderWidth: 1, borderColor: Palette.hairlineStrong },
   kindOn: { backgroundColor: Palette.accent, borderColor: Palette.accent },
-  kindText: { fontSize: FontSize.sm, color: Palette.ink2, fontWeight: Weight.semibold },
+  kindText: { fontSize: MODAL_SHELL ? 13 : FontSize.sm, color: Palette.ink2, fontWeight: Weight.semibold },
   kindTextOn: { color: Palette.accentText },
-  powered: { marginLeft: 'auto', fontSize: FontSize.xs, color: Palette.muted },
-  hint: { fontSize: FontSize.sm, color: Palette.muted },
+  powered: { marginLeft: 'auto', fontSize: MODAL_SHELL ? 13 : FontSize.xs, color: Palette.muted },
+  hint: { fontSize: MODAL_SHELL ? 13 : FontSize.sm, color: Palette.muted },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tile: { width: TILE, gap: 2 },
   thumb: { width: TILE, height: TILE, borderRadius: 6, backgroundColor: Palette.chromeDeepest },
   busy: { position: 'absolute', top: 0, left: 0, width: TILE, height: TILE, borderRadius: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.scrim45 },
-  credit: { fontSize: FontSize.xs, color: Palette.muted },
+  credit: { fontSize: MODAL_SHELL ? 13 : FontSize.xs, color: Palette.muted },
   pressed: { opacity: 0.6 },
   dim: { opacity: 0.4 },
 });

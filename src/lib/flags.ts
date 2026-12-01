@@ -71,6 +71,9 @@ export const FLAGS = {
   // M6: one overlay system. Confirm dialogs on the kit Dialog (X, consequence block, equal
   // buttons, danger tint), DialogCard with an X and a bottom sheet on a phone, toasts in four tones.
   'ui-overlays': 'live',
+  // MIC-086: one modal for the whole site (ModalShell + ModalParts); Share and Print remade on it.
+  // 'dev' so ?dev=1 shows the new ones and everyone else keeps today's (owner compares side by side).
+  'modal-shell': 'dev',
   // M1: the account sheet keeps the guest's binder in view (thumbnail + three perks), Google first,
   // labelled fields, an X instead of "Close".
   'auth-keep': 'live',

@@ -11,6 +11,8 @@ import type { PageImageInput } from '@/lib/pageImage';
 
 /** MIC-017 piece 9 ('dev'): Instagram formats, a QR code and the picture lead the sheet. */
 const SHARE_MINIMAL = flag('share-minimal');
+/** MIC-086 ('dev'): the sheet on the one modal shell. */
+const MODAL_SHELL = flag('modal-shell');
 import {
   ActivityIndicator,
   Platform,
@@ -29,7 +31,9 @@ import { QuickPreviewButton, ShareBackdropField } from '@/components/binder/Shar
 import { ThemedText } from '@/components/themed-text';
 import { track } from '@/lib/analytics';
 import { DialogCard } from '@/components/ui/DialogCard';
-import { Palette, Radius, Spacing, Weight } from '@/constants/theme';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, ChoiceCards, CopyField, Field, Glyph, InlineButton, MoreOptions, PageToggles, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
+import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { privateArtInBinder, type PrivateArtRef } from '@/data/artAttributionCheck';
 import { COVER_SURFACE_LABELS } from '@/data/binderModels';
 import { fetchShareKey } from '@/data/binderRepo';
@@ -55,7 +59,10 @@ export function ShareSheet({
   onPicture,
   pictureLabel = 'Share this page as a picture',
   pictureInput,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag; /lab/modals sets it). */
+  shell?: boolean;
   /** The open page, for the Instagram formats (MIC-017 piece 9). */
   pictureInput?: () => PageImageInput;
   visible: boolean;
@@ -363,6 +370,158 @@ export function ShareSheet({
       // user cancelled the share sheet, or clipboard denied — no-op
     }
   };
+
+  // MIC-086 ('dev', ?dev=1): the same sheet on the one modal shell. Every hook and handler above
+  // is shared; only the layout differs, so the two can be compared side by side.
+  if (shell) {
+    const cards = binder.pages.reduce((t, p) => t + p.slots.filter((sl) => sl.cardId).length, 0);
+    const publicPages = binder.pages.filter((p) => (p.isPublic ?? true) && !p.moderationHold);
+    const gate = (privateArt?.length ?? 0) > 0 || awaitingAccount || awaitingAttest;
+    const copyLink = () => shareAction.run(onShare);
+    const styleName = SHARE_IMAGE_STYLES.find((x) => x.id === imageOpts.style)?.label ?? '';
+    return (
+      <>
+        <ModalShell
+          visible={visible}
+          onClose={onClose}
+          title={`Share "${binder.title}"`}
+          subtitle={`${binder.pages.length} ${binder.pages.length === 1 ? 'page' : 'pages'} · ${cards} ${cards === 1 ? 'card' : 'cards'} · ${visibilityDetail(shareVisibility(isPublic, auth.profile?.is_public))}`}
+          testID="share-v2"
+          secondary={{ label: 'Done', onPress: onClose, testID: 'share-v2-done' }}
+          primary={
+            isPublic
+              ? { label: linkStale ? 'Updating link' : copied ? 'Copied ✓' : Platform.OS === 'web' ? 'Copy link' : 'Share link', onPress: copyLink, busy: shareAction.busy, disabled: linkStale, testID: 'share-v2-primary' }
+              : gate
+                ? undefined
+                : { label: 'Turn on sharing', onPress: () => handleToggle(true), testID: 'share-v2-primary' }
+          }>
+          {/* 1. THE PICTURES FIRST (owner, 2026-11-30): they work with sharing off, drawn on this
+              device from the open page, so they lead. */}
+          <ChoiceCards
+            choices={[
+              ...(pictureInput ? [{ key: 'ig', label: 'Instagram', icon: <Glyph>◎</Glyph>, testID: 'share-v2-instagram', onPress: () => { setIgOpen(true); return false as const; } }] : []),
+              { key: 'qr', label: 'QR code', icon: <Glyph>▦</Glyph>, testID: 'share-v2-qr', onPress: () => { setQrOpen(true); return false as const; } },
+              ...(onPicture ? [{ key: 'pic', label: 'Picture', icon: <Glyph>▣</Glyph>, testID: 'share-v2-picture', onPress: () => { onPicture(); return 'Picture made'; } }] : []),
+            ]}
+          />
+
+          {/* 2. SHARING, THEN THE LINK. */}
+          <Field label="Who can see it">
+            <Segmented
+              value={isPublic ? 'link' : 'me'}
+              options={[
+                { value: 'me', label: 'Only me' },
+                { value: 'link', label: 'Anyone with the link' },
+              ]}
+              onChange={(v) => handleToggle(v === 'link')}
+              testID="share-v2-who"
+            />
+          </Field>
+
+          {privateArt && privateArt.length > 0 ? (
+            <View style={v2.gate}>
+              <Checklist items={[{ tone: 'warn', text: `${privateArt.length} art ${privateArt.length === 1 ? 'piece links to an image' : 'pieces link to images'} we don’t host, so this binder can’t be shared yet.` }]} />
+              <Text style={v2.hint}>Save copies to your account and sharing unlocks, with the original credited.</Text>
+              <InlineButton label={converting ? 'Saving copies…' : 'Save copies to my account'} onPress={rehost} busy={converting} />
+              {convertNote ? <Text style={v2.hint}>{convertNote}</Text> : null}
+              {privateArt.slice(0, 6).map((u) => (
+                <Text key={u.slotId} style={v2.hint}>
+                  {u.surface ? `• Cover, ${COVER_SURFACE_LABELS[u.surface]}` : `• Page ${u.page}, row ${u.row} col ${u.col}`}
+                </Text>
+              ))}
+            </View>
+          ) : null}
+
+          {awaitingAccount ? (
+            <View style={v2.gate} testID="share-v2-account">
+              <Text style={v2.gateTitle}>Sign up to share</Text>
+              <Text style={v2.hint}>Public binders carry their maker’s name, and you are building as a guest. An account keeps everything you made.</Text>
+              <InlineButton label="Create an account" onPress={() => setAuthOpen(true)} />
+              <AuthSheet visible={authOpen} onClose={() => setAuthOpen(false)} />
+            </View>
+          ) : null}
+
+          {awaitingAttest ? (
+            <View style={v2.gate}>
+              <ToggleRow
+                label="I have the rights to this art"
+                detail="I own, created or have the rights to the art in binders I share, and I agree to the Terms of Service. This applies to binders I share from now on."
+                value={attested}
+                onChange={setAttested}
+                testID="share-v2-attest"
+              />
+              <InlineButton label={busyLook(attestBusy) ? 'Making it public…' : 'Make public'} onPress={confirmPublic} disabled={!attested} busy={busyLook(attestBusy)} />
+            </View>
+          ) : null}
+
+          {isPublic ? (
+            <>
+              <CopyField value={url} stale={linkStale} testID="share-v2-link" onCopied={(how) => track('share.link', { how, binder_id: binder.id })} />
+              <Text style={[v2.hint, warmth === 'failed' && v2.warn]}>
+                {warmth === 'warming'
+                  ? 'Building the link’s preview picture. The link works now; it may post without a picture for a moment.'
+                  : warmth === 'ready'
+                    ? '✓ Link preview picture ready.'
+                    : 'The link’s preview picture isn’t ready. The link works, but may post without a picture.'}
+              </Text>
+
+              {/* 3. WHAT VISITORS GET, outside the fold: copies and which pages they see. */}
+              <ToggleRow
+                label="Let people duplicate it"
+                detail={binder.allowCopies ? 'Visitors can copy it into their account. Your art stays credited to you.' : 'Visitors can look, not copy.'}
+                value={!!binder.allowCopies}
+                onChange={(on) => store.updateBinder(binder.id, { allowCopies: on })}
+                testID="share-v2-copies"
+              />
+              {binder.pages.length > 1 ? (
+                <Field label="Pages visitors see" hint="Tap a page to hide it from visitors. You still see it.">
+                  <PageToggles
+                    pages={binder.pages.map((p, i) => ({ id: p.id, no: i + 1, on: p.isPublic ?? true, held: !!p.moderationHold }))}
+                    onToggle={(id, on) => setPagePublic(id, on)}
+                    testID="share-v2-pages"
+                  />
+                </Field>
+              ) : null}
+
+              {/* 4. MORE OPTIONS: only the picture that gets drawn (owner, 2026-11-30). */}
+              <MoreOptions
+                title="Share picture options"
+                testID="share-v2-more"
+                summary={`${styleName} picture · ${sharePageIds.length ? `link shows page ${binder.pages.map((p, i) => (sharePageIds.includes(p.id) ? i + 1 : 0)).filter(Boolean).join(' and ')}` : 'link shows your fullest pages'}${binder.shareBackdrop ? ' · own background' : ''}`}>
+                <Field label="Picture style" hint={SHARE_IMAGE_STYLES.find((x) => x.id === imageOpts.style)?.blurb}>
+                  <Segmented value={imageOpts.style} options={SHARE_IMAGE_STYLES.map((o) => ({ value: o.id, label: o.label }))} onChange={(style) => setImageOpts((o) => ({ ...o, style }))} testID="share-v2-style" />
+                </Field>
+                <Field label="Cards in the picture" hint={SHARE_ART_VIEWS.find((x) => x.id === imageOpts.artView)?.blurb}>
+                  <Segmented value={imageOpts.artView} options={SHARE_ART_VIEWS.map((o) => ({ value: o.id, label: o.label }))} onChange={(artView) => setImageOpts((o) => ({ ...o, artView }))} testID="share-v2-artview" />
+                </Field>
+                <ShareBackdropField binder={binder} />
+                {publicPages.length > 1 ? (
+                  <Field label="Pages in the link preview" hint={sharePageIds.length ? 'Up to 2.' : 'None picked: your fullest pages are drawn.'}>
+                    <PageToggles
+                      pages={binder.pages.filter((p) => p.isPublic ?? true).map((p) => ({ id: p.id, no: binder.pages.indexOf(p) + 1, on: sharePageIds.includes(p.id), held: false }))}
+                      onToggle={(id) => toggleFeatured(id)}
+                      testID="share-v2-featured"
+                    />
+                    {sharePageIds.length ? <InlineButton label="Back to automatic" onPress={() => onSetSharePages([])} /> : null}
+                  </Field>
+                ) : null}
+                <View style={v2.row}>
+                  <QuickPreviewButton binder={binder} options={imageOpts} label="Quick look" />
+                  <InlineButton label={hires === 'busy' ? 'Rendering, about half a minute…' : 'Full-size image'} onPress={() => void downloadHires()} busy={hires === 'busy'} testID="share-v2-hires" />
+                </View>
+                {hires === 'failed' ? <Text style={[v2.hint, v2.warn]}>That render did not finish. Try again in a moment.</Text> : null}
+              </MoreOptions>
+              <ContestEntrySection binder={binder} onEntryChange={(c) => setEntered(c != null)} />
+            </>
+          ) : (
+            <Text style={v2.hint}>Turn on sharing for a link anyone can open. The pictures above work either way.</Text>
+          )}
+        </ModalShell>
+        <InstagramFormatsSheet visible={igOpen} input={igOpen && pictureInput ? pictureInput() : null} link={url} onClose={() => setIgOpen(false)} onToast={onToast} />
+        <QrSheet visible={qrOpen} link={url} title={binder.title} onClose={() => setQrOpen(false)} onToast={onToast} />
+      </>
+    );
+  }
 
   return (
     <>
@@ -834,4 +993,18 @@ const styles = StyleSheet.create({
   },
   publicBtnText: { color: Palette.accentText },
   dim: { opacity: 0.5 },
+});
+
+/** MIC-086: the remade sheet's own few styles (the parts bring the rest). */
+const v2 = StyleSheet.create({
+  hero: { flexDirection: 'row', gap: Spacing.three, alignItems: 'center', backgroundColor: Palette.panelAlt, borderRadius: Radius.lg, padding: Spacing.three },
+  heroPage: { width: 78 },
+  heroMeta: { flex: 1, minWidth: 0, gap: 2 },
+  heroTitle: { fontSize: FontSize.md, fontWeight: Weight.semibold, color: Palette.ink },
+  heroLine: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
+  gate: { gap: Spacing.two, padding: Spacing.three, borderRadius: Radius.lg, borderWidth: 1, borderColor: Palette.hairlineStrong, backgroundColor: Palette.panelAlt },
+  gateTitle: { fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },
+  hint: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
+  warn: { color: Palette.danger },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, alignItems: 'center' },
 });

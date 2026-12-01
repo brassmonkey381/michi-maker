@@ -12,11 +12,12 @@ import { ThemedText } from '@/components/themed-text';
 import { FontSize, MaxContentWidthWide, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { useIsAdmin } from '@/lib/useIsAdmin';
 
-export type LabKey = 'search' | 'colour' | 'card';
+export type LabKey = 'search' | 'colour' | 'card' | 'modals';
 const LABS: readonly { value: LabKey; label: string }[] = [
   { value: 'search', label: 'Search' },
   { value: 'colour', label: 'Colour' },
   { value: 'card', label: 'Card' },
+  { value: 'modals', label: 'Modals' },
 ];
 
 /**

@@ -3,7 +3,7 @@
  * binders (plus a "New binder" row) so a found card can go straight into a binder without first
  * opening the editor. A bottom sheet, matching the card picker's language.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -11,7 +11,27 @@ import { ThemedView } from '@/components/themed-view';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { sheet } from '@/constants/ui';
 import { binderMetaLine } from '@/data/binderShape';
-import type { DemoBinder } from '@/data/binderTypes';
+import { sortByRecentEdit, type DemoBinder } from '@/data/binderTypes';
+import { BinderGrid } from '@/components/binder/BinderGrid';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { PickerList, SearchField } from '@/components/ui/modal/ModalParts';
+import { facePage } from '@/data/previewPages';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the chooser on the one modal shell (a card on desktop, a sheet on a phone). */
+const MODAL_SHELL = flag('modal-shell');
+/** Search shows once the list is long enough to need it. */
+const SEARCH_FROM = 6;
+
+/** "today", "yesterday", "3 days ago", "5 weeks ago": enough to see why the list is in this order. */
+function editedAgo(iso: string): string {
+  const days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
+  if (!Number.isFinite(days) || days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days} days ago`;
+  if (days < 70) return `${Math.round(days / 7)} weeks ago`;
+  return `${Math.round(days / 30)} months ago`;
+}
 
 export function AddToBinderSheet({
   binders,
@@ -21,7 +41,13 @@ export function AddToBinderSheet({
   title = 'Add to a binder',
   emptyText = 'You don’t have any binders yet. “New binder” starts one with this card.',
   accessory,
+  subtitle,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: one line under the title on the shell ("It goes in the next empty pocket"). */
+  subtitle?: string;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   binders: DemoBinder[];
   onPick: (binderId: string) => void;
   /** Omit to hide the "New binder" row (e.g. sending a page — there's nothing to seed a new one with). */
@@ -33,6 +59,49 @@ export function AddToBinderSheet({
   /** Optional controls under the header (e.g. the send-page copy/move switch). */
   accessory?: ReactNode;
 }) {
+  const [q, setQ] = useState('');
+  if (shell) {
+    // Most recently edited first (owner, 2026-11-30): the binder you were just in is the likely one.
+    const recent = sortByRecentEdit(binders);
+    const shown = q.trim() ? recent.filter((b) => b.title.toLowerCase().includes(q.trim().toLowerCase())) : recent;
+    return (
+      <ModalShell title={title} subtitle={subtitle} onClose={onClose} testID="add-to-binder-v2">
+        {accessory}
+        {binders.length >= SEARCH_FROM ? <SearchField value={q} onChangeText={setQ} placeholder="Search your binders" /> : null}
+        {binders.length === 0 ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {emptyText}
+          </ThemedText>
+        ) : null}
+        <PickerList
+          rows={[
+            ...shown.map((b) => {
+              const face = facePage(b.pages);
+              return {
+                key: b.id,
+                title: b.title,
+                detail: `${binderMetaLine(b.pages, b.pageCount)}${b.updatedAt ? ` · edited ${editedAgo(b.updatedAt)}` : ''}`,
+                thumb: face ? (
+                  <View style={styles.thumb}>
+                    <BinderGrid page={face} width={34} pageStyle={b.pageStyle} outerEdge="right" />
+                  </View>
+                ) : (
+                  <View style={[styles.thumb, styles.thumbEmpty]} />
+                ),
+                onPress: () => onPick(b.id),
+              };
+            }),
+            ...(onNew ? [{ key: 'new', title: 'New binder', create: true, onPress: onNew }] : []),
+          ]}
+        />
+        {q.trim() && !shown.length ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            {`No binder called "${q.trim()}".`}
+          </ThemedText>
+        ) : null}
+      </ModalShell>
+    );
+  }
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <View style={sheet.bottomBackdrop}>
@@ -112,4 +181,6 @@ const styles = StyleSheet.create({
   rowTitle: {},
   pressed: { opacity: 0.7 },
   empty: { paddingVertical: Spacing.three, lineHeight: 20 },
+  thumb: { width: 34 },
+  thumbEmpty: { height: 46, borderRadius: 4, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.hairlineStrong },
 });

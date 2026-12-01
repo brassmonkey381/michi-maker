@@ -23,6 +23,9 @@ import { TriColorUpsell } from '@/components/binder/TriColorUpsell';
 import { LogoLoader } from '@/components/brand/LogoLoader';
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { ChipToggles, Field, FiltersButton, OptionCards, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
 import { FontSize, Palette, Radius, Spacing } from '@/constants/theme';
 import { pillChip } from '@/constants/ui';
 import { occupiedCells, type DemoPage } from '@/data/binderTypes';
@@ -65,6 +68,10 @@ let fromCollectionPref = false;
 // The "Only" row (composeFilter.ts) sticks the same way: a person building a windowed Fire binder
 // sets it once and fills page after page.
 let filterPref: ComposeFilter = { frame: 'all', types: [] };
+/** MIC-086 ('dev'): the sheet on the one modal shell: method cards first, one Fill button. */
+const MODAL_SHELL = flag('modal-shell');
+/** The 4 frames as a segmented control: shorter words than the chips, so they fit a phone. */
+const FRAME_SHORT: Record<ComposeFrame, string> = { all: 'Any', full: 'Full art', illustration: 'Illustration', window: 'Windowed' };
 
 export function AutoFillSheet({
   visible,
@@ -75,7 +82,10 @@ export function AutoFillSheet({
   onSimilarLocked,
   onTasted,
   returnTo,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   visible: boolean;
   seedCardId: string | null;
   page: DemoPage;
@@ -306,6 +316,103 @@ export function AutoFillSheet({
       setBusy(null);
     }
   };
+
+  // MIC-086 ('dev'): pick a method, then one "Fill N pockets". Same run(), same locks and sells.
+  const [picked, setPicked] = useState<ComposeMethod | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  if (shell) {
+    const offered = COMPOSE_METHODS.filter((m) => methods.includes(m.key)).map((raw) => {
+      const m = { ...raw, ...methodCopy(raw.key, seedGame) };
+      const locked = guest ? false : serverMethod(m.paid) ? !serverFills : m.paid === 'triColor' ? !isPaid : false;
+      return { ...m, locked };
+    });
+    const chosen = offered.find((m) => m.key === picked) ?? offered.find((m) => !m.locked) ?? offered[0] ?? null;
+    const refuse = (paid: string | undefined) => {
+      if (serverMethod(paid) && onSimilarLocked) onSimilarLocked();
+      else setUpsell(true);
+    };
+    const canRun = ready && !!seed && emptyCount > 0 && !!chosen && !(guest && !guestFillOpen);
+    const summary = [poolActive ? 'My collection' : 'All cards', languages.length === 2 ? 'EN + JP' : languages.join(' ').toUpperCase(), filter.types?.length ? filter.types.join(', ') : 'any type'].join(' · ');
+    return (
+      <>
+        <ModalShell
+          visible={visible}
+          onClose={onClose}
+          title="Fill this page"
+          subtitle={seed ? `${emptyCount} empty ${emptyCount === 1 ? 'pocket' : 'pockets'} around ${seed.name}. Undo reverses it.` : 'Curate the empty pockets around a card.'}
+          testID="fill-v2"
+          secondary={{ label: 'Cancel', onPress: onClose }}
+          primary={
+            canRun && chosen
+              ? chosen.locked
+                ? { label: 'Unlock this method', onPress: () => refuse(chosen.paid), testID: 'fill-v2-go' }
+                : { label: `Fill ${emptyCount} ${emptyCount === 1 ? 'pocket' : 'pockets'}`, onPress: () => void run(chosen.key), busy: busy !== null, testID: 'fill-v2-go' }
+              : undefined
+          }>
+          {guest && !guestFillOpen ? (
+            <SignInPerk surface="fill_wall" message={guestTasteWall('fillPage')} returnTo={returnTo} />
+          ) : !ready ? (
+            <View style={styles.center}>
+              <LogoLoader label="Loading the card catalog…" />
+            </View>
+          ) : !seed ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              This pocket’s card isn’t in the catalog, so it can’t seed a page.
+            </ThemedText>
+          ) : emptyCount === 0 ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              The page is full. Clear a pocket or two first.
+            </ThemedText>
+          ) : (
+            <>
+              <Field label="How should Michi pick?">
+                <OptionCards
+                  value={chosen?.key ?? null}
+                  options={offered.map((m) => ({ value: m.key, title: m.label, detail: m.description, badge: m.locked ? 'PRO' : undefined }))}
+                  onChange={setPicked}
+                  testID="fill-v2-method"
+                />
+              </Field>
+              {filterApplies && !guest ? (
+                <Field label="Card style">
+                  <Segmented<ComposeFrame>
+                    value={filter.frame ?? 'all'}
+                    options={COMPOSE_FRAMES.map((f) => ({ value: f.key, label: FRAME_SHORT[f.key] }))}
+                    onChange={pickFrame}
+                    testID="fill-v2-frame"
+                  />
+                </Field>
+              ) : null}
+              {guest ? null : <FiltersButton summary={summary} onPress={() => setFiltersOpen(true)} />}
+              {error ? <ThemedText type="small" style={styles.error}>{error}</ThemedText> : null}
+            </>
+          )}
+        </ModalShell>
+        <ModalShell
+          visible={filtersOpen}
+          title="Filters"
+          subtitle="Every method honours these."
+          onClose={() => setFiltersOpen(false)}
+          testID="fill-v2-filters"
+          secondary={{ label: 'Reset', onPress: () => { setFilter({ ...filter, types: [] }); if (fromCollection) toggleFromCollection(); } }}
+          primary={{ label: 'Done', onPress: () => setFiltersOpen(false) }}>
+          {ownedIds && ownedIds.size > 0 ? (
+            <ToggleRow label={`Only cards in my collection (${ownedIds.size})`} value={poolActive} onChange={toggleFromCollection} />
+          ) : null}
+          <Field label="Language">
+            <LanguageToggle value={languages} onChange={setLanguages} theme={browseTheme} />
+          </Field>
+          {filterApplies ? (
+            <Field label="Energy type" hint={filter.types?.length ? undefined : 'None picked: any type.'}>
+              <ChipToggles options={COMPOSE_TYPES} value={filter.types ?? []} onChange={(types) => setFilter({ ...filter, types })} testID="fill-v2-types" />
+            </Field>
+          ) : null}
+          <SimilarityModelPicker compact />
+        </ModalShell>
+        <TriColorUpsell visible={upsell} onClose={() => setUpsell(false)} catalog={catalog} onBeforeUpgrade={onClose} />
+      </>
+    );
+  }
 
   return (
     <>

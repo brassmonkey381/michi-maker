@@ -12,6 +12,10 @@ import { ThemedView } from '@/components/themed-view';
 import { FontSize, Palette, Radii, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { flag } from '@/lib/flags';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+
+/** MIC-086 ('dev'): confirmations on the one modal shell (a sheet on a phone, like every other). */
+const MODAL_SHELL = flag('modal-shell');
 
 /** MIC-045 M6: confirmations on the kit Dialog (X, consequence block, equal buttons, danger tint). */
 const KIT_DIALOG = flag('ui-overlays');
@@ -32,7 +36,7 @@ export interface ConfirmSpec {
   onConfirm: () => void;
 }
 
-export function ConfirmDialog({ spec, onClose }: { spec: ConfirmSpec | null; onClose: () => void }) {
+export function ConfirmDialog({ spec, onClose, shell = MODAL_SHELL }: { spec: ConfirmSpec | null; onClose: () => void; /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */ shell?: boolean }) {
   const theme = useTheme();
   const [text, setText] = useState('');
   // Reset the typed confirmation whenever a dialog opens or closes (spec identity changes).
@@ -48,6 +52,56 @@ export function ConfirmDialog({ spec, onClose }: { spec: ConfirmSpec | null; onC
     setText('');
     onClose();
   };
+
+  if (shell) {
+    return (
+      <ModalShell
+        title={spec.title}
+        subtitle={spec.consequence ? spec.message : undefined}
+        onClose={close}
+        testID="confirm-v2"
+        secondary={{ label: spec.cancelLabel ?? (spec.destructive ? 'Keep it' : 'Cancel'), onPress: close, testID: 'confirm-v2-cancel' }}
+        primary={{
+          label: spec.confirmLabel ?? 'Confirm',
+          tone: spec.destructive ? 'danger' : undefined,
+          disabled: !canConfirm,
+          testID: 'confirm-v2-go',
+          onPress: () => {
+            spec.onConfirm();
+            close();
+          },
+        }}>
+        {spec.consequence ? (
+          <View style={styles.v2Consequence}>
+            {spec.consequence.thumb ?? null}
+            <View style={styles.v2ConsequenceText}>
+              <Text style={styles.v2ConsequenceTitle}>{spec.consequence.title}</Text>
+              {spec.consequence.detail ? <Text style={styles.v2Small}>{spec.consequence.detail}</Text> : null}
+            </View>
+          </View>
+        ) : spec.message ? (
+          <Text style={styles.v2Body}>{spec.message}</Text>
+        ) : null}
+        {spec.requireText ? (
+          <View style={styles.kitGate}>
+            <Text style={styles.v2Small}>{`Type "${spec.requireText}" to confirm.`}</Text>
+            <TextInput
+              value={text}
+              onChangeText={setText}
+              accessibilityLabel={`Type ${spec.requireText} to confirm`}
+              placeholder={spec.requireText}
+              placeholderTextColor={theme.textSecondary}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoFocus
+              testID="confirm-v2-text"
+              style={[styles.input, styles.kitInput, { color: theme.text, borderColor: canConfirm && text ? Palette.accent : theme.backgroundSelected }]}
+            />
+          </View>
+        ) : null}
+      </ModalShell>
+    );
+  }
 
   if (KIT_DIALOG) {
     return (
@@ -189,6 +243,11 @@ const styles = StyleSheet.create({
   kitChip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
   kitChipText: { fontSize: FontSize.sm, fontWeight: '700' },
   kitInput: { borderWidth: 1.5, minHeight: 44 },
+  v2Consequence: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, padding: Spacing.three, borderRadius: Radius.lg, backgroundColor: Palette.panelAlt },
+  v2ConsequenceText: { flex: 1, minWidth: 0, gap: 2 },
+  v2ConsequenceTitle: { fontSize: FontSize.body, fontWeight: '600', color: Palette.ink },
+  v2Body: { fontSize: FontSize.body, lineHeight: 21, color: Palette.ink2 },
+  v2Small: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
   input: {
     borderWidth: 1,
     borderRadius: Radius.control,

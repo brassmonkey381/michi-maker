@@ -32,6 +32,8 @@ const TOAST_V2 = flag('toast-v2');
 
 /** MIC-017 editor-hand ('dev' flag): the tray becomes a hand of cards under the page. */
 const HAND = flag('editor-hand');
+/** MIC-086 ('dev'): reversible removes act at once with Undo (the one modal shell's rule). */
+const MODAL_SHELL = flag('modal-shell');
 /** MIC-017 phone-nav: also quiet edit toasts and Undo in the bottom bar on phones. */
 const PHONE_NAV = flag('phone-nav');
 import {
@@ -1772,6 +1774,23 @@ export function BinderScreen({
   // The phone's pocket sheet is up: the grid's bar is off and the pocket hint lives in the sheet.
   const phoneSheetShown = phone && editing && canEdit && !!selectedSlot && !moving;
 
+  /**
+   * DELETE THIS PAGE. Today: a confirm, then the delete and an Undo toast. On the one modal shell
+   * (MIC-086, 'dev'): the delete is one Undo away, so it happens at once and the toast offers Undo
+   * ("Undo over are-you-sure"). Deleting a whole binder keeps its typed confirm.
+   */
+  const askDeletePage = () => {
+    const del = () => {
+      const result = store.removePage(binder.id, page.id);
+      changePage(0);
+      showToast(parityNote(MODAL_SHELL ? `Page ${idx + 1} deleted` : 'Page deleted', result?.blanksInserted), true);
+    };
+    if (MODAL_SHELL) {
+      del();
+      return;
+    }
+    setConfirm({ title: 'Delete this page?', message: 'The page and everything on it will be removed.', confirmLabel: 'Delete page', destructive: true, onConfirm: del });
+  };
   const showToast = (message: string, withUndo = false) => {
     toastId.current += 1;
     setToast(
@@ -3243,17 +3262,7 @@ export function BinderScreen({
             tone="danger"
             testID="tool-delete-page"
             onPress={() =>
-              setConfirm({
-                title: 'Delete this page?',
-                message: 'The page and everything on it will be removed.',
-                confirmLabel: 'Delete page',
-                destructive: true,
-                onConfirm: () => {
-                  const result = store.removePage(binder.id, page.id);
-                  changePage(0);
-                  showToast(parityNote('Page deleted', result?.blanksInserted), true);
-                },
-              })
+              askDeletePage()
             }
           />
         ) : null}
@@ -3777,17 +3786,7 @@ export function BinderScreen({
                       <Pressable
                         onPress={() => {
                           setSettingsOpen(false);
-                          setConfirm({
-                            title: 'Delete this page?',
-                            message: 'The page and everything on it will be removed.',
-                            confirmLabel: 'Delete page',
-                            destructive: true,
-                            onConfirm: () => {
-                              const result = store.removePage(binder.id, page.id);
-                              changePage(0);
-                              showToast(parityNote('Page deleted', result?.blanksInserted), true);
-                            },
-                          });
+                          askDeletePage();
                         }}
                         accessibilityRole="button"
                         testID="phone-more-delete"
@@ -4546,6 +4545,7 @@ export function BinderScreen({
           <MovePageSheet
             pages={binder.pages}
             current={idx}
+            pageStyle={binder.pageStyle}
             onClose={() => setMovePageOpen(false)}
             onSwap={(target) => {
               const result = store.swapPages(binder.id, idx, target);

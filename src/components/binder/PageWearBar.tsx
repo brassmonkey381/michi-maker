@@ -27,6 +27,15 @@ import { withMatStyle } from '@/data/matStyle';
 import { isImageRef, resolveWear } from '@/data/pageStyle';
 import { SELECT_GLYPH, SELECT_ON, SELECT_ON_TEXT, SELECT_WORD } from '@/constants/selectButton';
 import { useBinders } from '@/store/binders';
+import { Segmented } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 ('dev'): a bar of chips and a popover card, so it keeps its own container. The chips
+ * grow to a 44 pt target (32 drawn plus the 6 pt hit slop each side) with 13 pt words, and the
+ * art view picker is the shared Segmented.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 type Kind = 'background' | 'sleeve' | 'artBacking' | 'artView';
 
@@ -113,12 +122,12 @@ export function PageWearBar({
       accessibilityRole="button"
       accessibilityLabel={`${label} on this page: ${colour ?? 'none'}. Change`}
       testID={`page-bar-${kind}`}
-      style={({ pressed }) => [styles.chip, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.chip, MODAL_SHELL && v2.chip, pressed && styles.pressed]}>
       <View style={[styles.swatch, colour && !isImageRef(colour) ? { backgroundColor: colour } : styles.swatchNone]}>
         {isImageRef(colour) ? <Image source={{ uri: colour }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={0} /> : null}
         {colour ? null : <View style={styles.swatchSlash} />}
       </View>
-      {compact ? null : <Text style={styles.chipText}>{label}</Text>}
+      {compact ? null : <Text style={[styles.chipText, MODAL_SHELL && v2.chipText]}>{label}</Text>}
     </Pressable>
   );
 
@@ -132,7 +141,7 @@ export function PageWearBar({
 
   return (
     <>
-      <View ref={barRef} collapsable={false} style={styles.bar} pointerEvents="box-none" testID="page-bar">
+      <View ref={barRef} collapsable={false} style={[styles.bar, MODAL_SHELL && v2.bar]} pointerEvents="box-none" testID="page-bar">
         {hint ? <View pointerEvents="none" style={styles.hintRing} /> : null}
         {/* SCROLLS ON A PHONE, CENTRED ON A DESK (owner, 2026-10-29): a centred row wider than the
             window lost a chip off each side. The content grows to fill and centres when it fits,
@@ -160,9 +169,9 @@ export function PageWearBar({
             accessibilityRole="button"
             accessibilityLabel={`Art view on this page: ${artViewLabel}. Change`}
             testID="page-bar-artView"
-            style={({ pressed }) => [styles.chip, shownView !== 'card' && styles.chipOn, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.chip, MODAL_SHELL && v2.chip, shownView !== 'card' && styles.chipOn, pressed && styles.pressed]}>
             <Text style={[styles.chipGlyph, shownView !== 'card' && styles.chipTextOn]}>{'◫'}</Text>
-            {compact ? null : <Text style={[styles.chipText, shownView !== 'card' && styles.chipTextOn]}>Art view</Text>}
+            {compact ? null : <Text style={[styles.chipText, MODAL_SHELL && v2.chipText, shownView !== 'card' && styles.chipTextOn]}>Art view</Text>}
           </Pressable>
         ) : null}
         {select ? (
@@ -182,13 +191,13 @@ export function PageWearBar({
                 : 'Select several pockets'
             }
             testID="binder-select-toggle"
-            style={({ pressed }) => [styles.chip, select.on && styles.selectOn, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.chip, MODAL_SHELL && v2.chip, select.on && styles.selectOn, pressed && styles.pressed]}>
             {/* Two overlapping squares: several pockets (owner, 2026-11-07: the ⊕ said nothing about 'multiple'). */}
             <Text style={[styles.chipGlyph, select.on && styles.selectTextOn]}>{SELECT_GLYPH}</Text>
-            {compact && !select.on ? null : <Text style={[styles.chipText, select.on && styles.selectTextOn]}>{SELECT_WORD}</Text>}
+            {compact && !select.on ? null : <Text style={[styles.chipText, MODAL_SHELL && v2.chipText, select.on && styles.selectTextOn]}>{SELECT_WORD}</Text>}
             {select.on && select.count > 0 ? (
-              <View style={styles.count} testID="binder-select-count">
-                <Text style={styles.countText}>{select.count}</Text>
+              <View style={[styles.count, MODAL_SHELL && v2.count]} testID="binder-select-count">
+                <Text style={[styles.countText, MODAL_SHELL && v2.countText]}>{select.count}</Text>
               </View>
             ) : null}
           </Pressable>
@@ -242,6 +251,21 @@ export function PageWearBar({
               // THE ART VIEW (data/artView.ts): the full card, the art window on a stock card, or
               // the art edge to edge. The same picker as the page fields, where it also lives.
               <View style={artViews?.locked ? styles.locked : undefined}>
+                {MODAL_SHELL ? (
+                  <Segmented
+                    options={PAGE_ART_VIEWS.map((v) => ({ value: v.id, label: v.label }))}
+                    value={artView}
+                    onChange={(id) => {
+                      if (artViews?.locked) {
+                        artViews.onLocked();
+                        return;
+                      }
+                      store.updatePage(binder.id, page.id, { artView: id === 'inherit' ? null : id });
+                      setOpen(null);
+                    }}
+                    testID="page-art-view"
+                  />
+                ) : (
                 <Seg
                   options={PAGE_ART_VIEWS}
                   value={artView}
@@ -254,6 +278,7 @@ export function PageWearBar({
                     setOpen(null);
                   }}
                 />
+                )}
                 <ThemedText type="small" themeColor="textSecondary" style={styles.blurb}>
                   {artView === 'inherit' ? `Use binder\u2019s: ${artViewLabel.toLowerCase()} here. Set it for the whole binder behind the gear.` : PAGE_ART_VIEWS.find((v) => v.id === artView)?.blurb}
                 </ThemedText>
@@ -366,4 +391,13 @@ const styles = StyleSheet.create({
   locked: { opacity: 0.45 },
   blurb: { marginTop: 8 },
   pressed: { opacity: 0.7 },
+});
+
+const v2 = StyleSheet.create({
+  /** Still centred on the page's bottom edge with the taller chips. */
+  bar: { bottom: -18 },
+  chip: { minHeight: 32 },
+  chipText: { fontSize: FontSize.label },
+  count: { minWidth: 20, height: 20, borderRadius: 10 },
+  countText: { fontSize: FontSize.label },
 });

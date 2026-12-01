@@ -25,6 +25,7 @@ import { BinderGrid, type BinderGridHandle } from '@/components/binder/BinderGri
 import { CardTray } from '@/components/binder/CardTray';
 import { HAND_RESERVE_DESKTOP, HandCorner, HandTray, useHandTools } from '@/components/binder/HandTray';
 import { HandOrPageSheet, type HandOrPage } from '@/components/binder/HandOrPageSheet';
+import { HandSelectionSheet } from '@/components/binder/HandSelectionSheet';
 import { flag } from '@/lib/flags';
 
 /** MIC-045 M5: the add-to-hand toast with the card's picture and the hand count. */
@@ -4220,7 +4221,42 @@ export function BinderScreen({
           onSimilarLocked={() => capGate.hit(similarityWall(store.tier, 'binder_editor'))}
           onTasted={onSheetTasted}
         />
-        {HAND && handMultiOpen && handMulti.size > 0 ? (
+        {HAND && handMultiOpen && handMulti.size > 0 && MODAL_SHELL ? (
+          // MIC-086 ('dev'): the same two actions on the one modal shell (the DialogCard below is unchanged).
+          <HandSelectionSheet
+            cardIds={(binder.tray ?? []).filter((x) => handMulti.has(x.id) && x.cardId).sort((a, b) => a.col - b.col).map((x) => x.cardId!)}
+            count={handMulti.size}
+            pageRoom={pageRoom}
+            onClose={() => { setHandMultiOpen(false); setHandMulti(new Set()); }}
+            onAddToPage={() => {
+              // This page's empty pockets, in reading order, for the picked cards in hand order.
+              const ids = [...(binder.tray ?? [])].sort((a, b) => a.col - b.col).filter((x) => handMulti.has(x.id));
+              const taken = new Set(occupiedCells(page));
+              let placed = 0;
+              for (const t of ids) {
+                let cell: { row: number; col: number } | null = null;
+                for (let r = 0; r < page.rows && !cell; r += 1) for (let c = 0; c < page.cols && !cell; c += 1) if (!taken.has(`${r},${c}`)) cell = { row: r, col: c };
+                if (!cell) break;
+                if (store.moveSlotFromTray(binder.id, t.id, page.id, cell.row, cell.col) === 'moved') {
+                  taken.add(`${cell.row},${cell.col}`);
+                  placed += 1;
+                }
+              }
+              setHandMultiOpen(false);
+              setHandMulti(new Set());
+              const left = ids.length - placed;
+              showToast(`${placed} added to this page${left ? `; ${left} stayed in your hand (no room)` : ''}`, placed > 0);
+            }}
+            onRemove={() => {
+              for (const id of handMulti) store.removeTraySlot(binder.id, id);
+              const n = handMulti.size;
+              setHandMultiOpen(false);
+              setHandMulti(new Set());
+              showToast(`${n} removed from your hand`, true);
+            }}
+          />
+        ) : null}
+        {HAND && handMultiOpen && handMulti.size > 0 && !MODAL_SHELL ? (
           <DialogCard visible title={`${handMulti.size} card${handMulti.size === 1 ? '' : 's'} from your hand`} onClose={() => { setHandMultiOpen(false); setHandMulti(new Set()); }} maxWidth={380}>
             <View style={{ gap: Spacing.two }} testID="hand-multi-sheet">
               <Pressable

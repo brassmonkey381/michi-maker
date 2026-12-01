@@ -22,10 +22,16 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, PickerList } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
 import { chipFor, variantOptionsFor } from '@/constants/printVariant';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { cardThumbUrl } from '@/lib/catalogConfig';
 import { formatUsd, getPriceSummary, priceSnapshot, type PriceSummary } from '@/lib/prices';
+
+/** MIC-086 ('dev'): the finishes as picker rows on the one modal shell; tapping a row is the action. */
+const MODAL_SHELL = flag('modal-shell');
 
 export function VariantPickerSheet({
   visible,
@@ -35,7 +41,10 @@ export function VariantPickerSheet({
   quantity,
   onPick,
   onClose,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   visible: boolean;
   cardId: string;
   cardName?: string;
@@ -66,6 +75,47 @@ export function VariantPickerSheet({
   const priced = summary?.[cardId]?.variants;
   const options = variantOptionsFor(priced, current);
   const catalogArt = cardThumbUrl(cardId, 245);
+
+  if (shell) {
+    const many = options.length > 1;
+    return (
+      <ModalShell
+        visible={visible}
+        title="Which finish?"
+        subtitle={many ? 'This changes the copy in your collection, not only the binder.' : `${cardName || 'This card'} was only printed one way.`}
+        onClose={onClose}
+        width={420}
+        testID="variant-picker-v2">
+        {quantity > 1 && many ? (
+          <Checklist items={[{ tone: 'info', text: `One lot of ${quantity} identical cards: the finish applies to all ${quantity}. Split the lot in tcgscan to mark one.` }]} />
+        ) : null}
+        <PickerList
+          rows={options.map((variant) => {
+            const chip = chipFor(variant);
+            const value = priced?.[variant];
+            const isCurrent = variant === current;
+            return {
+              key: variant,
+              title: `${chip.label}${isCurrent ? ' ✓' : ''}`,
+              // An absent price is a finish nobody has priced, not a missing finish.
+              detail: typeof value === 'number' ? formatUsd(value) : 'No price listed',
+              selected: isCurrent,
+              testID: `variant-${variant}`,
+              onPress: () => (isCurrent ? onClose() : onPick(variant)),
+              thumb: (
+                <View style={styles.thumbWrap}>
+                  <Image source={{ uri: catalogArt }} style={styles.thumb} contentFit="cover" transition={80} />
+                  <View style={[styles.chip, styles.chipV2, { backgroundColor: chip.fill }]}>
+                    <Text style={[styles.chipTextV2, { color: chip.text }]}>{chip.letter}</Text>
+                  </View>
+                </View>
+              ),
+            };
+          })}
+        />
+      </ModalShell>
+    );
+  }
 
   return (
     <DialogCard visible={visible} onClose={onClose} maxWidth={420} title="Which finish?">
@@ -162,4 +212,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   rowTitle: { fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.ink },
   chev: { fontSize: FontSize.md, color: Palette.muted },
+  thumbWrap: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  chipV2: { minWidth: 36 },
+  chipTextV2: { fontSize: FontSize.label, fontWeight: Weight.bold, letterSpacing: 0.5 },
 });

@@ -15,14 +15,23 @@
  * copy accounting existed.
  */
 import { Image } from 'expo-image';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { InlineButton, PickerList, type PickerRow } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import type { OwnedEntry } from '@/data/ownedCopies';
 import { useScanImages } from '@/hooks/use-scan-images';
 import { cardThumbUrl } from '@/lib/catalogConfig';
+
+/** MIC-086 ('dev'): the copies as picker rows on the one modal shell, the catalogue image last. */
+const MODAL_SHELL = flag('modal-shell');
+/** Copies shown before "Show all": they arrive best first. */
+const FIRST_COPIES = 5;
 
 /** A scan date reads as a date, not a timestamp — it is the only thing separating two copies. */
 function scannedLabel(at: string | null): string {
@@ -41,7 +50,10 @@ export function CopyPickerSheet({
   currentEntryId,
   onPick,
   onClose,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   visible: boolean;
   cardId: string;
   cardName?: string;
@@ -59,6 +71,50 @@ export function CopyPickerSheet({
 }) {
   const scans = useScanImages();
   const catalogArt = cardThumbUrl(cardId, 245);
+  const [showAll, setShowAll] = useState(false);
+
+  if (shell) {
+    // The copy already in this pocket stays in view even when the list is folded.
+    const shown = showAll || copies.length <= FIRST_COPIES + 1 ? copies : copies.filter((c, i) => i < FIRST_COPIES || c.entryId === currentEntryId);
+    const rows: PickerRow[] = shown.map((c) => {
+      const i = copies.indexOf(c);
+      const scan = scans?.byEntry.get(c.entryId);
+      return {
+        key: c.entryId,
+        title: `${copies.length === 1 ? 'My copy' : `My copy ${i + 1}`}${c.quantity > 1 ? ` · lot of ${c.quantity}` : ''}`,
+        // The photo is what tells two copies apart, so say when there is none.
+        detail: scan ? scannedLabel(c.scannedAt) : 'No photo yet: shows the catalogue image',
+        selected: c.entryId === currentEntryId,
+        testID: `copy-${i + 1}`,
+        onPress: () => onPick(c.entryId),
+        thumb: <Image source={{ uri: scan ?? catalogArt }} style={styles.thumb} contentFit="cover" transition={80} />,
+      };
+    });
+    rows.push({
+      key: 'catalogue',
+      title: currentEntryId ? 'Let my card go' : 'Just the catalogue image',
+      detail: currentEntryId ? 'The copy goes back to being free.' : 'None of your cards is tied to this pocket.',
+      testID: 'copy-catalogue',
+      onPress: () => onPick(null),
+      thumb: <Image source={{ uri: catalogArt }} style={[styles.thumb, styles.thumbCatalogue]} contentFit="cover" transition={80} />,
+    });
+    return (
+      <ModalShell
+        visible={visible}
+        title="Which copy?"
+        subtitle={
+          currentEntryId
+            ? 'Swap the copy in this pocket, or let it go.'
+            : `You own ${copies.length === 1 ? 'a copy' : `${copies.length} copies`} not in a binder yet${cardName ? `: ${cardName}` : ''}.`
+        }
+        onClose={onClose}
+        width={420}
+        testID="copy-picker-v2">
+        <PickerList rows={rows} />
+        {shown.length < copies.length ? <InlineButton label={`Show all (${copies.length})`} onPress={() => setShowAll(true)} testID="copy-show-all" /> : null}
+      </ModalShell>
+    );
+  }
 
   return (
     <DialogCard visible={visible} onClose={onClose} maxWidth={420} title="Which copy?">
@@ -147,4 +203,5 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   rowTitle: { fontSize: FontSize.sm, fontWeight: Weight.semibold, color: Palette.ink },
   chev: { fontSize: 20, color: Palette.muted2, paddingHorizontal: Spacing.one },
+  thumbCatalogue: { opacity: 0.7 },
 });

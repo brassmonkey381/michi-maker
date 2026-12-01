@@ -64,6 +64,14 @@ import { track } from '@/lib/analytics';
 import { arrangePage, arrangeShuffle } from '@/data/arranger';
 import { depthOfCards } from '@/lib/depth';
 import { similarityAmong, type Similarity } from '@/lib/similarity';
+import { Segmented } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 ('dev'): a floating bar over the page (the page itself is the preview), so it keeps its
+ * own container. Its buttons come up to 44 pt, Page / Spread is the shared Segmented, chips 13 pt.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 /** A card pocket as Arrange sees it: the pocket is the unit (two pockets may hold one card id). */
 interface Pocket {
@@ -424,10 +432,16 @@ export function ArrangeSheet({
             ) : null}
             <View style={styles.narrowRow}>
               {canSpread ? (
+                MODAL_SHELL ? (
+                  <View style={v2.seg}>
+                    <Segmented value={spread ? 'spread' : 'page'} options={SPREAD_OPTIONS} onChange={(v) => setWantSpread(v === 'spread')} testID="arrange-spread" />
+                  </View>
+                ) : (
                 <View style={styles.seg} accessibilityRole="radiogroup" accessibilityLabel="Arrange the page or the whole spread">
                   <SegBtn text="Page" on={!spread} onPress={() => setWantSpread(false)} />
                   <SegBtn text="Spread" on={spread} onPress={() => setWantSpread(true)} />
                 </View>
+                )
               ) : null}
               <Btn text="Shuffle" label="Three fresh takes" onPress={shuffleMore} testID="arrange-shuffle" />
               <Btn text="Keep" primary disabled={isNow} label="Keep this arrangement (Enter)" onPress={() => apply(cand, index)} />
@@ -458,10 +472,16 @@ export function ArrangeSheet({
           </View>
           <Btn text="›" label="Next take" onPress={() => step(1)} />
           {canSpread ? (
+            MODAL_SHELL ? (
+              <View style={v2.seg}>
+                <Segmented value={spread ? 'spread' : 'page'} options={SPREAD_OPTIONS} onChange={(v) => setWantSpread(v === 'spread')} testID="arrange-spread" />
+              </View>
+            ) : (
             <View style={styles.seg} accessibilityRole="radiogroup" accessibilityLabel="Arrange the page or the whole spread">
               <SegBtn text="Page" on={!spread} onPress={() => setWantSpread(false)} />
               <SegBtn text="Spread" on={spread} onPress={() => setWantSpread(true)} />
             </View>
+            )
           ) : null}
           <Btn text="Shuffle" label="Three fresh takes" onPress={shuffleMore} testID="arrange-shuffle" />
           <Btn text="Keep" primary disabled={isNow} label="Keep this arrangement (Enter)" onPress={() => apply(cand, index)} />
@@ -472,6 +492,11 @@ export function ArrangeSheet({
     </ThemedView>
   );
 }
+
+const SPREAD_OPTIONS = [
+  { value: 'page', label: 'Page' },
+  { value: 'spread', label: 'Spread' },
+] as const;
 
 function SegBtn({ text, on, onPress }: { text: string; on: boolean; onPress: () => void }) {
   return (
@@ -491,7 +516,7 @@ function Btn({ text, label, onPress, primary, disabled, testID }: { text: string
       accessibilityState={{ disabled }}
       testID={testID}
       hitSlop={6}
-      style={({ pressed }) => [styles.btn, primary && styles.btnPrimary, disabled && styles.btnOff, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.btn, MODAL_SHELL && v2.btn, primary && styles.btnPrimary, disabled && styles.btnOff, pressed && styles.pressed]}>
       <Text style={[styles.btnText, primary && styles.btnTextPrimary]}>{text}</Text>
     </Pressable>
   );
@@ -508,7 +533,7 @@ function askText(c: Candidate): string {
 function Chip({ text, accent }: { text: string; accent?: boolean }) {
   return (
     <View style={[styles.chip, accent && styles.chipAccent]}>
-      <ThemedText type="small" style={[styles.chipText, accent && styles.chipTextAccent]}>
+      <ThemedText type="small" style={[styles.chipText, MODAL_SHELL && v2.chipText, accent && styles.chipTextAccent]}>
         {text}
       </ThemedText>
     </View>
@@ -558,4 +583,10 @@ const styles = StyleSheet.create({
   chipAccent: { backgroundColor: Palette.accent },
   chipText: { fontSize: FontSize.base, fontWeight: Weight.medium },
   chipTextAccent: { color: Palette.accentText },
+});
+
+const v2 = StyleSheet.create({
+  btn: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+  seg: { width: 180 },
+  chipText: { fontSize: FontSize.label },
 });

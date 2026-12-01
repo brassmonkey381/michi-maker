@@ -9,7 +9,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist } from '@/components/ui/modal/ModalParts';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the two choices as the shell's two footer buttons, what fits as a checklist. */
+const MODAL_SHELL = flag('modal-shell');
 
 export type HandOrPage = 'hand' | 'page';
 
@@ -23,7 +29,10 @@ export function HandOrPageSheet({
   first,
   onPick,
   onClose,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   /** How many cards were selected. */
   count: number;
   /** Free places in the hand (24 minus what it holds, minus selected cards it already holds). */
@@ -42,6 +51,28 @@ export function HandOrPageSheet({
   if (first === 'page') options.reverse();
   // A choice with no room never leads: the other one does, and the full one says why below it.
   if (options[0].room <= 0 && options[1].room > 0) options.reverse();
+  if (shell) {
+    // The leading choice is the filled primary; the other sits on the left. A choice with no room
+    // is greyed, and the checklist says why.
+    const [lead, other] = options;
+    return (
+      <ModalShell
+        title={`Add ${count} card${count === 1 ? '' : 's'}`}
+        onClose={onClose}
+        width={420}
+        testID="hand-or-page"
+        secondary={{ label: other.title, onPress: () => onPick(other.key), disabled: other.room <= 0, testID: `add-to-${other.key}` }}
+        primary={{ label: lead.title, onPress: () => onPick(lead.key), disabled: lead.room <= 0, testID: `add-to-${lead.key}` }}>
+        <Checklist
+          items={options.map((o) => ({
+            key: o.key,
+            tone: o.room <= 0 ? ('warn' as const) : count <= o.room ? ('ok' as const) : ('info' as const),
+            text: `${o.key === 'hand' ? 'Hand' : 'This page'}: ${o.detail}`,
+          }))}
+        />
+      </ModalShell>
+    );
+  }
   return (
     <DialogCard title={`Add ${count} card${count === 1 ? '' : 's'}`} onClose={onClose} maxWidth={420}>
       <View style={styles.list} testID="hand-or-page">

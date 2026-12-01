@@ -18,6 +18,11 @@ import type { DemoSlot } from '@/data/binderTypes';
 import { flag } from '@/lib/flags';
 
 const TRAY_WORD = flag('editor-hand') ? 'Hand' : 'Tray';
+/**
+ * MIC-086 ('dev'): a popover tied to its pocket, so it keeps its own container; its controls come
+ * up to the house rules (a 44 pt close and Remove, 13 pt words).
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 export const POPOVER_W = 296;
 const SIDE_GAP = 12;
@@ -153,7 +158,7 @@ export function PocketPopover({
           <Text style={styles.title} numberOfLines={1}>
             {title}
           </Text>
-          <Text style={styles.sub} numberOfLines={1}>
+          <Text style={[styles.sub, MODAL_SHELL && v2.sub]} numberOfLines={1}>
             {sub}
           </Text>
         </View>
@@ -163,7 +168,7 @@ export function PocketPopover({
           accessibilityRole="button"
           accessibilityLabel="Clear selection"
           testID="pocket-popover-close"
-          style={(state) => [styles.close, hoverOf(state) && styles.closeHover, state.pressed && styles.pressed]}>
+          style={(state) => [styles.close, MODAL_SHELL && v2.close, hoverOf(state) && styles.closeHover, state.pressed && styles.pressed]}>
           <Text style={styles.closeText}>✕</Text>
         </Pressable>
       </View>
@@ -182,7 +187,7 @@ export function PocketPopover({
               state.pressed && styles.pressed,
             ]}>
             <Text style={[styles.glyph, a.hot && styles.onAccent]}>{a.glyph}</Text>
-            <Text style={[styles.word, a.hot && styles.onAccent]} numberOfLines={1}>
+            <Text style={[styles.word, MODAL_SHELL && v2.word, a.hot && styles.onAccent]} numberOfLines={1}>
               {a.word}
             </Text>
           </Pressable>
@@ -196,11 +201,11 @@ export function PocketPopover({
             accessibilityRole="button"
             accessibilityLabel={art ? 'Remove picture (Delete key)' : 'Remove card (Delete key)'}
             testID="pocket-remove"
-            style={({ pressed }) => [styles.remove, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.remove, MODAL_SHELL && v2.remove, pressed && styles.pressed]}>
             <Text style={styles.removeText}>✕ {art ? 'Remove picture' : 'Remove card'}</Text>
             {Platform.OS === 'web' ? (
               <View style={styles.kbd}>
-                <Text style={styles.kbdText}>Delete</Text>
+                <Text style={[styles.kbdText, MODAL_SHELL && v2.kbdText]}>Delete</Text>
               </View>
             ) : null}
           </Pressable>
@@ -276,4 +281,12 @@ const styles = StyleSheet.create({
   kbd: { borderWidth: 1, borderColor: Palette.danger, borderRadius: 4, paddingHorizontal: 4, opacity: 0.6 },
   kbdText: { fontSize: 9, fontWeight: Weight.semibold, color: Palette.danger },
   pressed: { opacity: 0.6 },
+});
+
+const v2 = StyleSheet.create({
+  sub: { fontSize: 13 },
+  close: { width: 44, height: 44, borderRadius: 22 },
+  word: { fontSize: 13 },
+  remove: { height: 44 },
+  kbdText: { fontSize: 13 },
 });

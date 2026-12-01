@@ -18,6 +18,12 @@ import { flag } from '@/lib/flags';
 
 /** MIC-017: with the hand on, the old tray is the hand; its button says so. */
 const TRAY_WORD = flag('editor-hand') ? 'Hand' : 'Tray';
+/**
+ * MIC-086 ('dev'): this sheet sits on the tool bar with the page still visible and live above it
+ * (no scrim, no modal), so it keeps its own container. Its controls come up to the house rules:
+ * a 44 pt Done and Got it, 13 pt words, taller tiles.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 const COLS = 5;
 
@@ -91,20 +97,20 @@ export function PhonePocketSheet({
       {hint ? (
         <View style={styles.hint} testID="editor-hint">
           <View style={styles.hintText}>
-            <Text style={styles.hintTitle}>{hint.title}</Text>
-            <Text style={styles.hintBody}>{hint.body}</Text>
+            <Text style={[styles.hintTitle, MODAL_SHELL && v2.hintTitle]}>{hint.title}</Text>
+            <Text style={[styles.hintBody, MODAL_SHELL && v2.hintBody]}>{hint.body}</Text>
           </View>
-          <Pressable onPress={hint.onDone} hitSlop={8} accessibilityRole="button" testID="editor-hint-done">
-            <Text style={styles.done}>Got it</Text>
+          <Pressable onPress={hint.onDone} hitSlop={8} accessibilityRole="button" testID="editor-hint-done" style={MODAL_SHELL ? v2.tap : undefined}>
+            <Text style={[styles.done, MODAL_SHELL && v2.done]}>Got it</Text>
           </Pressable>
         </View>
       ) : null}
       <View style={styles.head}>
-        <Text style={styles.title} numberOfLines={1}>
+        <Text style={[styles.title, MODAL_SHELL && v2.title]} numberOfLines={1}>
           {name || (art ? 'Picture' : 'Pocket')}
         </Text>
-        <Pressable onPress={onDeselect} hitSlop={8} accessibilityRole="button" accessibilityLabel="Done with this pocket" testID="phone-pocket-done">
-          <Text style={styles.done}>Done</Text>
+        <Pressable onPress={onDeselect} hitSlop={8} accessibilityRole="button" accessibilityLabel="Done with this pocket" testID="phone-pocket-done" style={MODAL_SHELL ? v2.tap : undefined}>
+          <Text style={[styles.done, MODAL_SHELL && v2.done]}>Done</Text>
         </Pressable>
       </View>
       <View style={styles.grid}>
@@ -115,9 +121,9 @@ export function PhonePocketSheet({
             accessibilityRole="button"
             accessibilityLabel={a.label ?? a.word}
             testID={`pocket-${a.key}`}
-            style={({ pressed }) => [styles.cell, a.hot && styles.cellHot, a.danger && styles.cellDanger, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.cell, MODAL_SHELL && v2.cell, a.hot && styles.cellHot, a.danger && styles.cellDanger, pressed && styles.pressed]}>
             <Text style={[styles.glyph, a.hot && styles.glyphHot, a.danger && styles.glyphDanger]}>{a.glyph}</Text>
-            <Text style={[styles.word, a.hot && styles.wordHot, a.danger && styles.wordDanger]} numberOfLines={1}>
+            <Text style={[styles.word, MODAL_SHELL && v2.word, a.hot && styles.wordHot, a.danger && styles.wordDanger]} numberOfLines={1}>
               {a.word}
             </Text>
           </Pressable>
@@ -183,4 +189,15 @@ const styles = StyleSheet.create({
   wordHot: { color: Palette.accentText },
   wordDanger: { color: Palette.dangerAlt },
   pressed: { opacity: 0.6 },
+});
+
+const v2 = StyleSheet.create({
+  hintTitle: { fontSize: FontSize.body },
+  hintBody: { fontSize: FontSize.label, lineHeight: 18 },
+  title: { fontSize: FontSize.body },
+  /** Done and Got it: a 44 pt target, the word in the middle. */
+  tap: { minHeight: 44, minWidth: 44, paddingHorizontal: Spacing.two, alignItems: 'center', justifyContent: 'center' },
+  done: { fontSize: FontSize.body },
+  cell: { height: 56 },
+  word: { fontSize: FontSize.label },
 });

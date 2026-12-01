@@ -22,6 +22,14 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FontSize, Palette, Radius, Shadows, Weight } from '@/constants/theme';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 ('dev'): a floating bar, so it keeps its own container; only its words come up to the
+ * 13 pt floor. The tap target is each tab's whole column (pad, word and padding, over 44 pt), so
+ * the owner's slim 30 pt pads stay.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 export function PhoneToolBar({
   onAdd,
@@ -95,7 +103,7 @@ export function PhoneToolBar({
           style={({ pressed }) => [styles.raised, completeDisabled && styles.raisedOff, pressed && !completeDisabled && styles.pressed]}>
           <Text style={styles.raisedGlyph}>✦</Text>
         </Pressable>
-        <Text style={[styles.word, styles.wordHot]}>Complete</Text>
+        <Text style={[styles.word, MODAL_SHELL && v2.word, styles.wordHot]}>Complete</Text>
       </View>
       <Tab glyph="☷" word="Arrange" label="Arrange the cards on this page" onPress={onArrange} testID="tool-arrange" />
       {undo ? (
@@ -135,12 +143,14 @@ const Tab = forwardRef<View, { glyph: string; word: string; label: string; on?: 
       <View style={[styles.icon, on && styles.iconOn, on && onColor ? { backgroundColor: onColor } : null]}>
         <Text style={[styles.glyph, on && styles.glyphOn]}>{glyph}</Text>
         {count > 0 ? (
-          <View style={styles.count} testID={`${testID}-count`}>
-            <Text style={styles.countText}>{count}</Text>
+          <View style={[styles.count, MODAL_SHELL && v2.count]} testID={`${testID}-count`}>
+            <Text style={[styles.countText, MODAL_SHELL && v2.countText]}>{count}</Text>
           </View>
         ) : null}
       </View>
-      <Text style={[styles.word, on && styles.wordHot, on && onColor ? { color: onColor } : null]}>{word}</Text>
+      <Text style={[styles.word, MODAL_SHELL && v2.word, on && styles.wordHot, on && onColor ? { color: onColor } : null]} numberOfLines={MODAL_SHELL ? 1 : undefined}>
+        {word}
+      </Text>
     </Pressable>
   );
 });
@@ -197,4 +207,10 @@ const styles = StyleSheet.create({
   raisedOff: { opacity: 0.35 },
   raisedGlyph: { fontSize: 20, lineHeight: 22, color: Palette.accentText },
   pressed: { opacity: 0.6 },
+});
+
+const v2 = StyleSheet.create({
+  word: { fontSize: FontSize.label },
+  count: { minWidth: 20, height: 20, borderRadius: 10, top: -7 },
+  countText: { fontSize: FontSize.label, lineHeight: 16 },
 });

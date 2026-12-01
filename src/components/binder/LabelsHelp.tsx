@@ -9,6 +9,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { pillChip } from '@/constants/ui';
+import { Segmented } from '@/components/ui/modal/ModalParts';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
 import { pickerFields, type CaptionFieldKey } from '@/data/cardCaption';
 import { RARITY_TABLE, type RarityGroup } from '@/data/rarityCode';
 
@@ -89,10 +91,24 @@ export function LabelsHelp({ onClose }: { onClose: () => void }) {
   );
 }
 
-function FieldsTab() {
+/**
+ * MIC-086 ('dev'): the same three tabs on the one modal shell. A Segmented for the tabs, the
+ * intros at the 13 pt floor, a 44 pt ×. CaptionControls opens this under the 'modal-shell' flag.
+ */
+export function LabelsHelpSheet({ onClose }: { onClose: () => void }) {
+  const [tab, setTab] = useState<TabId>('fields');
+  return (
+    <ModalShell title="Card labels" onClose={onClose} width={460} testID="labels-help-v2">
+      <Segmented value={tab} options={TABS.map((t) => ({ value: t.id, label: t.label }))} onChange={setTab} testID="labels-help-v2-tab" />
+      <View style={styles.v2Body}>{tab === 'fields' ? <FieldsTab v2 /> : tab === 'rarity' ? <RarityTab v2 /> : <TilesTab v2 />}</View>
+    </ModalShell>
+  );
+}
+
+function FieldsTab({ v2 }: { v2?: boolean }) {
   return (
     <>
-      <Text style={styles.intro}>
+      <Text style={[styles.intro, v2 && styles.v2Intro]}>
         Show a card’s details. Most draw on the card itself — codes along the bottom edge, the
         artist above them, the price in the corner — while the quieter ones sit in a line
         underneath, joined by “ * ”. Order is fixed however you turn them on, and a field stays
@@ -119,10 +135,10 @@ const TILE_HELP: { code: string; desc: string }[] = [
   { code: 'may differ', desc: 'Panel caveat: the image shown is a clean twin of this exact printing' },
 ];
 
-function TilesTab() {
+function TilesTab({ v2 }: { v2?: boolean }) {
   return (
     <>
-      <Text style={styles.intro}>
+      <Text style={[styles.intro, v2 && styles.v2Intro]}>
         Marks and badges you’ll see on card tiles and in the card panel when browsing.
       </Text>
       {TILE_HELP.map((r) => (
@@ -135,16 +151,16 @@ function TilesTab() {
   );
 }
 
-function RarityTab() {
+function RarityTab({ v2 }: { v2?: boolean }) {
   return (
     <>
-      <Text style={styles.intro}>
+      <Text style={[styles.intro, v2 && styles.v2Intro]}>
         Short Japanese codes shown in place of the English rarity. Unmapped rarities show their
         full name.
       </Text>
       {RARITY_SECTIONS.map((section) => (
         <View key={section.group} style={styles.section}>
-          <Text style={styles.sectionTitle}>{GROUP_TITLES[section.group]}</Text>
+          <Text style={[styles.sectionTitle, v2 && styles.v2Intro]}>{GROUP_TITLES[section.group]}</Text>
           {section.rows.map((r) => (
             <View key={`${section.group}-${r.jp}-${r.desc}`} style={styles.row}>
               <Text style={styles.rowCode}>{r.jp}</Text>
@@ -190,4 +206,6 @@ const styles = StyleSheet.create({
   rowCode: { width: 52, fontSize: FontSize.label, fontWeight: Weight.bold, color: Palette.ink },
   rowLabel: { width: 84, fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.ink },
   rowDesc: { flex: 1, fontSize: FontSize.label, color: Palette.ink2 },
+  v2Body: { gap: Spacing.two },
+  v2Intro: { fontSize: FontSize.label, lineHeight: 18 },
 });

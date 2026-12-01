@@ -15,6 +15,10 @@ import { useSyncExternalStore } from 'react';
 
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { cancelEyedropper, eyedropperArmed, subscribeEyedropper } from '@/lib/eyedropper';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): a floating bar, kept as its own container; 13 pt words and a 44 pt Cancel. */
+const MODAL_SHELL = flag('modal-shell');
 
 export function EyedropperBanner() {
   /**
@@ -29,11 +33,11 @@ export function EyedropperBanner() {
   if (!armed) return null;
   return (
     <View style={styles.row} pointerEvents="box-none">
-      <Text style={styles.label} numberOfLines={1}>
+      <Text style={[styles.label, MODAL_SHELL && styles.v2Text]} numberOfLines={1}>
         ⌇ Tap any card to take its colours
       </Text>
-      <Pressable onPress={cancelEyedropper} hitSlop={10} accessibilityRole="button" accessibilityLabel="Cancel the eyedropper">
-        <Text style={styles.cancel}>Cancel</Text>
+      <Pressable onPress={cancelEyedropper} hitSlop={MODAL_SHELL ? undefined : 10} style={MODAL_SHELL ? styles.v2Cancel : undefined} accessibilityRole="button" accessibilityLabel="Cancel the eyedropper">
+        <Text style={[styles.cancel, MODAL_SHELL && styles.v2Text]}>Cancel</Text>
       </Pressable>
     </View>
   );
@@ -51,4 +55,6 @@ const styles = StyleSheet.create({
   },
   label: { flex: 1, color: Palette.surface, fontSize: FontSize.sm, fontWeight: Weight.semibold },
   cancel: { color: Palette.surface, fontSize: FontSize.sm, fontWeight: Weight.bold, textDecorationLine: 'underline' },
+  v2Text: { fontSize: FontSize.label },
+  v2Cancel: { minHeight: 44, minWidth: 44, paddingHorizontal: Spacing.two, alignItems: 'center', justifyContent: 'center' },
 });

@@ -22,6 +22,8 @@ import { flag } from '@/lib/flags';
 const MODAL_SHELL = flag('modal-shell');
 /** Search shows once the list is long enough to need it. */
 const SEARCH_FROM = 6;
+/** Rows shown before "Show all (N)". */
+const RECENT_SHOWN = 6;
 
 /** "today", "yesterday", "3 days ago", "5 weeks ago": enough to see why the list is in this order. */
 function editedAgo(iso: string): string {
@@ -60,10 +62,14 @@ export function AddToBinderSheet({
   accessory?: ReactNode;
 }) {
   const [q, setQ] = useState('');
+  const [all, setAll] = useState(false);
   if (shell) {
     // Most recently edited first (owner, 2026-11-30): the binder you were just in is the likely one.
+    // Round 3 (owner review, 2026-12-01): the 6 latest, then "Show all (N)"; search always looks at all.
     const recent = sortByRecentEdit(binders);
-    const shown = q.trim() ? recent.filter((b) => b.title.toLowerCase().includes(q.trim().toLowerCase())) : recent;
+    const matched = q.trim() ? recent.filter((b) => b.title.toLowerCase().includes(q.trim().toLowerCase())) : recent;
+    const capped = !q.trim() && !all && matched.length > RECENT_SHOWN;
+    const shown = capped ? matched.slice(0, RECENT_SHOWN) : matched;
     return (
       <ModalShell title={title} subtitle={subtitle} onClose={onClose} testID="add-to-binder-v2">
         {accessory}
@@ -91,6 +97,7 @@ export function AddToBinderSheet({
                 onPress: () => onPick(b.id),
               };
             }),
+            ...(capped ? [{ key: 'all', title: `Show all (${binders.length})`, detail: 'Or search above', onPress: () => setAll(true), testID: 'add-to-binder-v2-all' }] : []),
             ...(onNew ? [{ key: 'new', title: 'New binder', create: true, onPress: onNew }] : []),
           ]}
         />

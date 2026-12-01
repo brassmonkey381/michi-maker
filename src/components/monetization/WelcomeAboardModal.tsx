@@ -13,10 +13,17 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist } from '@/components/ui/modal/ModalParts';
+import { Lede } from '@/components/ui/modal/parts/C';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { sheet } from '@/constants/ui';
 import { COMPARISON } from '@/data/subscriptions';
 import { useTier } from '@/hooks/use-tier';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the welcome on the one modal shell, a 44 pt "Start building" and a ×. */
+const MODAL_SHELL = flag('modal-shell');
 
 /**
  * WHAT JUST UNLOCKED, READ OFF THE TABLE THEY BOUGHT FROM.
@@ -44,12 +51,28 @@ function unlockedByPro(): string[] {
     .map((row) => (row.pro.text === '✓' ? row.capability : `${row.capability}: ${row.pro.text}`));
 }
 
-export function WelcomeAboardModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function WelcomeAboardModal({ visible, onClose, shell = MODAL_SHELL }: { visible: boolean; onClose: () => void; /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */ shell?: boolean }) {
   const { tier } = useTier();
   // A legacy VIP sees the PRO unlock list, which is correct rather than lazy: VIP is retired and
   // "reads as PRO everywhere" post-rework (PlanComparison.tsx:119). The chip still names their own
   // tier, because that is what their account actually holds.
   const planName = tier === 'vip' ? 'VIP' : 'PRO';
+
+  if (shell) {
+    return (
+      <ModalShell
+        visible={visible}
+        title="Welcome aboard!"
+        subtitle={`${planName} active`}
+        onClose={onClose}
+        width={520}
+        testID="welcome-v2"
+        primary={{ label: 'Start building', onPress: onClose, testID: 'welcome-v2-go' }}>
+        <Lede>Your {planName} plan is live on this account. Here is what just unlocked:</Lede>
+        <Checklist items={unlockedByPro().map((text) => ({ tone: 'ok' as const, text, key: text }))} />
+      </ModalShell>
+    );
+  }
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>

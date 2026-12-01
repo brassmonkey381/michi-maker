@@ -23,11 +23,17 @@ import { UPLOAD_RULE } from '@/constants/uploadRule';
 import { ArtUploadButton } from '@/components/binder/ArtUploadButton';
 import { StockArtSearch } from '@/components/binder/StockArtSearch';
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, Field, InlineButton, MoreOptions } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { deriveAttribution, type ArtAttribution } from '@/data/artworkLibrary';
 import { importRemoteArtToBucket } from '@/lib/importArt';
 import { stockAttribution, type StockHit } from '@/lib/stockArt';
 import { useArtLead } from '@/hooks/use-art-lead';
+
+/** MIC-086 ('dev'): Upload, Free photos, artists, a folded paste row; Advanced editing in the footer. */
+const MODAL_SHELL = flag('modal-shell');
 
 export function AddArtSheet({
   cardIds,
@@ -35,7 +41,10 @@ export function AddArtSheet({
   onPick,
   onAdvanced,
   onClose,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   /** The page's cards, for what the free-photo search starts on. */
   cardIds: readonly string[];
   pageTitle?: string | null;
@@ -77,6 +86,58 @@ export function AddArtSheet({
     const derived = deriveAttribution(u);
     void bringIn(u, { ...derived, sourceUrl: derived.sourceUrl ?? u, origin: 'external' }, 'url');
   };
+
+  if (shell) {
+    return (
+      <ModalShell
+        title="Add art"
+        subtitle="Pick a picture and it lands on this page."
+        onClose={onClose}
+        width={560}
+        testID="add-art-v2"
+        secondary={{ label: 'Advanced editing', onPress: onAdvanced, testID: 'add-art-advanced' }}>
+        {/* The upload-time rule (MIC-029, owner 2026-11-09), worded as in the terms. */}
+        <Field label="Your own picture" hint={UPLOAD_RULE}>
+          <ArtUploadButton onUploaded={(hosted) => onPick(hosted, { sourceName: 'your upload', origin: 'upload' })} onError={setError} />
+        </Field>
+        {busy || error ? (
+          <Checklist items={[busy ? { tone: 'info' as const, text: 'Saving a copy to your account…', key: 'busy' } : null, error ? { tone: 'warn' as const, text: error, key: 'err' } : null].filter((x): x is NonNullable<typeof x> => x !== null)} />
+        ) : null}
+        <Field
+          label={lead.label ? `Free photos for ${lead.label}` : 'Free photos'}
+          action={<InlineButton label={findOpen ? 'Hide' : 'Show'} onPress={() => setFindOpen((v) => !v)} testID="add-art-find" />}>
+          {findOpen ? (
+            <StockArtSearch
+              initialQuery={lead.query}
+              busyId={busy}
+              onPick={(hit: StockHit) => void bringIn(hit.url, stockAttribution(hit), `${hit.provider}:${hit.id}`)}
+              testID="add-art-stock"
+            />
+          ) : null}
+        </Field>
+        {/* THE ARTISTS SHELF (owner, 2026-11-03): placed straight from the shelf, credited. */}
+        <ArtistShelf surface="slot" onPick={(hosted, attribution) => onPick(hosted, attribution)} testID="add-art-artists" />
+        <MoreOptions title="Paste an image address">
+          <View style={styles.urlRow}>
+            <TextInput
+              value={url}
+              onChangeText={setUrl}
+              onSubmitEditing={loadUrl}
+              placeholder="https://"
+              placeholderTextColor={Palette.muted3}
+              autoCapitalize="none"
+              autoCorrect={false}
+              accessibilityLabel="Image address"
+              style={[styles.input, styles.inputV2]}
+              testID="add-art-url"
+            />
+            <InlineButton label="Load" onPress={loadUrl} busy={busy === 'url'} />
+          </View>
+        </MoreOptions>
+        <Text style={styles.noteV2}>Only art you have the right to use. We keep a credited copy with your binder.</Text>
+      </ModalShell>
+    );
+  }
 
   return (
     <DialogCard title="Add art" onClose={onClose} maxWidth={560}>
@@ -176,4 +237,6 @@ const styles = StyleSheet.create({
   note: { flexShrink: 1, fontSize: FontSize.xs, color: Palette.muted2, lineHeight: 15 },
   error: { fontSize: FontSize.sm, color: Palette.danger, lineHeight: 17 },
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 4 },
+  inputV2: { height: 44, fontSize: FontSize.control },
+  noteV2: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted2 },
 });

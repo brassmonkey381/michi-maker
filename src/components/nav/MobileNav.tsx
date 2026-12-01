@@ -38,6 +38,11 @@ const BROWSE_DOCK = flag('browse-dock');
 
 /** MIC-017 side-nav: no glyphs, bigger text, bold section rules. Constant for the page load. */
 const PLAIN = flag('side-nav');
+/**
+ * MIC-086 ('dev'): the drawer stays its own container; its controls come up to the house rules:
+ * a 44 pt close and Home link, and section labels, tags and the ↗ at the 13 pt floor.
+ */
+const MODAL_SHELL = flag('modal-shell');
 import { navGroups, navHiddenOn, type NavItem } from '@/components/nav/navItems';
 
 export function MobileNav() {
@@ -196,7 +201,7 @@ export function MobileNav() {
                   accessibilityRole="link"
                   accessibilityLabel="Michi-Maker home"
                   testID="mobile-nav-home"
-                  style={({ pressed }) => [styles.headHome, pressed && styles.pressed]}>
+                  style={({ pressed }) => [styles.headHome, MODAL_SHELL && styles.v2Tap, pressed && styles.pressed]}>
                   <LogoMark size={22} />
                   <ThemedText type="smallBold" style={styles.headText}>
                     Michi-Maker
@@ -207,7 +212,8 @@ export function MobileNav() {
                   onPress={() => setOpen(false)}
                   accessibilityRole="button"
                   accessibilityLabel="Close the menu"
-                  hitSlop={10}
+                  hitSlop={MODAL_SHELL ? undefined : 10}
+                  style={MODAL_SHELL ? styles.v2Close : undefined}
                   testID="mobile-nav-close">
                   <ThemedText style={styles.close}>✕</ThemedText>
                 </Pressable>
@@ -243,7 +249,7 @@ function Group({
 }) {
   return (
     <View style={[styles.group, !first && styles.groupRuled, PLAIN && !first && styles.groupRuledPlain]}>
-      <ThemedText type="smallBold" themeColor={PLAIN ? undefined : 'textSecondary'} style={[styles.groupLabel, PLAIN && styles.groupLabelPlain]}>
+      <ThemedText type="smallBold" themeColor={PLAIN ? undefined : 'textSecondary'} style={[styles.groupLabel, PLAIN && styles.groupLabelPlain, MODAL_SHELL && styles.v2Label]}>
         {label.toUpperCase()}
       </ThemedText>
       {items.map((item) => {
@@ -269,8 +275,8 @@ function Group({
               style={[styles.itemText, PLAIN && styles.itemTextPlain, item.glow && styles.itemGlow]}>
               {busy ? 'Opening…' : item.label}
             </ThemedText>
-            {item.tag ? <ThemedText style={styles.tag}>{item.tag}</ThemedText> : null}
-            {item.external && !busy ? <ThemedText themeColor="textSecondary" style={styles.external}>↗</ThemedText> : null}
+            {item.tag ? <ThemedText style={[styles.tag, MODAL_SHELL && styles.v2Tag]}>{item.tag}</ThemedText> : null}
+            {item.external && !busy ? <ThemedText themeColor="textSecondary" style={[styles.external, MODAL_SHELL && styles.v2External]}>↗</ThemedText> : null}
             {item.glow ? <ThemedText style={[styles.itemText, styles.itemGlow, styles.chevron]}>›</ThemedText> : null}
           </Pressable>
         );
@@ -362,4 +368,10 @@ const styles = StyleSheet.create({
   external: { fontSize: FontSize.sm, marginLeft: 'auto', opacity: 0.7 },
   tag: { fontSize: 10, lineHeight: 14, fontWeight: Weight.bold, letterSpacing: 0.5, textTransform: 'uppercase', color: Palette.accent, backgroundColor: Palette.panel, borderRadius: Radius.pill, paddingHorizontal: 6, paddingVertical: 1, marginLeft: 6 },
   chevron: { marginLeft: 'auto' },
+  // MIC-086 ('modal-shell'): house-rule sizes for the drawer's own controls.
+  v2Tap: { minHeight: 44 },
+  v2Close: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: Radius.control },
+  v2Label: { fontSize: FontSize.label, lineHeight: 18 },
+  v2Tag: { fontSize: FontSize.label, lineHeight: 18 },
+  v2External: { fontSize: FontSize.label },
 });

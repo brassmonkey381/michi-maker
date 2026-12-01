@@ -30,6 +30,7 @@ import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import type { LimitCta } from '@/data/limitMessages';
 import { flag } from '@/lib/flags';
 import { UndoToast } from '@/components/ui/modal/ModalParts';
+import { ActionToast } from '@/components/ui/modal/parts/C';
 
 /** MIC-045 M6: every toast in the binder screens on the kit toast (one shell, four tones). */
 const KIT_TOASTS = flag('ui-overlays');
@@ -125,6 +126,17 @@ export function Toast({ spec, onDismiss, bottomInset = 0 }: { spec: ToastSpec | 
               <View style={styles.kitSlot}>
                 {MODAL_SHELL && spec.actionLabel === 'Undo' && spec.onAction && !spec.cta && !spec.link ? (
                   <UndoToast key={spec.id} message={spec.message} onUndo={spec.onAction} onClose={onDismiss} duration={DISMISS_MS[tone]} />
+                ) : MODAL_SHELL ? (
+                  // MIC-086 round 4: a toast stays a toast, but every action in it is a 44 pt tap.
+                  // Same actions, same order and the same dismiss clock (the effect above).
+                  <ActionToast
+                    key={spec.id}
+                    message={spec.message}
+                    kind={kind}
+                    actions={actions.slice(-2)}
+                    thumb={spec.thumbUri ? <Image source={{ uri: spec.thumbUri }} style={styles.kitThumb} contentFit="cover" /> : undefined}
+                    onClose={onDismiss}
+                  />
                 ) : (
                 <KitToast
                   key={spec.id}

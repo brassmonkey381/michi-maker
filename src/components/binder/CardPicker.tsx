@@ -13,6 +13,10 @@ import { DockRailFace, markDockOpened } from '@/components/binder/DockRailFace';
 import { useDockResize } from '@/components/binder/DockResizeHandle';
 import { CardBrowse } from '@/components/binder/CardBrowse';
 import { ThemedText } from '@/components/themed-text';
+import { DropdownSelect } from '@/components/ui/DropdownSelect';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, Field, InlineButton, Segmented } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
 import { THEME_FAMILIES, themeBackgroundDataUri } from '@/data/themeBackgrounds';
 import type { ArtAttribution } from '@/data/artworkLibrary';
 import type { DemoPage, DemoSlot } from '@/data/binderTypes';
@@ -24,6 +28,13 @@ import { Palette, Radius, Weight, FontSize } from '@/constants/theme';
 import { flatChip, sheet } from '@/constants/ui';
 import { cardPictureAction } from '@/lib/cardPicture';
 import { pickerPrimaryLabel, pickerSelectedCard, pickerTitle } from '@/data/pickerCopy';
+
+/**
+ * MIC-086 ('dev'): the narrow sheet on the one modal shell (a 44 pt ×, the shared Segmented for
+ * the tabs, 44 pt swatches and a Shape dropdown on Insert). The docked column is a column of the
+ * page, not a modal, and stays its own container.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 /** Tasteful tonal inserts for filling a pocket with negative space. */
 const INSERT_TONES: { label: string; color: string }[] = [
@@ -214,7 +225,11 @@ export function CardPicker({
   onToast,
   collapsed = false,
   onToggleCollapsed,
-}: CardPickerProps) {
+  shell = MODAL_SHELL,
+}: CardPickerProps & {
+  /** MIC-086: draw the narrow sheet on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
+}) {
   // Subscribe only while the sheet is open: the persistently-mounted picker must not
   // force the 9.87MB catalog fetch on binder-open. The background prefetch (BinderScreen)
   // warms the shared load-once promise; opening the sheet just subscribes to it.
@@ -373,7 +388,7 @@ export function CardPicker({
    * you can tap another pocket to retarget without closing anything. The bottom sheet stays on
    * narrow screens, where covering the page is the only honest option.
    */
-  const { width } = useWindowDimensions();
+  const { width, height: winH } = useWindowDimensions();
   // The draggable inner edge. Declared up here with the other hooks so its order never varies with
   // the docked / collapsed / modal branches below.
   const dockResize = useDockResize({
@@ -422,6 +437,59 @@ export function CardPicker({
     onPress: (c) => onPickCard(c.id, c),
   });
 
+  const cardBrowse = (
+    <CardBrowse
+      // The compact header (MIC-017): the editor's Add to pocket sheet gets it too.
+      compactHeader
+      // ONE BROWSE SESSION for the whole fill: the search, the filters and how far you
+        // have scrolled all survive moving to the next pocket, so the browser never throws
+        // away the pages it has already loaded (see the kit's onEndReached).
+        key="fill-session"
+      catalog={catalog}
+      selectedCardId={pickerSelectedCard(target, slot ?? undefined)}
+      // From the hand the sheet's main button says where the card goes (owner, 2026-11-12:
+      // it said Replace "<the pocket's card>" while adding to the hand).
+      cardActions={
+        toHand
+          ? (_card, b) => [
+              { key: 'place', kind: 'primary', label: (c: CatalogCard) => pickerPrimaryLabel('hand', c.id), onPress: (c: CatalogCard) => onPickCard(c.id, c) },
+              b.moreLikeThis,
+              b.lessLikeThis,
+              b.findSimilar,
+              b.viewSet,
+              b.viewIllustrator,
+              cardPictureAction('picker', onToast ?? (() => {})),
+            ].filter((a): a is CardAction => Boolean(a))
+          : undefined
+      }
+      onPickCard={onPickCard}
+      onPickVUnion={onPickVUnion}
+      onPickCards={onPickCards}
+      pickCardsActions={pickCardsActions}
+      dense={dense}
+      quickAction={quickPlace}
+      initialSimilar={initialSimilar}
+      paletteSeed={paletteSeed}
+      ownedIds={ownedIds}
+      onSimilarLocked={onSimilarLocked}
+      onThemeLocked={onThemeLocked}
+      moreCardActions={() => [cardPictureAction('picker', onToast ?? (() => {}))]}
+    />
+  );
+  const artworkPanel = (
+    <ArtworkPanel
+      armedId={armedSliceId ?? null}
+      onArm={onArmSlice ?? (() => {})}
+      onDragStart={onSliceDragStart ?? (() => {})}
+      onDrop={onSliceDrop ?? (() => {})}
+      onRemove={onRemoveSlice ?? (() => {})}
+      onNewSlice={onOpenStudio ?? (() => {})}
+      ghostOn={ghostOn}
+      ghostX={ghostX}
+      ghostY={ghostY}
+    />
+  );
+
   const body = (
     <>
       {/* THE WALKTHROUGH'S ONE LINE, when there is one. Inside `body` rather than in either
@@ -441,7 +509,7 @@ export function CardPicker({
           onPress={onDone}
           hitSlop={12}
           accessibilityRole="button"
-          style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}>
+          style={({ pressed }) => [styles.closeBtn, shell && v2.tap44, pressed && styles.closeBtnPressed]}>
           <Text style={styles.closeBtnText}>Close Card Browser</Text>
         </Pressable>
         {/* Collapse, borrowing the slice tray's idiom: one chevron, pointing the way the panel
@@ -452,7 +520,8 @@ export function CardPicker({
             hitSlop={10}
             accessibilityRole="button"
             accessibilityState={{ expanded: true }}
-            accessibilityLabel="Collapse the card search">
+            accessibilityLabel="Collapse the card search"
+            style={shell ? v2.tap44 : undefined}>
             <Text style={styles.chevron}>▸</Text>
           </Pressable>
         ) : null}
@@ -514,58 +583,12 @@ export function CardPicker({
         // group tiles. Remount per pocket so browse position / search / filters don't leak
         // between pockets — but in "keep adding" mode hold one browse so you can rattle
         // through a set filling pockets without it resetting.
-        <CardBrowse
-          // The compact header (MIC-017): the editor's Add to pocket sheet gets it too.
-          compactHeader
-          // ONE BROWSE SESSION for the whole fill: the search, the filters and how far you
-            // have scrolled all survive moving to the next pocket, so the browser never throws
-            // away the pages it has already loaded (see the kit's onEndReached).
-            key="fill-session"
-          catalog={catalog}
-          selectedCardId={pickerSelectedCard(target, slot ?? undefined)}
-          // From the hand the sheet's main button says where the card goes (owner, 2026-11-12:
-          // it said Replace "<the pocket's card>" while adding to the hand).
-          cardActions={
-            toHand
-              ? (_card, b) => [
-                  { key: 'place', kind: 'primary', label: (c: CatalogCard) => pickerPrimaryLabel('hand', c.id), onPress: (c: CatalogCard) => onPickCard(c.id, c) },
-                  b.moreLikeThis,
-                  b.lessLikeThis,
-                  b.findSimilar,
-                  b.viewSet,
-                  b.viewIllustrator,
-                  cardPictureAction('picker', onToast ?? (() => {})),
-                ].filter((a): a is CardAction => Boolean(a))
-              : undefined
-          }
-          onPickCard={onPickCard}
-          onPickVUnion={onPickVUnion}
-          onPickCards={onPickCards}
-          pickCardsActions={pickCardsActions}
-          dense={dense}
-          quickAction={quickPlace}
-          initialSimilar={initialSimilar}
-          paletteSeed={paletteSeed}
-          ownedIds={ownedIds}
-          onSimilarLocked={onSimilarLocked}
-          onThemeLocked={onThemeLocked}
-          moreCardActions={() => [cardPictureAction('picker', onToast ?? (() => {}))]}
-        />
+        cardBrowse
       ) : tab === 'artwork' ? (
         // THE TRAY, not the studio. This tab used to embed the whole Slice Studio, which put the
         // cutting tool where you go to PLACE art — and the studio cannot place anything. It saves
         // pieces; the tray is the only surface that can put one in a pocket. See ArtworkPanel.
-        <ArtworkPanel
-          armedId={armedSliceId ?? null}
-          onArm={onArmSlice ?? (() => {})}
-          onDragStart={onSliceDragStart ?? (() => {})}
-          onDrop={onSliceDrop ?? (() => {})}
-          onRemove={onRemoveSlice ?? (() => {})}
-          onNewSlice={onOpenStudio ?? (() => {})}
-          ghostOn={ghostOn}
-          ghostX={ghostX}
-          ghostY={ghostY}
-        />
+        artworkPanel
       ) : (
         <ScrollView
           style={styles.scrollFill}
@@ -576,6 +599,97 @@ export function CardPicker({
       )}
     </>
   );
+
+  if (shell && !docked) {
+    // The browser and the tray scroll themselves (a FlatList needs a bounded viewport), so they get
+    // a definite height inside the shell's body; the Insert tab scrolls with the body.
+    const paneH = Math.max(320, Math.round(winH * 0.86) - 190);
+    const shapeId = `${shape.rows}x${shape.cols}`;
+    return (
+      <ModalShell visible={visible} title={title} onClose={onDone} width={720} testID="card-picker-v2">
+        {banner}
+        {trayHead}
+        <Segmented<PickerTab> value={tab} options={TABS.map((t) => ({ value: t.id, label: t.label }))} onChange={selectTab} testID="card-picker-tabs" />
+        {tab === 'cards' ? (
+          <View style={{ height: paneH }}>{cardBrowse}</View>
+        ) : tab === 'artwork' ? (
+          <View style={{ height: paneH }}>{artworkPanel}</View>
+        ) : (
+          <>
+            <Field label="Shape">
+              <DropdownSelect
+                label="Shape"
+                caption={false}
+                value={shapeId}
+                // Only the shapes that fit from this pocket; the size is the real print size.
+                options={SHAPES.filter((sh) => fits(sh.rows, sh.cols) || is(sh.rows, sh.cols)).map((sh) => ({ id: `${sh.rows}x${sh.cols}`, label: sh.name, hint: sh.size }))}
+                onChange={(id) => {
+                  const [r, c] = id.split('x').map(Number);
+                  setShape({ rows: r, cols: c });
+                }}
+                testID="card-picker-shape"
+              />
+            </Field>
+            <Field label={`Tonal insert · ${sizeLabel}`}>
+              <View style={v2.swatches}>
+                {INSERT_TONES.map((tone) => {
+                  const active = slot?.type === 'insert' && slot.insertColor === tone.color;
+                  return (
+                    <Pressable
+                      key={tone.color}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${tone.label} insert`}
+                      accessibilityState={{ selected: active }}
+                      onPress={() => onPickInsert(tone.color, shape.rows, shape.cols)}
+                      style={({ pressed }) => [v2.tone, { backgroundColor: tone.color }, active && styles.insertSwatchActive, pressed && v2.pressed]}
+                    />
+                  );
+                })}
+              </View>
+            </Field>
+            {onPickPictureInsert ? (
+              <Field label={`Picture insert · ${sizeLabel}`}>
+                <View testID="insert-picture" style={v2.stack}>
+                  <ArtUploadButton
+                    onUploaded={(hosted) => {
+                      setInsertError(null);
+                      onPickPictureInsert(hosted, { sourceName: 'your upload', origin: 'upload' }, shape.rows, shape.cols);
+                    }}
+                    onError={setInsertError}
+                  />
+                  {insertError ? <Checklist items={[{ tone: 'warn', text: insertError }]} /> : null}
+                  <ArtistShelf surface="slot" onPick={(hosted, attribution) => onPickPictureInsert(hosted, attribution, shape.rows, shape.cols)} testID="insert-artists" />
+                </View>
+              </Field>
+            ) : null}
+            <Field
+              label={`Themed background · ${sizeLabel}`}
+              action={<InlineButton label={`Palette ${themePaletteIdx + 1}/${MAX_PALETTES}`} onPress={() => setThemePaletteIdx((i) => (i + 1) % MAX_PALETTES)} testID="card-picker-palette" />}>
+              <View style={v2.swatches}>
+                {THEME_FAMILIES.map((fam) => {
+                  const t = fam.themes[Math.min(themePaletteIdx, fam.themes.length - 1)];
+                  return (
+                    <Pressable
+                      key={fam.family}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${t.name} themed background, ${t.vibe}`}
+                      onPress={() => placeTheme(t.id)}
+                      style={({ pressed }) => [v2.theme, pressed && v2.pressed]}>
+                      <Image source={{ uri: themeBackgroundDataUri(t.id, { w: 80, h: 112, count: 5 }) }} style={v2.themeImg} contentFit="cover" />
+                      <Text style={v2.themeLabel} numberOfLines={1}>
+                        {t.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </Field>
+            <InlineButton label="Leave empty" onPress={onClear} testID="card-picker-clear" />
+          </>
+        )}
+      </ModalShell>
+    );
+  }
 
   if (docked) {
     // The Modal branch honours `visible` itself; a plain View has to be told. Rendering nothing —
@@ -758,4 +872,16 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 6,
   },
+});
+
+const v2 = StyleSheet.create({
+  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tone: { width: 44, height: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: Palette.swatchBorder },
+  pressed: { opacity: 0.7 },
+  stack: { gap: 8 },
+  theme: { width: 64, minHeight: 44, alignItems: 'center', gap: 4 },
+  themeImg: { width: 56, height: 72, borderRadius: 7, borderWidth: 1, borderColor: Palette.swatchBorder, backgroundColor: Palette.panel },
+  themeLabel: { fontSize: FontSize.label, color: Palette.muted2, maxWidth: 64 },
+  /** The docked column's Close and collapse chevron, at 44 pt (house rule) on ?dev=1. */
+  tap44: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
 });

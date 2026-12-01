@@ -23,6 +23,11 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import type { FillSheetPdf } from '@/data/placeholderPdf';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the preview on the one modal shell (a × and a sheet on a phone), its buy button in the footer. */
+const MODAL_SHELL = flag('modal-shell');
 
 /** The little of pdf.js this uses. */
 interface PdfJs {
@@ -88,6 +93,7 @@ export function PrintPreview({
   error,
   footer,
   onClose,
+  shell = MODAL_SHELL,
 }: {
   /** The preview files from the builder, or null while they are being built. */
   files: FillSheetPdf[] | null;
@@ -98,6 +104,8 @@ export function PrintPreview({
   /** What goes under the sheets: the way to buy the real thing. */
   footer?: React.ReactNode;
   onClose: () => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
   const [sheets, setSheets] = useState<SheetImage[]>([]);
   const [drawing, setDrawing] = useState(false);
@@ -157,6 +165,67 @@ export function PrintPreview({
 
   const problem = error ?? drawError;
   const working = preparing || drawing;
+
+  const sheetList = (
+    <>
+      {sheets.map((s, i) => {
+        const heading = i === 0 || sheets[i - 1].section !== s.section ? SECTION_LABEL[s.section] : null;
+        return (
+          <View key={s.key} style={styles.sheetWrap}>
+            {heading ? (
+              <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+                {heading}
+              </ThemedText>
+            ) : null}
+            <img
+              src={s.url}
+              alt={`${SECTION_LABEL[s.section]}, sheet ${s.n} (watermarked preview)`}
+              draggable={false}
+              onContextMenu={(e) => e.preventDefault()}
+              style={{
+                width: '100%',
+                height: 'auto',
+                display: 'block',
+                borderRadius: 6,
+                boxShadow: '0 2px 12px rgba(0,0,0,0.18)',
+                pointerEvents: 'none',
+                userSelect: 'none',
+              }}
+            />
+          </View>
+        );
+      })}
+      {working ? (
+        <View style={styles.center}>
+          <ActivityIndicator />
+          <ThemedText type="small" themeColor="textSecondary">
+            {preparing ? 'Laying out your sheets…' : 'Drawing the next sheet…'}
+          </ThemedText>
+        </View>
+      ) : null}
+      {problem ? (
+        <ThemedText type="small" style={styles.error}>
+          {problem}
+        </ThemedText>
+      ) : null}
+    </>
+  );
+
+  if (shell) {
+    return (
+      <ModalShell
+        title="Preview your print"
+        subtitle="The watermark and softer art are only on this preview."
+        onClose={onClose}
+        width={760}
+        testID="print-preview-v2"
+        footer={footer ? <View style={styles.v2Foot}>{footer}</View> : undefined}>
+        <View style={styles.v2Sheets} testID="print-preview-sheets">
+          {sheetList}
+        </View>
+      </ModalShell>
+    );
+  }
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -239,5 +308,7 @@ const styles = StyleSheet.create({
   sectionLabel: { marginTop: Spacing.one },
   center: { alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.four },
   error: { color: Palette.danger },
+  v2Sheets: { gap: Spacing.three },
+  v2Foot: { flex: 1, alignItems: 'flex-end' },
   footer: { padding: Spacing.four, paddingTop: Spacing.three, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Palette.hairline, gap: Spacing.two },
 });

@@ -153,6 +153,8 @@ export function PrintPlaceholdersSheet({
   //  'buy'    → leave for Stripe checkout (the BINDER_PDF_PRICE unlock)
   //  'pool'   → yearly subscriber releases the whole year's prints at once (IRREVERSIBLE)
   const [confirming, setConfirming] = useState<null | 'credit' | 'spend' | 'buy' | 'pool'>(null);
+  /** MIC-086 round 3: the free-code line stays folded behind a small 'Have a code?' link. */
+  const [codeOpen, setCodeOpen] = useState(false);
   // Where this binder's printed/purchased VERSIONS stand (subscribers archive credit prints the
   // same way purchases archive spends, so both get free re-downloads); null while resolving.
   const [pStatus, setPStatus] = useState<PurchaseStatus | null>(null);
@@ -601,16 +603,16 @@ export function PrintPlaceholdersSheet({
     type Plan = { primary?: ModalAction; price?: { text: string; amount: string }; note?: string; extra?: 'trial' | 'code' | 'pool' };
     const plan: Plan = (() => {
       if (!ready || empty) return {};
-      if (versionPaidFor) return { primary: { label: `Download ${sheetWord}`, onPress: () => void download(), disabled: noFile, testID: 'print-v2-primary' }, price: { text: 'You already printed this version. Re-downloads are free.', amount: 'Free' } };
+      if (versionPaidFor) return { primary: { label: `Download ${sheetWord}`, onPress: () => void download(), disabled: noFile, testID: 'print-v2-primary' }, price: { text: 'Already yours · re-downloads free', amount: 'Free' } };
       if (purchased && pState === null) return { primary: { label: 'Checking your unlock', onPress: () => {}, busy: true } };
       if (purchased && pState === 'unspent')
-        return { primary: { label: `Download ${sheetWord}`, onPress: () => setConfirming('spend'), disabled: noFile, testID: 'print-v2-primary' }, price: { text: 'Your unlock covers this binder as it is now.', amount: 'Paid' } };
-      if (hasFullPrint && !metered) return { primary: { label: `Download ${sheetWord}`, onPress: () => void download(), disabled: noFile, testID: 'print-v2-primary' }, price: { text: 'Included in your plan.', amount: 'Free' } };
+        return { primary: { label: `Download ${sheetWord}`, onPress: () => setConfirming('spend'), disabled: noFile, testID: 'print-v2-primary' }, price: { text: 'Your unlock covers this version', amount: 'Paid' } };
+      if (hasFullPrint && !metered) return { primary: { label: `Download ${sheetWord}`, onPress: () => void download(), disabled: noFile, testID: 'print-v2-primary' }, price: { text: 'Included in your plan', amount: 'Free' } };
       if (hasFullPrint && printsUsed === null) return { primary: { label: 'Checking your prints', onPress: () => {}, busy: true } };
       if (hasFullPrint && creditsLeft > 0)
         return {
           primary: { label: `Download ${sheetWord}`, onPress: () => setConfirming('credit'), disabled: noFile, testID: 'print-v2-primary' },
-          price: { text: `Uses 1 of your included prints (${creditsLeft} of ${allocation} left ${periodWord}).`, amount: 'Free' },
+          price: { text: `1 included print · ${creditsLeft} of ${allocation} left`, amount: 'Free' },
           extra: poolOffer.state === 'available' ? 'pool' : undefined,
         };
       if (hasFullPrint) {
@@ -633,7 +635,7 @@ export function PrintPlaceholdersSheet({
           extra: 'code',
         };
       if (CHECKOUT_OPEN)
-        return { primary: { label: `Unlock · ${BINDER_PDF_PRICE}`, onPress: () => setConfirming('buy'), busy: buying, testID: 'print-v2-primary' }, price: { text: 'One time. This version is yours to download forever.', amount: BINDER_PDF_PRICE }, extra: 'trial' };
+        return { primary: { label: `Unlock · ${BINDER_PDF_PRICE}`, onPress: () => setConfirming('buy'), busy: buying, testID: 'print-v2-primary' }, price: { text: 'One time · yours to keep', amount: BINDER_PDF_PRICE }, extra: 'trial' };
       return { note: `The print-ready PDF is ${BINDER_PDF_PRICE} a binder. Purchases aren’t open quite yet.` };
     })();
     // The confirm step takes the footer: Cancel on the left, the named spend on the right.
@@ -707,14 +709,20 @@ export function PrintPlaceholdersSheet({
                   {plan.extra === 'trial' ? (
                     <TrialCta message={`New here? ${TRIAL_CTA_TEXT} and print this binder.`} surface="print_gate" onImpression={markOfferShown} onBeforeStart={markTrialStarted} />
                   ) : null}
-                  {plan.extra === 'trial' || plan.extra === 'code' ? <PrintCodeNote /> : null}
+                  {plan.extra === 'trial' || plan.extra === 'code' ? (
+                    codeOpen ? (
+                      <Text style={pv.hint} testID="print-v2-code-note">Enter it at checkout under “Add promotion code”. The total goes to $0.00.</Text>
+                    ) : (
+                      <InlineButton label="Have a code?" onPress={() => setCodeOpen(true)} testID="print-v2-code" />
+                    )
+                  ) : null}
                   {allowance.error ? <Text style={pv.hint}>{allowance.error}</Text> : null}
                 </>
               )}
               {error ? <Text style={[pv.hint, pv.bad]}>{error}</Text> : null}
 
               {versions.length > 0 ? (
-                <Field label="Your printed versions" hint="Each one downloads again free, forever.">
+                <Field label="Your printed versions · free to re-download">
                   <PickerList
                     rows={versions.map((v) => {
                       const isBusy = archBusyPath != null && archBusyPath === (v.pdfPath ?? 'pending');
@@ -742,10 +750,8 @@ export function PrintPlaceholdersSheet({
                   </Field>
                 ) : null}
                 {fileList.length ? (
-                  <Field label={fileList.length === 1 ? 'The download: 1 PDF' : `The download: ${fileList.length} PDFs in one zip`}>
-                    {fileList.map((f) => (
-                      <Text key={f.section} style={pv.hint}>{`${f.name} · ${f.size}${f.paper ? `, ${f.paper}` : ''}`}</Text>
-                    ))}
+                  <Field label="The download">
+                    <Text style={pv.hint} numberOfLines={1}>{downloadSummary}</Text>
                   </Field>
                 ) : null}
                 {cutWarnings.length ? (
@@ -766,7 +772,7 @@ export function PrintPlaceholdersSheet({
                     }}
                   />
                 ) : null}
-                <Text style={pv.hint}>Made on your device from art you supplied, for your own collection. The rights to that art are yours to hold.</Text>
+                <Text style={pv.foot}>Made on your device, for your own collection.</Text>
               </MoreOptions>
             </>
           )}
@@ -1463,6 +1469,7 @@ const pv = StyleSheet.create({
   tiltL: { transform: [{ rotate: '-5deg' }, { translateY: 4 }], opacity: 0.9 },
   tiltR: { transform: [{ rotate: '5deg' }, { translateY: 4 }], opacity: 0.9 },
   hint: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
+  foot: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted, fontStyle: 'italic' },
   bad: { color: Palette.danger },
   confirm: { gap: Spacing.one, padding: Spacing.three, borderRadius: Radius.lg, borderWidth: 1, borderColor: Palette.accent, backgroundColor: Palette.selectionSoft },
   confirmTitle: { fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },

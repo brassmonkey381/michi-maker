@@ -13,6 +13,8 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { CodeChips, Lede } from '@/components/ui/modal/parts/C';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { syncPrintCodes } from '@/data/checkout';
 import { HOLIDAY_CTA_LABEL, holidayActive, holidayPopupVariant } from '@/data/holiday';
@@ -22,8 +24,12 @@ import { useTier } from '@/hooks/use-tier';
 import { useTrial } from '@/hooks/use-trial';
 import { track } from '@/lib/analytics';
 import { hadCheckoutReturn } from '@/lib/checkoutReturn';
+import { flag } from '@/lib/flags';
 import { endTurn, takeTurn } from '@/lib/promptQueue';
 import { useAuth } from '@/store/auth';
+
+/** MIC-086 ('dev'): the holiday note on the one modal shell (pill primary, "Maybe later" secondary). */
+const MODAL_SHELL = flag('modal-shell');
 
 const SEEN_KEY = 'michi.holiday2026.popup';
 const TURN = 'holiday-popup';
@@ -61,12 +67,50 @@ export function HolidayPopupView({
   codes,
   onPrimary,
   onClose,
+  shell = MODAL_SHELL,
 }: {
   variant: HolidayPopupVariant;
   codes: string[];
   onPrimary: () => void;
   onClose: () => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
+  if (shell) {
+    return (
+      <ModalShell
+        title={variant === 'thanks' ? 'Thank you' : 'Happy Holidays!'}
+        subtitle={variant === 'thanks' ? 'You keep Michi running' : 'Thank you for building with us'}
+        onClose={onClose}
+        width={420}
+        testID={`holiday-popup-${variant}`}
+        secondary={{ label: 'Maybe later', onPress: onClose, testID: 'holiday-popup-later' }}
+        primary={{ label: variant === 'thanks' ? 'See my codes' : HOLIDAY_CTA_LABEL, onPress: onPrimary, testID: 'holiday-popup-primary' }}>
+        {variant === 'thanks' ? (
+          <>
+            <Lede>
+              A special thank you for being a paid subscriber. Here are two free binder print codes, good for a year. Use
+              them yourself or give one to a friend.
+            </Lede>
+            {codes.length ? <CodeChips codes={codes} /> : <Lede>Your codes are on the &quot;Invite Friends&quot; page.</Lede>}
+            {THANKS_LINES.map((l) => (
+              <Lede key={l}>{l}</Lede>
+            ))}
+            <Lede>
+              In a binder&apos;s print sheet, press &quot;Unlock this binder&quot;, then enter a code under &quot;Add
+              promotion code&quot; at checkout.
+            </Lede>
+          </>
+        ) : (
+          <Lede>
+            This community made Michi what it is. Here&apos;s a little something back:{' '}
+            <Text style={styles.strongInk}>PRO is free until Jan 1.</Text> Start the free trial and keep PRO through the
+            holidays.
+          </Lede>
+        )}
+      </ModalShell>
+    );
+  }
   return (
     <DialogCard title={variant === 'thanks' ? 'Thank you' : 'Happy Holidays!'} onClose={onClose} maxWidth={420}>
       <View style={styles.body} testID={`holiday-popup-${variant}`}>
@@ -193,6 +237,7 @@ const styles = StyleSheet.create({
   body: { gap: Spacing.two },
   head: { fontSize: FontSize.lg, fontWeight: Weight.bold, color: Palette.ink },
   strong: { fontWeight: Weight.bold },
+  strongInk: { fontWeight: Weight.bold, color: Palette.ink },
   codes: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   code: {
     fontSize: 20,

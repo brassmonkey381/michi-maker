@@ -40,6 +40,14 @@ import { IconBtn, Seg } from '@/components/binder/StudioControls';
 import { hasMoreSliceShapes, shapeKey, shapeLabel, visibleSliceShapes } from '@/data/sliceShapes';
 import { TIER_LIMITS } from '@/data/tiers';
 import { TRIAL_DAYS_TEXT } from '@/data/trialLength';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 ('dev'): the studio stays a full-screen container; its own buttons come up to 44 pt and
+ * its small text to 13 pt. "Controls & shortcuts" moves onto the one modal shell.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 const CARD_ASPECT = 88 / 63;
 
@@ -1116,7 +1124,7 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
       onPress={() => setGuideOpen(true)}
       hitSlop={10}
       accessibilityLabel="Controls & shortcuts"
-      style={styles.helpBtn}>
+      style={[styles.helpBtn, MODAL_SHELL && v2.helpBtn]}>
       <Text style={styles.helpBtnText}>?</Text>
     </Pressable>
   );
@@ -1125,12 +1133,12 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
   const saveBtn = onPlace ? (
     <View style={styles.actionPair}>
       <Pressable onPress={saveSlices} hitSlop={10} disabled={actionOff}>
-        <View style={[styles.trayBtn, actionOff && styles.disabled]}>
+        <View style={[styles.trayBtn, MODAL_SHELL && v2.tap, actionOff && styles.disabled]}>
           <Text style={styles.trayBtnText}>Save to tray</Text>
         </View>
       </Pressable>
       <Pressable onPress={placePieces} hitSlop={10} disabled={actionOff} testID="studio-place">
-        <View style={[styles.placeBtn, actionOff && styles.disabled]}>
+        <View style={[styles.placeBtn, MODAL_SHELL && v2.tap, actionOff && styles.disabled]}>
           <Text style={styles.placeBtnText}>
             {hasImage && panels.length > 1 ? `Place ${panels.length} ${pieceWord}` : replacing ? 'Apply to pocket' : 'Place on page'}
           </Text>
@@ -1139,7 +1147,7 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
     </View>
   ) : (
     <Pressable onPress={saveSlices} hitSlop={10} disabled={actionOff}>
-      <View style={[styles.placeBtn, actionOff && styles.disabled]}>
+      <View style={[styles.placeBtn, MODAL_SHELL && v2.tap, actionOff && styles.disabled]}>
         <Text style={styles.placeBtnText}>
           Save to tray{hasImage && panels.length ? ` (${panels.length})` : ''}
         </Text>
@@ -1154,7 +1162,7 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
             live at the top of the left controls column (see studioActions below). */}
         {!embedded ? (
           <View style={styles.header}>
-            <Pressable onPress={onClose} hitSlop={10}>
+            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" style={MODAL_SHELL ? v2.tap : undefined}>
               <Text style={styles.headerAction}>Close</Text>
             </Pressable>
             <View style={styles.headerRight}>
@@ -1221,7 +1229,7 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
           {!showSource ? (
             <Pressable
               onPress={() => setSourceOpen(true)}
-              style={({ pressed }) => [styles.sourceReopen, pressed && styles.pressed]}>
+              style={({ pressed }) => [styles.sourceReopen, MODAL_SHELL && v2.tap, pressed && styles.pressed]}>
               <Text style={styles.sourceReopenText}>▸ Bring in other art, or credit this one</Text>
             </Pressable>
           ) : null}
@@ -1238,7 +1246,7 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
                 onUploaded={(url) => loadImage(url, { sourceName: 'your upload', origin: 'upload' })}
                 onError={setImportError}
               />
-              <Text style={styles.tileSubOut}>A picture of your own</Text>
+              <Text style={[styles.tileSubOut, MODAL_SHELL && v2.text]}>A picture of your own</Text>
             </View>
             <Tile title={stockOpen ? 'Free photos ▴' : 'Free photos'} sub="Pexels and Pixabay" onPress={() => setStockOpen((v) => !v)} testID="studio-src-find" />
           </View>
@@ -1284,31 +1292,31 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
           ) : null}
 
           {/* One line on rights: the credit fields below carry the rest once a picture is in. */}
-          <Text style={styles.attribHint}>Only art you have the right to use. We keep a copy with your binder, credited.</Text>
+          <Text style={[styles.attribHint, MODAL_SHELL && v2.text]}>Only art you have the right to use. We keep a copy with your binder, credited.</Text>
 
           {importing ? (
             <View style={styles.importRow}>
               <ActivityIndicator />
-              <Text style={styles.attribHint}>Saving your image to your account…</Text>
+              <Text style={[styles.attribHint, MODAL_SHELL && v2.text]}>Saving your image to your account…</Text>
             </View>
           ) : null}
-          {importError ? <Text style={styles.importError}>{importError}</Text> : null}
+          {importError ? <Text style={[styles.importError, MODAL_SHELL && v2.text]}>{importError}</Text> : null}
 
           {/* Provenance status for the loaded image. Imported art is shareable since the
               2026-08-26 loosening (it is re-hosted and credited); the note carries the
               responsibility line instead of a PRIVATE block. */}
           {hasImage && origin === 'external' ? (
-            <Text style={styles.attribHint}>
+            <Text style={[styles.attribHint, MODAL_SHELL && v2.text]}>
               Imported from a link. A copy is saved to your account and this can go in binders you
               share, with its credit shown. Make sure you have the rights, you are responsible for
               what you share.
             </Text>
           ) : hasImage && origin === 'upload' ? (
-            <Text style={styles.attribHint}>
+            <Text style={[styles.attribHint, MODAL_SHELL && v2.text]}>
               Your upload, this can go in binders you share, once you confirm you have the rights.
             </Text>
           ) : hasImage && origin === 'card' ? (
-            <Text style={styles.attribHint}>
+            <Text style={[styles.attribHint, MODAL_SHELL && v2.text]}>
               Official card art from the catalog, placed before 2026-11-05. It shows in binders you
               share, the same as the whole card, and prints as a labelled placeholder.
             </Text>
@@ -1351,7 +1359,7 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
                   case now); once open it wraps rather than scrolls, a hidden shape is one nobody
                   finds. */}
               {!cutOpen && rows * cols === 1 ? (
-                <Pressable onPress={() => setCutOpen(true)} hitSlop={6} style={styles.cutLink} testID="studio-cut-open">
+                <Pressable onPress={() => setCutOpen(true)} hitSlop={6} style={[styles.cutLink, MODAL_SHELL && v2.tap]} testID="studio-cut-open">
                   <Text style={styles.cutLinkText}>Cut into pieces ▸</Text>
                 </Pressable>
               ) : (
@@ -1409,7 +1417,7 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
                 />
                 <IconBtn label="⟲" onPress={() => rotate(-1)} disabled={!natural} />
                 <IconBtn label="⟳" onPress={() => rotate(1)} disabled={!natural} />
-                {rot !== 0 ? <Text style={styles.rotDeg}>{rot}°</Text> : null}
+                {rot !== 0 ? <Text style={[styles.rotDeg, MODAL_SHELL && v2.text]}>{rot}°</Text> : null}
                 <IconBtn label="↔" onPress={() => setFlipH((v) => !v)} active={flipH} />
                 <IconBtn label="↕" onPress={() => setFlipV((v) => !v)} active={flipV} />
                 {/* On by default. It only ever bends the last few pixels, so it costs nothing
@@ -1436,7 +1444,7 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
 
           {/* Interaction hint — lives with the controls (left), not over the canvas. */}
           {hasImage ? (
-            <Text style={styles.hint}>
+            <Text style={[styles.hint, MODAL_SHELL && v2.text]}>
               Drag to pan · scroll or pinch to zoom (⌘/Ctrl for fine, Shift for coarse) · click a
               piece to select · hold (or ⌘/Ctrl-click) to select more · ⌘/Ctrl-Z undoes
               {snap ? ' · edges snap to the pockets' : ''}
@@ -1455,7 +1463,7 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
                 <Text style={styles.emptyTitle}>Bring in some art</Text>
                 <Text style={styles.emptySub}>Upload a picture, or paste a URL to begin.</Text>
                 {Platform.OS === 'web' ? (
-                  <Text style={styles.emptyDrag}>…or drag an image straight onto this window.</Text>
+                  <Text style={[styles.emptyDrag, MODAL_SHELL && v2.text]}>…or drag an image straight onto this window.</Text>
                 ) : null}
               </View>
             ) : (
@@ -1570,7 +1578,19 @@ export const SliceStudio = forwardRef<SliceStudioHandle, SliceStudioProps>(funct
           </View>
         ) : null}
 
-        {guideOpen ? (
+        {guideOpen && MODAL_SHELL ? (
+          <ModalShell title="Controls & shortcuts" onClose={() => setGuideOpen(false)} width={520} testID="studio-guide-v2">
+            <View style={v2.guide}>
+              {GUIDE.map((g) => (
+                <View key={g.keys} style={v2.guideRow}>
+                  <Text style={v2.guideKeys}>{g.keys}</Text>
+                  <Text style={v2.guideAction}>{g.action}</Text>
+                </View>
+              ))}
+            </View>
+            {Platform.OS !== 'web' ? <Text style={v2.guideNote}>Keyboard shortcuts are web-only. Use the buttons on touch.</Text> : null}
+          </ModalShell>
+        ) : guideOpen ? (
           <Modal visible transparent animationType="fade" onRequestClose={() => setGuideOpen(false)}>
             <View style={sheet.dialogBackdrop}>
               <Pressable style={StyleSheet.absoluteFill} onPress={() => setGuideOpen(false)} />
@@ -1632,6 +1652,7 @@ function Btn({
       disabled={disabled}
       style={({ pressed }) => [
         styles.btn,
+        MODAL_SHELL && v2.tap,
         kind === 'primary' && styles.btnPrimary,
         pressed && styles.pressed,
         disabled && styles.disabled,
@@ -1650,7 +1671,7 @@ function Tile({ title, sub, onPress, primary = false, testID }: { title: string;
       testID={testID}
       style={({ pressed }) => [styles.tile, primary && styles.tilePrimary, pressed && styles.pressed]}>
       <Text style={[styles.tileTitle, primary && styles.tileTitlePrimary]}>{title}</Text>
-      <Text style={[styles.tileSub, primary && styles.tileSubPrimary]}>{sub}</Text>
+      <Text style={[styles.tileSub, MODAL_SHELL && v2.text, primary && styles.tileSubPrimary]}>{sub}</Text>
     </Pressable>
   );
 }
@@ -1658,7 +1679,7 @@ function Tile({ title, sub, onPress, primary = false, testID }: { title: string;
 /** A quiet text-only action (Reset / Save / Clear). */
 function Ghost({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} hitSlop={6} style={({ pressed }) => [styles.ghostBtn, pressed && styles.pressed]}>
+    <Pressable onPress={onPress} hitSlop={6} style={({ pressed }) => [styles.ghostBtn, MODAL_SHELL && v2.tap, pressed && styles.pressed]}>
       <Text style={styles.ghostText}>{label}</Text>
     </Pressable>
   );
@@ -1918,4 +1939,16 @@ const styles = StyleSheet.create({
     borderStyle: 'dashed',
   },
   dropOverlayText: { color: Palette.white, fontSize: FontSize.h2, fontWeight: Weight.bold },
+});
+
+/** MIC-086 ('dev'): the house rules on the studio's own controls (44 pt taps, 13 pt text). */
+const v2 = StyleSheet.create({
+  tap: { minHeight: 44, justifyContent: 'center' },
+  helpBtn: { width: 44, height: 44 },
+  text: { fontSize: FontSize.label, lineHeight: 18 },
+  guide: { gap: 10 },
+  guideRow: { flexDirection: 'row', gap: 12, alignItems: 'baseline' },
+  guideKeys: { width: 150, fontSize: FontSize.label, lineHeight: 20, fontWeight: Weight.bold, color: Palette.accent },
+  guideAction: { flex: 1, fontSize: FontSize.body, lineHeight: 20, color: Palette.ink2 },
+  guideNote: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
 });

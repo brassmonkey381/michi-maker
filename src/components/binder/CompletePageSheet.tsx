@@ -23,6 +23,8 @@ import { CapGateOffer } from '@/components/monetization/CapGateOffer';
 import { LogoLoader } from '@/components/brand/LogoLoader';
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { flag } from '@/lib/flags';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { occupiedCells, type DemoPage } from '@/data/binderTypes';
 import { fetchCompleteCandidates, fetchPageCards, guestProviders } from '@/data/guestFill';
@@ -39,6 +41,9 @@ import { track } from '@/lib/analytics';
 import { themeFill } from '@/lib/themeFill';
 import { useLanguagePref } from '@/store/languagePref';
 
+/** MIC-086 ('dev'): the previews on the one modal shell; tapping a preview still places it. */
+const MODAL_SHELL = flag('modal-shell');
+
 type FillPreview = { method: CompleteMethod; placements: ComposePlacement[] | null; failed?: boolean };
 
 export function CompletePageSheet({
@@ -50,7 +55,10 @@ export function CompletePageSheet({
   onTasted,
   hand,
   handHas,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   /** MIC-017 hand: deal this many cards to the hand instead of filling the empty pockets. */
   hand?: number;
   /** Cards already in the hand: left out, so each fill's count is what actually lands. */
@@ -175,6 +183,83 @@ export function CompletePageSheet({
     onClose();
   };
 
+  if (shell) {
+    // Same states in the same order: the guest's spent fill, loading, nothing to read, the previews.
+    const softGate = !!hand && !guest && COMPLETE_METHODS.some((m) => methods.includes(m.key) && SERVER.includes(m.key) && !serverFills);
+    return (
+      <ModalShell
+        visible={visible}
+        title={hand ? 'Deal cards to your hand' : 'Complete this page'}
+        subtitle={hand ? `Tap a fill to deal up to ${hand} cards.` : 'Tap a fill. Undo takes the new cards out.'}
+        onClose={onClose}
+        width={640}
+        testID="complete-page-v2">
+        {guest && !guestFillOpen ? (
+          <SignInPerk surface="complete_wall" message={guestTasteWall('fillPage')} />
+        ) : !cat ? (
+          <View style={styles.loading}>
+            <LogoLoader />
+          </View>
+        ) : !methods.length ? (
+          <Text style={v2.empty}>{empties ? 'Place a card first; the page needs something to read.' : 'The page is full. Clear a pocket or two first.'}</Text>
+        ) : (
+          <View style={styles.grid}>
+            {COMPLETE_METHODS.filter((m) => methods.includes(m.key)).map((m) => {
+              const p = shown?.get(m.key);
+              // A guest's one fill covers the server fills too: no lock, no pill, no PRO.
+              const locked = SERVER.includes(m.key) && !serverFills && !guest;
+              const ready = !!p?.placements;
+              const count = p?.placements?.length ?? 0;
+              const none = ready && count === 0 && !locked;
+              const partial = !hand && ready && count > 0 && count < empties;
+              const desc = locked
+                ? m.key === 'palette' ? m.description : m.key === 'theme' ? 'The scene these cards share, for the whole page.' : 'Find Similar, for the whole page at once.'
+                : none ? (p?.failed ? 'Could not reach the server.' : m.key === 'theme' ? 'No scene two of these cards share.' : 'Nothing found for this page.') : m.description;
+              return (
+                <Pressable
+                  key={m.key}
+                  disabled={(!ready && !locked) || (locked && !!hand)}
+                  onPress={() => (locked ? onSimilarLocked?.() : none ? undefined : pick(m.key, p!.placements!))}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${m.label}. ${desc}`}
+                  testID={`complete-${m.key}`}
+                  style={({ pressed }) => [styles.card, v2.card, pressed && styles.pressed, none && styles.dimmed]}>
+                  {hand ? <HandPreview placements={p?.placements ?? []} pending={!ready} veiled={locked} v2 /> : <Preview page={page} placements={p?.placements ?? []} pending={!ready && !locked} />}
+                  <View style={styles.titleRow}>
+                    <Text style={v2.title} numberOfLines={1}>
+                      {m.label}
+                    </Text>
+                    {partial ? <Text style={v2.count}>{`${count} of ${empties}`}</Text> : null}
+                    {locked && !hand ? (
+                      <View style={styles.proPill}>
+                        <Text style={v2.pro}>PRO</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={v2.desc} numberOfLines={2}>
+                    {desc}
+                  </Text>
+                </Pressable>
+              );
+            })}
+            {softGate ? (
+              // Option C's soft card (owner, 2026-11-11): the trial CTA, reused.
+              <View style={[styles.card, styles.softCard]} testID="suggest-gate">
+                <Text style={v2.title}>Keep the ideas coming</Text>
+                <CapGateOffer
+                  message="Theme, look-alike and palette ideas are part of PRO. Deal by type, artist and lines stays free."
+                  trialMessage={`${TRIAL_CTA_TEXT} and deal these ideas any time. Deal by type, artist and lines stays free.`}
+                  surface="suggest_gate"
+                  onBeforePress={onClose}
+                />
+              </View>
+            ) : null}
+          </View>
+        )}
+      </ModalShell>
+    );
+  }
+
   return (
     <DialogCard visible={visible} title={hand ? 'Deal cards to your hand' : 'Complete this page'} onClose={onClose} maxWidth={640} scroll={false}>
       <ThemedText type="small" themeColor="textSecondary" style={styles.lede}>
@@ -254,6 +339,15 @@ export function CompletePageSheet({
   );
 }
 
+const v2 = StyleSheet.create({
+  empty: { fontSize: FontSize.body, lineHeight: 20, color: Palette.muted, paddingVertical: Spacing.three },
+  card: { minHeight: 44, flexBasis: 260 },
+  title: { flexShrink: 1, fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },
+  count: { fontSize: FontSize.label, color: Palette.muted },
+  pro: { fontSize: FontSize.label, fontWeight: Weight.bold, color: Palette.accentText },
+  desc: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
+});
+
 /** The hand's Suggest: theme, similarity and palette only (the Deal buttons do type, artist, lines). */
 const HAND_SUGGEST: readonly CompleteMethod[] = ['theme', 'similar', 'palette'];
 
@@ -261,7 +355,7 @@ const HAND_SUGGEST: readonly CompleteMethod[] = ['theme', 'similar', 'palette'];
  * THE HAND'S PREVIEW (owner, 2026-11-11: Suggest "should not show the original cards from the
  * card page"): only the cards this fill would deal, up to twelve.
  */
-function HandPreview({ placements, pending, veiled }: { placements: readonly ComposePlacement[]; pending: boolean; veiled?: boolean }) {
+function HandPreview({ placements, pending, veiled, v2: big }: { placements: readonly ComposePlacement[]; pending: boolean; veiled?: boolean; v2?: boolean }) {
   const ids = placements.map((p) => p.cardId).filter((id): id is string => !!id).slice(0, 12);
   const cells = pending ? Array.from({ length: 6 }, () => '') : ids;
   return (
@@ -278,7 +372,7 @@ function HandPreview({ placements, pending, veiled }: { placements: readonly Com
       ))}
       {veiled ? (
         <View style={styles.veilPill} pointerEvents="none" testID="suggest-pro-pill">
-          <Text style={styles.proPillText}>PRO</Text>
+          <Text style={big ? v2.pro : styles.proPillText}>PRO</Text>
         </View>
       ) : null}
     </View>

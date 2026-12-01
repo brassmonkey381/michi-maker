@@ -20,6 +20,12 @@ import { useOwnedCopies } from '@/hooks/use-owned-copies';
 import { track } from '@/lib/analytics';
 import { useAuth } from '@/store/auth';
 import { useBinders } from '@/store/binders';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, PriceLine } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the pull list on the one modal shell. */
+const MODAL_SHELL = flag('modal-shell');
 
 const TINT = '#e8effd';
 const TINT_INK = '#1d4ed8';
@@ -101,6 +107,7 @@ export function PullListView({
   error,
   onMake,
   onClose,
+  shell = MODAL_SHELL,
 }: {
   title: string;
   plan: PullPlan | null;
@@ -110,7 +117,59 @@ export function PullListView({
   error: string | null;
   onMake: () => void;
   onClose: () => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
+  if (shell) {
+    const primary =
+      plan && !saved
+        ? { label: busy ? 'Saving…' : 'Make the pull list', onPress: onMake, busy, disabled: plan.items.length === 0, testID: 'pull-make' }
+        : saved && BIBO_PULL_LINK_LIVE
+          ? { label: 'Open in BiBo', onPress: () => void Linking.openURL(biboPullUrl(saved.listId)), testID: 'pull-open' }
+          : undefined;
+    return (
+      <ModalShell
+        title="Pull these cards"
+        subtitle={title}
+        onClose={onClose}
+        testID="pull-v2"
+        secondary={{ label: saved ? 'Done' : 'Cancel', onPress: onClose }}
+        primary={primary}>
+        {!plan && !error ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={TINT_INK} />
+            <Text style={styles.muted}>Finding your copies…</Text>
+          </View>
+        ) : null}
+        {plan && !saved ? (
+          <>
+            <Text style={styles.body}>{pullSummary(plan)}</Text>
+            {(Object.keys(SPOT_LABEL) as (keyof typeof SPOT_LABEL)[])
+              .filter((k) => counts[k] > 0)
+              .map((k) => (
+                <PriceLine key={k} text={SPOT_LABEL[k]} amount={String(counts[k])} />
+              ))}
+            <Text style={styles.muted}>BiBo lists each card&apos;s spot in walking order. Nothing moves until you tap &quot;Move&quot; there.</Text>
+          </>
+        ) : null}
+        {saved ? (
+          <Checklist
+            items={[
+              {
+                tone: 'ok',
+                text:
+                  saved.kept > 0
+                    ? `Pull list updated. ${saved.kept} already checked off, ${saved.added} added.`
+                    : `Pull list ready: ${saved.added} ${saved.added === 1 ? 'card' : 'cards'}.`,
+              },
+              ...(!BIBO_PULL_LINK_LIVE ? [{ tone: 'info' as const, text: 'Open BiBo on your phone to check them off.' }] : []),
+            ]}
+          />
+        ) : null}
+        {error ? <Checklist items={[{ tone: 'warn', text: `Could not make the pull list. ${error}` }]} /> : null}
+      </ModalShell>
+    );
+  }
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>

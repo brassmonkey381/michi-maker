@@ -8,10 +8,15 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
 import { toggleChip } from '@/constants/ui';
 import { unownedToWant } from '@/data/collectionLists';
 import { useCollectionLists } from '@/hooks/use-collection-lists';
+import { flag } from '@/lib/flags';
 import { useAuth } from '@/store/auth';
+
+/** MIC-086 ('dev'): the confirm on the one modal shell (Cancel / Mark all in its footer). */
+const MODAL_SHELL = flag('modal-shell');
 
 // Owner review 2026-11-26: inline with Owned and Prices, labelled just "Mark all" and a heart.
 export const WANT_REST_LABEL = 'Mark all ♥';
@@ -25,6 +30,7 @@ export function WantRestView({
   onStart,
   onConfirm,
   onCancel,
+  shell = MODAL_SHELL,
 }: {
   count: number;
   asking: boolean;
@@ -33,6 +39,8 @@ export function WantRestView({
   onStart: () => void;
   onConfirm: () => void;
   onCancel: () => void;
+  /** MIC-086: draw the confirm on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
   return (
     <>
@@ -46,7 +54,17 @@ export function WantRestView({
         <Text style={toggleChip.text}>{WANT_REST_LABEL}</Text>
       </Pressable>
       {done ? <Text style={styles.done}>{done}</Text> : null}
-      {asking ? (
+      {asking && shell ? (
+        <ModalShell
+          title={`Mark ${count} ${count === 1 ? 'card' : 'cards'} as WANT?`}
+          onClose={onCancel}
+          width={360}
+          testID="want-rest-confirm-dialog"
+          secondary={{ label: 'Cancel', onPress: onCancel, testID: 'want-rest-cancel' }}
+          primary={{ label: 'Mark all', onPress: onConfirm, busy, testID: 'want-rest-confirm' }}>
+          {null}
+        </ModalShell>
+      ) : asking ? (
         <DialogCard title={`Mark ${count} ${count === 1 ? 'card' : 'cards'} as WANT?`} onClose={onCancel} maxWidth={360}>
           <View style={styles.row} testID="want-rest-confirm-dialog">
             <Pressable onPress={onCancel} accessibilityRole="button" style={[toggleChip.base, styles.chip]}>

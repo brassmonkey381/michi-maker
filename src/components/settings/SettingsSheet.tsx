@@ -23,6 +23,12 @@ import {
 } from '@/constants/variants';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/store/auth';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Field, SwatchPicker } from '@/components/ui/modal/ModalParts';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): Settings on the one modal shell; the looks as a SwatchPicker of their real tokens. */
+const MODAL_SHELL = flag('modal-shell');
 
 /** Gear entry point for the home header. Owns the sheet's open state. */
 /** `icon`: a bare gear, for the phone home page's one-row header (owner, 2026-11-06). */
@@ -43,7 +49,7 @@ export function SettingsButton({ icon = false }: { icon?: boolean } = {}) {
   );
 }
 
-function SettingsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function SettingsSheet({ visible, onClose, shell = MODAL_SHELL }: { visible: boolean; onClose: () => void; shell?: boolean }) {
   const theme = useTheme();
   const router = useRouter();
   // Close the sheet first so the modal never sits over the pushed route.
@@ -53,6 +59,29 @@ function SettingsSheet({ visible, onClose }: { visible: boolean; onClose: () => 
   };
   const current = activeVariantId();
   const { user } = useAuth();
+
+  if (shell) {
+    const picked = VARIANT_LIST.find((v) => v.id === current);
+    return (
+      <ModalShell visible={visible} title="Settings" onClose={onClose} testID="settings-v2" primary={{ label: 'Done', onPress: onClose }}>
+        {/* The signature look first, as below; picking one persists and re-applies it. */}
+        <Field label="Appearance" hint={picked ? `${picked.label}: ${picked.desc}` : undefined}>
+          <SwatchPicker<VariantId>
+            value={current}
+            options={VARIANT_LIST.map((v, i) => {
+              const t = VARIANTS[v.id];
+              return { value: v.id, label: i === 0 ? `${v.label} (default)` : v.label, colours: [t.surface.mat, t.palette.panel, t.palette.accent] };
+            })}
+            onChange={(id) => setVariant(id)}
+          />
+        </Field>
+        <Field label="Plan">
+          <PlanUsageSection onManagePlan={() => go('/plans' as Href)} />
+        </Field>
+        {user ? <BundleOffer /> : null}
+      </ModalShell>
+    );
+  }
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>

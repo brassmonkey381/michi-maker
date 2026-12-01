@@ -27,7 +27,7 @@ import {
 
 import { Seg } from '@/components/binder/inspector/controls';
 import { ContestEntrySection } from '@/components/contest/ContestEntrySection';
-import { QuickPreviewButton, ShareBackdropField } from '@/components/binder/SharePreview';
+import { QuickPreviewButton, ShareBackdropField, ShareBackdropRow } from '@/components/binder/SharePreview';
 import { ThemedText } from '@/components/themed-text';
 import { track } from '@/lib/analytics';
 import { DialogCard } from '@/components/ui/DialogCard';
@@ -457,24 +457,23 @@ export function ShareSheet({
           {isPublic ? (
             <>
               <CopyField value={url} stale={linkStale} testID="share-v2-link" onCopied={(how) => track('share.link', { how, binder_id: binder.id })} />
-              <Text style={[v2.hint, warmth === 'failed' && v2.warn]}>
-                {warmth === 'warming'
-                  ? 'Building the link’s preview picture. The link works now; it may post without a picture for a moment.'
-                  : warmth === 'ready'
-                    ? '✓ Link preview picture ready.'
-                    : 'The link’s preview picture isn’t ready. The link works, but may post without a picture.'}
-              </Text>
+              {/* Round 3: one short line, and none once the preview picture is ready. */}
+              {warmth !== 'ready' ? (
+                <Text style={[v2.hint, warmth === 'failed' && v2.warn]} numberOfLines={1}>
+                  {warmth === 'warming' ? 'Preview picture on its way. The link works now.' : 'No preview picture yet. The link still works.'}
+                </Text>
+              ) : null}
 
               {/* 3. WHAT VISITORS GET, outside the fold: copies and which pages they see. */}
               <ToggleRow
                 label="Let people duplicate it"
-                detail={binder.allowCopies ? 'Visitors can copy it into their account. Your art stays credited to you.' : 'Visitors can look, not copy.'}
+                detail={binder.allowCopies ? 'Your art stays credited.' : undefined}
                 value={!!binder.allowCopies}
                 onChange={(on) => store.updateBinder(binder.id, { allowCopies: on })}
                 testID="share-v2-copies"
               />
               {binder.pages.length > 1 ? (
-                <Field label="Pages visitors see" hint="Tap a page to hide it from visitors. You still see it.">
+                <Field label="Pages visitors see · tap to hide">
                   <PageToggles
                     pages={binder.pages.map((p, i) => ({ id: p.id, no: i + 1, on: p.isPublic ?? true, held: !!p.moderationHold }))}
                     onToggle={(id, on) => setPagePublic(id, on)}
@@ -488,21 +487,22 @@ export function ShareSheet({
                 title="Share picture options"
                 testID="share-v2-more"
                 summary={`${styleName} picture · ${sharePageIds.length ? `link shows page ${binder.pages.map((p, i) => (sharePageIds.includes(p.id) ? i + 1 : 0)).filter(Boolean).join(' and ')}` : 'link shows your fullest pages'}${binder.shareBackdrop ? ' · own background' : ''}`}>
-                <Field label="Picture style" hint={SHARE_IMAGE_STYLES.find((x) => x.id === imageOpts.style)?.blurb}>
+                <Field label="Picture style">
                   <Segmented value={imageOpts.style} options={SHARE_IMAGE_STYLES.map((o) => ({ value: o.id, label: o.label }))} onChange={(style) => setImageOpts((o) => ({ ...o, style }))} testID="share-v2-style" />
                 </Field>
-                <Field label="Cards in the picture" hint={SHARE_ART_VIEWS.find((x) => x.id === imageOpts.artView)?.blurb}>
+                <Field label="Cards in the picture">
                   <Segmented value={imageOpts.artView} options={SHARE_ART_VIEWS.map((o) => ({ value: o.id, label: o.label }))} onChange={(artView) => setImageOpts((o) => ({ ...o, artView }))} testID="share-v2-artview" />
                 </Field>
-                <ShareBackdropField binder={binder} />
+                <ShareBackdropRow binder={binder} />
                 {publicPages.length > 1 ? (
-                  <Field label="Pages in the link preview" hint={sharePageIds.length ? 'Up to 2.' : 'None picked: your fullest pages are drawn.'}>
+                  <Field
+                    label={sharePageIds.length ? 'Link preview pages · up to 2' : 'Link preview pages · auto'}
+                    action={sharePageIds.length ? <InlineButton label="Back to automatic" onPress={() => onSetSharePages([])} /> : null}>
                     <PageToggles
                       pages={binder.pages.filter((p) => p.isPublic ?? true).map((p) => ({ id: p.id, no: binder.pages.indexOf(p) + 1, on: sharePageIds.includes(p.id), held: false }))}
                       onToggle={(id) => toggleFeatured(id)}
                       testID="share-v2-featured"
                     />
-                    {sharePageIds.length ? <InlineButton label="Back to automatic" onPress={() => onSetSharePages([])} /> : null}
                   </Field>
                 ) : null}
                 <View style={v2.row}>

@@ -24,14 +24,20 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { CheckRows, FinePrint, Lede } from '@/components/ui/modal/parts/C';
 import { Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { privateArtInBinder } from '@/data/artAttributionCheck';
 import type { DemoBinder } from '@/data/binderTypes';
 import { promptById, type PromptSurface } from '@/data/prompts';
 import { trackPromptAnswered, trackPromptShown } from '@/lib/analytics';
+import { flag } from '@/lib/flags';
 import { endTurn, onTurnFree, takeTurn } from '@/lib/promptQueue';
 import { useAuth } from '@/store/auth';
 import { useBinders } from '@/store/binders';
+
+/** MIC-086 ('dev'): the attestation on the one modal shell ("Not now" and "Turn on sharing" in the footer). */
+const MODAL_SHELL = flag('modal-shell');
 
 const ID = 'rights-attestation';
 
@@ -40,7 +46,7 @@ const ID = 'rights-attestation';
  * hand. With one, accepting publishes it too; without one, accepting simply turns sharing on for
  * everything made afterwards.
  */
-export function RightsPrompt({ binder, surface }: { binder?: DemoBinder; surface: PromptSurface }) {
+export function RightsPrompt({ binder, surface, shell = MODAL_SHELL }: { binder?: DemoBinder; surface: PromptSurface; /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */ shell?: boolean }) {
   const auth = useAuth();
   const store = useBinders();
   const [open, setOpen] = useState(false);
@@ -132,6 +138,39 @@ export function RightsPrompt({ binder, surface }: { binder?: DemoBinder; surface
       })
       .finally(() => setBusy(false));
   };
+
+  if (shell) {
+    return (
+      <ModalShell
+        title="Share your binders"
+        onClose={close}
+        width={420}
+        testID="rights-v2"
+        secondary={{ label: 'Not now', onPress: close, testID: 'rights-v2-later' }}
+        primary={{ label: busy ? 'Turning on…' : 'Turn on sharing', onPress: accept, disabled: !checked, busy, testID: 'rights-v2-go' }}>
+        <Lede>
+          michi-maker is better when binders are shared: they can be discovered, liked, and entered in contests. Turn
+          sharing on and new binders start out public
+          {binder && !binder.isPublic && privateArtInBinder(binder).length === 0 ? ', this one included' : ''}. You can
+          make any binder private from Share, any time.
+        </Lede>
+        <CheckRows
+          testID="rights-v2-attest"
+          onToggle={() => setChecked((v) => !v)}
+          rows={[
+            {
+              key: 'attest',
+              checked,
+              multiline: true,
+              label:
+                'I own, created, or have the rights to the art I put in binders I share, and I agree to the Terms of Service. I understand I am responsible for what I share.',
+            },
+          ]}
+        />
+        <FinePrint>Not now keeps binders private; you can turn this on in Account settings.</FinePrint>
+      </ModalShell>
+    );
+  }
 
   return (
     <DialogCard visible title="Share your binders" onClose={close} maxWidth={420}>

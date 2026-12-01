@@ -49,6 +49,11 @@ import { useTrial } from '@/hooks/use-trial';
 import { track } from '@/lib/analytics';
 import type { Catalog } from '@/lib/catalog';
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the tri-colour sell on the one modal shell; Back / Next / the plan button in its footer. */
+const MODAL_SHELL = flag('modal-shell');
 
 // The palette the flow opens on: purple → magenta → orange (the colours the story names).
 const TRIAD: Stop[] = [
@@ -118,11 +123,14 @@ export function TriColorUpsell({
   catalog,
   /** Runs just before navigating to /plans — close the covering AutoFill sheet so /plans shows. */
   onBeforeUpgrade,
+  shell = MODAL_SHELL,
 }: {
   visible: boolean;
   onClose: () => void;
   catalog: Catalog | null | undefined;
   onBeforeUpgrade?: () => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
   const router = useRouter();
   const trial = useTrial();
@@ -215,6 +223,40 @@ export function TriColorUpsell({
 
   const heroId = results?.[0];
   const heroCard = heroId ? cards.get(heroId) : undefined;
+
+  if (shell) {
+    const cta = !trial.loading && trial.state === 'eligible' ? TRIAL_CTA_LABEL : 'See plans';
+    return (
+      <ModalShell
+        visible={visible}
+        title="Color match · tri-color"
+        subtitle="A PRO search. Drag the colours to try it."
+        onClose={onClose}
+        width={460}
+        testID="tricolor-v2"
+        secondary={step > 0 ? { label: '‹ Back', onPress: () => goTo(step - 1), testID: 'tricolor-back' } : undefined}
+        primary={step < 2 ? { label: 'Next ›', onPress: () => goTo(step + 1), testID: 'tricolor-next' } : { label: cta, onPress: upgrade, testID: 'tricolor-cta' }}>
+        <View style={[styles.viewport, { height: pagerH }]} onLayout={(e) => setPagerW(e.nativeEvent.layout.width)}>
+          <Animated.View style={[styles.row, { width: pagerW * 3, transform: [{ translateX: tx }] }]}>
+            <Slide width={pagerW}>
+              <SlidePicker stops={stops} active={active} onChange={setStops} onActive={setActive} />
+            </Slide>
+            <Slide width={pagerW}>
+              <SlideMatch cardId={heroId} name={heroCard?.name} setName={heroCard?.setName} stops={stops} />
+            </Slide>
+            <Slide width={pagerW}>
+              <SlideResults results={results} pagerW={pagerW} active={step === 2} />
+            </Slide>
+          </Animated.View>
+        </View>
+        <View style={[styles.dots, styles.dotsCentre]} accessibilityLabel={`Step ${step + 1} of 3`}>
+          {[0, 1, 2].map((i) => (
+            <View key={i} style={[styles.dot, i === step && styles.dotOn]} />
+          ))}
+        </View>
+      </ModalShell>
+    );
+  }
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -420,7 +462,7 @@ function Reveal({ delay, children }: { delay: number; children: ReactNode }) {
 function StepHead({ n, kicker, title }: { n: number; kicker: string; title: string }) {
   return (
     <View style={styles.stepHead}>
-      <Text style={styles.kicker}>
+      <Text style={[styles.kicker, MODAL_SHELL && styles.kicker13]}>
         {n} / 3 · {kicker.toUpperCase()}
       </Text>
       <ThemedText type="subtitle" style={styles.stepTitle}>
@@ -446,6 +488,8 @@ const styles = StyleSheet.create({
 
   stepHead: { gap: 3, marginBottom: Spacing.one },
   kicker: { fontSize: FontSize.sm, letterSpacing: 1, color: '#6C4DFF', fontWeight: '800' },
+  kicker13: { fontSize: FontSize.label },
+  dotsCentre: { alignSelf: 'center' },
   stepTitle: { fontSize: FontSize.lg, lineHeight: 26 },
   lead: { fontSize: FontSize.body, lineHeight: 21 },
   hintCenter: { fontSize: FontSize.body, textAlign: 'center', lineHeight: 20, marginTop: Spacing.one },

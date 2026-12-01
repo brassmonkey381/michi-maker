@@ -25,6 +25,7 @@ import { BinderGrid, type BinderGridHandle } from '@/components/binder/BinderGri
 import { CardTray } from '@/components/binder/CardTray';
 import { HAND_RESERVE_DESKTOP, HandCorner, HandTray, useHandTools } from '@/components/binder/HandTray';
 import { HandOrPageSheet, type HandOrPage } from '@/components/binder/HandOrPageSheet';
+import { HandSelectionSheet } from '@/components/binder/HandSelectionSheet';
 import { flag } from '@/lib/flags';
 
 /** MIC-045 M5: the add-to-hand toast with the card's picture and the hand count. */
@@ -73,6 +74,7 @@ import { useEditorHint } from '@/hooks/use-editor-hint';
 import { loadPokemonColorIndexes } from '@/lib/colorIndexes';
 import { MovePageSheet } from '@/components/binder/MovePageSheet';
 import { QuickPreviewModal, SharePictureChooser } from '@/components/binder/SharePreview';
+import { ModalShell as DetailsShell } from '@/components/ui/modal/ModalShell';
 import { useFirstPocketWalkthrough } from '@/hooks/use-first-pocket-walkthrough';
 import { SlotMultiActions } from '@/components/binder/SlotMultiActions';
 import { pillChip, sheet } from '@/constants/ui';
@@ -4219,7 +4221,42 @@ export function BinderScreen({
           onSimilarLocked={() => capGate.hit(similarityWall(store.tier, 'binder_editor'))}
           onTasted={onSheetTasted}
         />
-        {HAND && handMultiOpen && handMulti.size > 0 ? (
+        {HAND && handMultiOpen && handMulti.size > 0 && MODAL_SHELL ? (
+          // MIC-086 ('dev'): the same two actions on the one modal shell (the DialogCard below is unchanged).
+          <HandSelectionSheet
+            cardIds={(binder.tray ?? []).filter((x) => handMulti.has(x.id) && x.cardId).sort((a, b) => a.col - b.col).map((x) => x.cardId!)}
+            count={handMulti.size}
+            pageRoom={pageRoom}
+            onClose={() => { setHandMultiOpen(false); setHandMulti(new Set()); }}
+            onAddToPage={() => {
+              // This page's empty pockets, in reading order, for the picked cards in hand order.
+              const ids = [...(binder.tray ?? [])].sort((a, b) => a.col - b.col).filter((x) => handMulti.has(x.id));
+              const taken = new Set(occupiedCells(page));
+              let placed = 0;
+              for (const t of ids) {
+                let cell: { row: number; col: number } | null = null;
+                for (let r = 0; r < page.rows && !cell; r += 1) for (let c = 0; c < page.cols && !cell; c += 1) if (!taken.has(`${r},${c}`)) cell = { row: r, col: c };
+                if (!cell) break;
+                if (store.moveSlotFromTray(binder.id, t.id, page.id, cell.row, cell.col) === 'moved') {
+                  taken.add(`${cell.row},${cell.col}`);
+                  placed += 1;
+                }
+              }
+              setHandMultiOpen(false);
+              setHandMulti(new Set());
+              const left = ids.length - placed;
+              showToast(`${placed} added to this page${left ? `; ${left} stayed in your hand (no room)` : ''}`, placed > 0);
+            }}
+            onRemove={() => {
+              for (const id of handMulti) store.removeTraySlot(binder.id, id);
+              const n = handMulti.size;
+              setHandMultiOpen(false);
+              setHandMulti(new Set());
+              showToast(`${n} removed from your hand`, true);
+            }}
+          />
+        ) : null}
+        {HAND && handMultiOpen && handMulti.size > 0 && !MODAL_SHELL ? (
           <DialogCard visible title={`${handMulti.size} card${handMulti.size === 1 ? '' : 's'} from your hand`} onClose={() => { setHandMultiOpen(false); setHandMulti(new Set()); }} maxWidth={380}>
             <View style={{ gap: Spacing.two }} testID="hand-multi-sheet">
               <Pressable
@@ -4328,6 +4365,16 @@ export function BinderScreen({
             text={binder.description?.trim() || BINDER_DESCRIPTION_PLACEHOLDER}
             onClose={() => setBinderInfoOpen(false)}
           />
+        ) : binderInfoOpen && MODAL_SHELL ? (
+          // MIC-086 ('dev'): the same fields on the one modal shell; Done is the footer's one button.
+          <DetailsShell
+            title="Binder details"
+            onClose={() => setBinderInfoOpen(false)}
+            width={560}
+            testID="binder-info-v2"
+            primary={{ label: 'Done', onPress: () => setBinderInfoOpen(false), testID: 'binder-info-done' }}>
+            <BinderFields binder={binder} />
+          </DetailsShell>
         ) : binderInfoOpen ? (
           <Modal visible transparent animationType="fade" onRequestClose={() => setBinderInfoOpen(false)}>
             <View style={sheet.dialogBackdrop}>
@@ -4353,7 +4400,17 @@ export function BinderScreen({
             exactly the way the binder's is. */}
         {/* ONE POCKET'S OWN COLOUR. A card's sleeve or an art piece's backing, over the page's and the
             binder's; "Use page's" hands it back. */}
-        {slotStyleOpen && selectedSlot ? (
+        {slotStyleOpen && selectedSlot && MODAL_SHELL ? (
+          // MIC-086 ('dev'): one pocket's colours on the one modal shell.
+          <DetailsShell
+            title={selectedSlot.type === 'artwork' ? 'This art piece' : 'This pocket'}
+            subtitle="Its own colours, over the page's."
+            onClose={() => setSlotStyleOpen(false)}
+            testID="slot-style-v2"
+            primary={{ label: 'Done', onPress: () => setSlotStyleOpen(false), testID: 'slot-style-done' }}>
+            <PocketWear binder={binder} page={page} slot={selectedSlot} />
+          </DetailsShell>
+        ) : slotStyleOpen && selectedSlot ? (
           <Modal visible transparent animationType="fade" onRequestClose={() => setSlotStyleOpen(false)}>
             <View style={sheet.dialogBackdrop}>
               <Pressable style={StyleSheet.absoluteFill} onPress={() => setSlotStyleOpen(false)} />
@@ -4375,6 +4432,16 @@ export function BinderScreen({
             text={page.description?.trim() || PAGE_DESCRIPTION_PLACEHOLDER}
             onClose={() => setPageInfoOpen(false)}
           />
+        ) : pageInfoOpen && MODAL_SHELL ? (
+          // MIC-086 ('dev'): the page's fields on the one modal shell.
+          <DetailsShell
+            title={`Page ${idx + 1} details`}
+            onClose={() => setPageInfoOpen(false)}
+            width={560}
+            testID="page-info-v2"
+            primary={{ label: 'Done', onPress: () => setPageInfoOpen(false), testID: 'page-info-done' }}>
+            <PageFields binder={binder} page={page} artViewsLocked={artViewsLocked} onArtViewsLocked={onArtViewsLocked} />
+          </DetailsShell>
         ) : pageInfoOpen ? (
           <Modal visible transparent animationType="fade" onRequestClose={() => setPageInfoOpen(false)}>
             <View style={sheet.dialogBackdrop}>
@@ -4712,7 +4779,17 @@ export function BinderScreen({
             onClose={closeMultiActions}
           />
         ) : null}
-        {multiStyleOpen && multiIds.size > 0 ? (
+        {multiStyleOpen && multiIds.size > 0 && MODAL_SHELL ? (
+          // MIC-086 ('dev'): many pockets' colours on the one modal shell.
+          <DetailsShell
+            title={`Style ${multiIds.size} pocket${multiIds.size === 1 ? '' : 's'}`}
+            subtitle="Applies to every selected pocket."
+            onClose={closeMultiStyle}
+            testID="slots-style-v2"
+            primary={{ label: 'Done', onPress: closeMultiStyle, testID: 'slots-style-done' }}>
+            <PocketsWear binder={binder} page={page} slots={page.slots.filter((s) => multiIds.has(s.id))} />
+          </DetailsShell>
+        ) : multiStyleOpen && multiIds.size > 0 ? (
           <Modal visible transparent animationType="fade" onRequestClose={closeMultiStyle}>
             <View style={sheet.dialogBackdrop}>
               <Pressable style={StyleSheet.absoluteFill} onPress={closeMultiStyle} />

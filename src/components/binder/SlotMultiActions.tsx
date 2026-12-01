@@ -9,6 +9,12 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { FontSize, Palette, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { ActionRows, type ActionRow } from '@/components/ui/modal/parts/B';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the same actions, in the same order, as rows on the one modal shell. */
+const MODAL_SHELL = flag('modal-shell');
 
 export function SlotMultiActions({
   count,
@@ -20,7 +26,10 @@ export function SlotMultiActions({
   mergeHint,
   onStyle,
   onClose,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   count: number;
   /** Sleeves and art backings for every selected pocket at once (owner, 2026-10-25). */
   onStyle?: () => void;
@@ -41,6 +50,21 @@ export function SlotMultiActions({
   const theme = useTheme();
   if (count <= 0) return null;
   const label = `${count} pocket${count === 1 ? '' : 's'} selected`;
+  if (shell) {
+    const rows: ActionRow[] = [];
+    if (onMerge) rows.push({ key: 'merge', glyph: '⧉', label: 'Merge into one piece', onPress: onMerge, testID: 'multi-merge' });
+    else if (mergeHint) rows.push({ key: 'merge', glyph: '⧉', label: 'Merge into one piece', detail: mergeHint, onPress: () => {}, disabled: true });
+    if (onAddToBinder) rows.push({ key: 'add', glyph: '＋', label: 'Add to another binder…', onPress: onAddToBinder, testID: 'multi-add' });
+    if (onFindSimilar) rows.push({ key: 'similar', glyph: '≈', label: 'Find similar to all', onPress: onFindSimilar, testID: 'multi-similar' });
+    if (onStyle) rows.push({ key: 'style', glyph: '◐', label: 'Sleeves & backing…', onPress: onStyle, testID: 'multi-style' });
+    rows.push({ key: 'dup', glyph: '⎘', label: 'Duplicate', detail: 'Each into the next free pocket', onPress: onDuplicate, testID: 'multi-duplicate' });
+    rows.push({ key: 'remove', glyph: '✕', label: 'Remove', onPress: onRemove, danger: true, testID: 'multi-remove' });
+    return (
+      <ModalShell title={label} onClose={onClose} width={380} testID="multi-actions-v2" secondary={{ label: 'Cancel', onPress: onClose, testID: 'multi-cancel' }}>
+        <ActionRows rows={rows} />
+      </ModalShell>
+    );
+  }
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>

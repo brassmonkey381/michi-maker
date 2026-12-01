@@ -18,6 +18,7 @@ import { ConfirmDialog } from '@/components/binder/ConfirmDialog';
 import { MovePageSheet } from '@/components/binder/MovePageSheet';
 import { PrintPlaceholdersSheet } from '@/components/binder/PrintPlaceholdersSheet';
 import { ShareSheet } from '@/components/binder/ShareSheet';
+import { LAB_EXTRA } from '@/components/lab/modalLabs';
 import { LabButton, LabGate, LabInput, Line, Panel, labStyles } from '@/components/lab/LabUi';
 import { DropdownSelect } from '@/components/ui/DropdownSelect';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
@@ -69,6 +70,8 @@ function ModalsLab() {
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [note, setNote] = useState<string | null>(null);
+  // Round 4: the other batches' surfaces (src/components/lab/modalLabs.ts).
+  const [extra, setExtra] = useState<{ key: string; shell: boolean } | null>(null);
 
   // The store's copy, so a switch flipped in Share shows at once (as it does in the editor).
   const own = mine.find((b) => b.id === pickedId) ?? null;
@@ -77,6 +80,8 @@ function ModalsLab() {
   const say = (m: string) => setNote(m);
   const notMine = () => say('Not your binder, so nothing was saved.');
   const page = binder?.pages.find((p) => p.slots.some((sl) => sl.cardId)) ?? binder?.pages[0];
+  // Fill needs a seed card AND empty pockets, or it has nothing to offer (Triage, 2026-12-01).
+  const fillPage = binder?.pages.find((p) => p.slots.some((sl) => sl.cardId) && p.slots.some((sl) => !sl.cardId && !sl.imageUrl)) ?? page;
   // The Add to binder list: your binders, or (signed out) a few public ones to look at.
   const addList = mine.length ? mine : binder ? [binder, ...more.filter((b) => b.id !== binder.id)] : more;
 
@@ -134,9 +139,28 @@ function ModalsLab() {
           ))}
         </View>
       ) : null}
+      {binder ? (
+        <Panel title="Every other surface" sub="Round 4. Anything that would write says so instead." testID="lab-extra">
+          <View style={styles.grid}>
+            {LAB_EXTRA.map((s) => (
+              <View key={s.key} style={styles.cell}>
+                <Panel title={s.label} sub={s.note}>
+                  <View style={labStyles.row}>
+                    <LabButton label="Today" onPress={() => setExtra({ key: s.key, shell: false })} testID={`lab-${s.key}-old`} />
+                    <LabButton label="New shell" tone="primary" onPress={() => setExtra({ key: s.key, shell: true })} testID={`lab-${s.key}-new`} />
+                  </View>
+                </Panel>
+              </View>
+            ))}
+          </View>
+        </Panel>
+      ) : null}
       {note ? <Line tone="muted">{note}</Line> : null}
 
       <PartsGallery />
+      {binder && extra
+        ? LAB_EXTRA.find((s) => s.key === extra.key)?.render({ binder, shell: extra.shell, close: () => setExtra(null), say })
+        : null}
 
       {binder && open?.key === 'share' ? (
         <ShareSheet
@@ -178,12 +202,12 @@ function ModalsLab() {
           onClose={() => setOpen(null)}
         />
       ) : null}
-      {binder && page && open?.key === 'fill' ? (
+      {binder && fillPage && open?.key === 'fill' ? (
         <AutoFillSheet
           visible
           shell={open.shell}
-          page={page}
-          seedCardId={page.slots.find((sl) => sl.cardId)?.cardId ?? null}
+          page={fillPage}
+          seedCardId={fillPage.slots.find((sl) => sl.cardId)?.cardId ?? null}
           onPlaced={(p, label) => say(`${label}: ${p.length} cards would be placed (the lab places nothing).`)}
           onClose={() => setOpen(null)}
         />

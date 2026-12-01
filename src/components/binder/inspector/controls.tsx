@@ -18,7 +18,12 @@ import { PresetPictureGrid } from '@/components/binder/PresetPictureGrid';
 import { ThemedText } from '@/components/themed-text';
 import { FontSize, Palette, Radius, Weight } from '@/constants/theme';
 import { WEAR_NONE, isImageRef, resolveWear } from '@/data/pageStyle';
+import { flag } from '@/lib/flags';
+
 import { useTheme } from '@/hooks/use-theme';
+
+/** MIC-086 round 3 (?dev=1): group heads at the 13 px floor and 44 px tall (owner review, 2026-12-01). */
+const MODAL_SHELL = flag('modal-shell');
 
 /**
  * A NAMED GROUP OF ROWS (owner, 2026-09-15: "improve groupings"). The settings sheet had grown to
@@ -57,12 +62,12 @@ export function Group({
         accessibilityState={{ expanded: open }}
         accessibilityLabel={`${title}: ${open ? 'fold' : 'open'}`}
         testID={testID ? `${testID}-head` : undefined}
-        style={styles.groupHead}>
+        style={[styles.groupHead, MODAL_SHELL && styles.groupHeadV2]}>
         {/* The words wrap inside their own column, so the chevron keeps the row's end and never
             drops to a line of its own under a long note (MIC-039 p33). */}
         <View style={styles.groupWords}>
-          <Text style={styles.groupTitle}>{title}</Text>
-          {open ? (note ? <Text style={styles.groupNote}>{note}</Text> : null) : summary ? <View style={styles.groupSummary}>{summary}</View> : null}
+          <Text style={[styles.groupTitle, MODAL_SHELL && styles.groupTitleV2]}>{title}</Text>
+          {open ? (note ? <Text style={[styles.groupNote, MODAL_SHELL && styles.groupNoteV2]}>{note}</Text> : null) : summary ? <View style={styles.groupSummary}>{summary}</View> : null}
         </View>
         <Text style={styles.groupChevron}>{open ? '▾' : '▸'}</Text>
       </Pressable>
@@ -82,7 +87,7 @@ export function GroupSummary({ swatch, text }: { swatch?: string | null; text?: 
         <View style={[styles.swatch, { backgroundColor: swatch ?? 'transparent' }]} />
       )}
       {text ? (
-        <Text style={styles.summaryText} numberOfLines={1}>
+        <Text style={[styles.summaryText, MODAL_SHELL && styles.groupNoteV2]} numberOfLines={1}>
           {text}
         </Text>
       ) : null}
@@ -404,6 +409,9 @@ export const styles = StyleSheet.create({
   groupWords: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, rowGap: 2 },
   groupTitle: { fontSize: FontSize.xs, fontWeight: Weight.semibold, textTransform: 'uppercase', letterSpacing: 0.6, color: Palette.muted },
   groupChevron: { fontSize: 14, color: Palette.muted },
+  groupHeadV2: { minHeight: 44 },
+  groupTitleV2: { fontSize: 15, textTransform: 'none', letterSpacing: 0, color: Palette.ink },
+  groupNoteV2: { fontSize: 13 },
   groupSummary: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 },
   summaryText: { fontSize: FontSize.sm, color: Palette.ink2 },
   swatch: { width: 16, height: 16, borderRadius: 4, borderWidth: 1, borderColor: Palette.hairlineStrong },

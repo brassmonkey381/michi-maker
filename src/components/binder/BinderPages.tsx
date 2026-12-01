@@ -50,7 +50,8 @@ import { ThemedView } from '@/components/themed-view';
 import { BinderSurface, FontSize, Palette, Radius, Weight } from '@/constants/theme';
 import { flag } from '@/lib/flags';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { Field, MoreOptions, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
+import { Field, InlineButton, MoreOptions, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
+import { LabelsHelpSheet } from '@/components/binder/LabelsHelp';
 
 /** MIC-017 binder-book ('dev' flag): the viewer is a book on a desk; a slim page count replaces the filmstrip. */
 const BOOK_FLAG = flag('binder-book');
@@ -1608,6 +1609,7 @@ export function BinderPages({
                   {labelsOn ? (
                     <View testID="settings-v2-fields">
                       <CaptionFieldRow enabled={labelsOn} fields={labelFields} onToggleField={toggleLabelField} />
+                      <LabelsHelpLink />
                     </View>
                   ) : null}
                 </>
@@ -3054,3 +3056,14 @@ const styles = StyleSheet.create({
   pageTitle: { textAlign: 'center' },
   pageDescription: { marginTop: 4, textAlign: 'center' },
 });
+
+/** MIC-086 round 4: the "?" for card labels on the round 3 Settings sheet (?dev=1). */
+function LabelsHelpLink() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <InlineButton label="What the labels show" onPress={() => setOpen(true)} testID="settings-v2-labels-help" />
+      {open ? <LabelsHelpSheet onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}

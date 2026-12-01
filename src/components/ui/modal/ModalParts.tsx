@@ -803,7 +803,8 @@ const o = StyleSheet.create({
   dim: { opacity: 0.55 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   stack: { gap: Spacing.two },
-  cardRow: { minHeight: 48, justifyContent: 'center', paddingVertical: Spacing.two },
+  // In a column the card's flexBasis 150 / flexGrow 1 would size the HEIGHT: reset both for rows.
+  cardRow: { flexGrow: 0, flexBasis: 'auto', minHeight: 48, justifyContent: 'center', paddingVertical: Spacing.two },
   tick: { fontSize: FontSize.control, fontWeight: Weight.bold, color: Palette.accent },
   card: { flexGrow: 1, flexBasis: 150, minHeight: 64, borderWidth: 1.5, borderColor: Palette.controlBorder, borderRadius: Radius.lg, padding: Spacing.three, gap: 4, backgroundColor: Palette.surface },
   on: { borderColor: Palette.accent, backgroundColor: Palette.selectionSoft },

@@ -38,7 +38,7 @@ export function HandSelectionSheet({
       width={380}
       testID="hand-multi-sheet"
       secondary={{ label: 'Remove from hand', onPress: onRemove, testID: 'hand-multi-remove' }}
-      primary={{ label: 'Add to this page', onPress: onAddToPage, testID: 'hand-multi-page' }}>
+      primary={{ label: 'Add to this page', onPress: onAddToPage, disabled: pageRoom <= 0, testID: 'hand-multi-page' }}>
       {cardIds.length ? (
         <View style={styles.strip}>
           {cardIds.slice(0, 12).map((id, i) => (

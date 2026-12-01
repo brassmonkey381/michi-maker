@@ -15,6 +15,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FontSize, Palette, Radius, Shadows, Spacing, Weight } from '@/constants/theme';
 import type { DemoSlot } from '@/data/binderTypes';
 import { flag } from '@/lib/flags';
+import { pocketActions, type PocketAction } from '@/components/binder/pocketActions';
 
 /** MIC-017: with the hand on, the old tray is the hand; its button says so. */
 const TRAY_WORD = flag('editor-hand') ? 'Hand' : 'Tray';
@@ -27,7 +28,7 @@ const MODAL_SHELL = flag('modal-shell');
 
 const COLS = 5;
 
-type Action = { key: string; glyph: string; word: string; label?: string; onPress: () => void; hot?: boolean; danger?: boolean };
+type Action = PocketAction;
 
 export function PhonePocketSheet({
   slot,
@@ -74,8 +75,13 @@ export function PhonePocketSheet({
   onDeselect: () => void;
 }) {
   const art = slot.type === 'artwork';
+  // MIC-086 ('dev'): the pop-over's one list (pocketActions), so both say the same words.
+  const shared = MODAL_SHELL
+    ? pocketActions(art, { onReplace, onEditArt, onAutoFill, onSimilar, onColors, onMove, onToTray, onDuplicate, onPickCopy, hasCopy, onStyle, onSplit, onRemove }, { withRemove: true })
+    : null;
   const actions: Action[] = [];
-  const push = (a: Action | null | undefined) => a && actions.push(a);
+  const push = (a: Action | null | undefined) => !shared && a && actions.push(a);
+  if (shared) actions.push(...shared);
   push(onAutoFill && { key: 'fill', glyph: '✦', word: 'Fill page', label: 'Fill page: build the page around this card', onPress: onAutoFill, hot: true });
   push(onSimilar && { key: 'similar', glyph: '≈', word: 'Similar', label: 'Cards like this one', onPress: onSimilar });
   push(onColors && { key: 'colors', glyph: '◐', word: 'Colors', label: 'Cards in this one’s colours', onPress: onColors });
@@ -126,6 +132,11 @@ export function PhonePocketSheet({
             <Text style={[styles.word, MODAL_SHELL && v2.word, a.hot && styles.wordHot, a.danger && styles.wordDanger]} numberOfLines={1}>
               {a.word}
             </Text>
+            {a.badge ? (
+              <View style={v2.badge} pointerEvents="none">
+                <Text style={v2.badgeText}>✓</Text>
+              </View>
+            ) : null}
           </Pressable>
         ))}
       </View>
@@ -200,4 +211,7 @@ const v2 = StyleSheet.create({
   done: { fontSize: FontSize.body },
   cell: { height: 56 },
   word: { fontSize: FontSize.label },
+  /** My card's "you own a copy" mark, in the tile's top-right corner. */
+  badge: { position: 'absolute', top: 3, right: 3, width: 20, height: 20, borderRadius: 10, backgroundColor: Palette.accent, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { fontSize: 13, lineHeight: 15, fontWeight: Weight.bold, color: Palette.accentText },
 });

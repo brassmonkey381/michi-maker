@@ -778,7 +778,7 @@ const CHIPS_ONE_ROW_W = 500;
 const styles = StyleSheet.create({
   // The notes about a game still loading, on a line of their own above the browser.
   gameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, rowGap: 6, paddingHorizontal: 8, paddingBottom: 6 },
-  gameNote: { fontSize: 11 },
+  gameNote: { fontSize: MODAL_SHELL ? 13 : 11 },
   // A status note takes a line of its own under the chips, never a slot between them.
   gameNoteLine: { flexBasis: '100%' },
   // The dropdown button: the same height as the kit's Color / Theme buttons beside it.

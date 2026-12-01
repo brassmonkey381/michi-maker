@@ -285,12 +285,8 @@ export function CardPicker({
   // Place a themed background (our owned procedural art) as a spanning artwork. Seeded from the
   // pocket so a page of themes doesn't render identically. Fills the whole footprint as one
   // continuous background (the color-themed-spread idea) — no external art, no licensing.
-  const placeTheme = (id: string) =>
-    onPickArtwork(
-      themeBackgroundDataUri(id, { seed: cell ? cell.row * 31 + cell.col + 1 : undefined }),
-      shape.rows,
-      shape.cols,
-    );
+  const themeUri = (id: string) => themeBackgroundDataUri(id, { seed: cell ? cell.row * 31 + cell.col + 1 : undefined });
+  const placeTheme = (id: string) => onPickArtwork(themeUri(id), shape.rows, shape.cols);
 
   // The Insert tab: a tonal negative-space tile, a picture insert, a themed background, or leave
   // the pocket empty.
@@ -606,7 +602,14 @@ export function CardPicker({
     const paneH = Math.max(320, Math.round(winH * 0.86) - 190);
     const shapeId = `${shape.rows}x${shape.cols}`;
     return (
-      <ModalShell visible={visible} title={title} onClose={onDone} width={720} testID="card-picker-v2">
+      <ModalShell
+        visible={visible}
+        title={title}
+        onClose={onDone}
+        width={720}
+        // Leave empty is an action, so on the Insert tab it is the footer's secondary (R1).
+        secondary={tab === 'insert' ? { label: 'Leave empty', onPress: onClear, testID: 'card-picker-clear' } : undefined}
+        testID="card-picker-v2">
         {banner}
         {trayHead}
         <Segmented<PickerTab> value={tab} options={TABS.map((t) => ({ value: t.id, label: t.label }))} onChange={selectTab} testID="card-picker-tabs" />
@@ -668,14 +671,17 @@ export function CardPicker({
               <View style={v2.swatches}>
                 {THEME_FAMILIES.map((fam) => {
                   const t = fam.themes[Math.min(themePaletteIdx, fam.themes.length - 1)];
+                  // The pocket already wears this theme: the same active ring the tonal swatches use.
+                  const active = slot?.type === 'artwork' && !!slot.imageUrl && slot.imageUrl === themeUri(t.id);
                   return (
                     <Pressable
                       key={fam.family}
                       accessibilityRole="button"
                       accessibilityLabel={`${t.name} themed background, ${t.vibe}`}
+                      accessibilityState={{ selected: active }}
                       onPress={() => placeTheme(t.id)}
                       style={({ pressed }) => [v2.theme, pressed && v2.pressed]}>
-                      <Image source={{ uri: themeBackgroundDataUri(t.id, { w: 80, h: 112, count: 5 }) }} style={v2.themeImg} contentFit="cover" />
+                      <Image source={{ uri: themeBackgroundDataUri(t.id, { w: 80, h: 112, count: 5 }) }} style={[v2.themeImg, active && styles.insertSwatchActive]} contentFit="cover" />
                       <Text style={v2.themeLabel} numberOfLines={1}>
                         {t.name}
                       </Text>
@@ -684,7 +690,6 @@ export function CardPicker({
                 })}
               </View>
             </Field>
-            <InlineButton label="Leave empty" onPress={onClear} testID="card-picker-clear" />
           </>
         )}
       </ModalShell>

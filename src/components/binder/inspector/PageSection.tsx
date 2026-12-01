@@ -6,9 +6,12 @@
  * say otherwise on top (see PocketSection). The composition notes at the end say why the page
  * looks the way it does: what the open pockets mean and what each reserved art panel is for.
  */
+import { Fragment, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { PageComposition } from '@/components/binder/PageComposition';
+import { Section } from '@/components/ui/modal/ModalParts';
+import { useInModalShell } from '@/components/ui/modal/ModalShell';
 import { LabeledInput, Row, Seg, WearRow, styles } from '@/components/binder/inspector/controls';
 import { NameField } from '@/components/binder/inspector/NameField';
 import { isFieldLocked } from '@/data/autoNames';
@@ -47,8 +50,12 @@ export function PageFields({
   const lookup = useNameCards(binder, AUTO_NAMES);
   const facts = AUTO_NAMES ? factsText(cardsOf(page, lookup)) : '';
   const ideasFor = (field: 'title' | 'description') => (facts ? () => askNameIdeas({ kind: 'page', field, subjectId: page.id, facts }) : undefined);
+  // MIC-086 ('dev'): inside the modal shell the rows group under NAME / LOOK / ON THIS PAGE. The
+  // old Page dialog draws one flat column, as before.
+  const shell = useInModalShell();
   return (
     <View style={styles.section}>
+      <Group on={shell} title="Name">
       {AUTO_NAMES ? (
         <>
           <NameField
@@ -91,6 +98,8 @@ export function PageFields({
           />
         </>
       )}
+      </Group>
+      <Group on={shell} title="Look">
       <WearRow
         label="Sleeves on this page"
         fieldKey={`${page.id}-sleeve`}
@@ -129,7 +138,10 @@ export function PageFields({
         </View>
       </Row>
       ) : null}
+      </Group>
+      <Group on={shell} title="On this page">
       <PageComposition page={page} />
+      </Group>
     </View>
   );
 }
@@ -137,3 +149,9 @@ export function PageFields({
 const local = StyleSheet.create({
   locked: { opacity: 0.45 },
 });
+
+/** A Section inside the modal shell (MIC-086), a plain fragment elsewhere. Module level, so the
+ *  rows inside keep their identity (and a focused field its focus) across renders. */
+function Group({ on, title, children }: { on: boolean; title: string; children: ReactNode }) {
+  return on ? <Section title={title}>{children}</Section> : <Fragment>{children}</Fragment>;
+}

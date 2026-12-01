@@ -19,6 +19,13 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 
 import { WALKTHROUGH_TOTAL, type WalkthroughCopy } from '@/data/firstPocketWalkthrough';
 import { FontSize, Palette, Radius, Shadows, Spacing, Weight } from '@/constants/theme';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 ('dev'): a floating callout stays its own container; under the flag its step pill reads
+ * at the 13 pt floor and the ✕ is a 44 pt target.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 export function WalkthroughBanner({
   copy,
@@ -70,7 +77,7 @@ export function WalkthroughBanner({
             accessibilityRole={onPress ? 'button' : undefined}
             accessibilityLabel={onPress ? copy.title : undefined}>
             <View style={styles.step}>
-              <Text style={styles.stepText}>
+              <Text style={[styles.stepText, MODAL_SHELL && styles.v2StepText]}>
                 {copy.index} of {copy.total ?? WALKTHROUGH_TOTAL}
               </Text>
             </View>
@@ -92,7 +99,7 @@ export function WalkthroughBanner({
             accessibilityRole="button"
             accessibilityLabel="Skip this walkthrough"
             testID="walkthrough-dismiss"
-            style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.close, MODAL_SHELL && styles.v2Close, pressed && styles.pressed]}>
             <Text style={styles.closeGlyph}>✕</Text>
           </Pressable>
         </View>
@@ -144,4 +151,6 @@ const styles = StyleSheet.create({
   arrowUp: { marginBottom: -2 },
   pressed: { opacity: 0.6 },
   highlight: { color: Palette.accent, fontWeight: Weight.bold },
+  v2StepText: { fontSize: FontSize.label },
+  v2Close: { width: 44, height: 44, marginVertical: -Spacing.two, marginRight: -Spacing.two, alignItems: 'center', justifyContent: 'center' },
 });

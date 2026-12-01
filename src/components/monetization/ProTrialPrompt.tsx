@@ -19,20 +19,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 
-import { TrialCta } from '@/components/monetization/TrialCta';
-import { TRIAL_DAYS } from '@/data/trialLength';
+import { TrialCta, useTrialStart } from '@/components/monetization/TrialCta';
+import { TRIAL_DAYS, TRIAL_DAYS_ADJ, TRIAL_DAYS_TEXT } from '@/data/trialLength';
 import { TRIALS_OPEN } from '@/data/subscriptions';
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { ErrorLine, FinePrint, Lede } from '@/components/ui/modal/parts/C';
 import { promptById, type PromptSurface } from '@/data/prompts';
 import { useTrial } from '@/hooks/use-trial';
 import { trackPromptAnswered, trackPromptShown, trackProOfferDeclined } from '@/lib/analytics';
+import { flag } from '@/lib/flags';
 import { endTurn, onTurnFree, takeTurn } from '@/lib/promptQueue';
 import { useAuth } from '@/store/auth';
 
+/** MIC-086 ('dev'): the recovery offer on the one modal shell, the trial as the footer's primary. */
+const MODAL_SHELL = flag('modal-shell');
+
 const ID = 'pro-trial-offer';
 
-export function ProTrialPrompt({ surface }: { surface: PromptSurface }) {
+export function ProTrialPrompt({ surface, shell = MODAL_SHELL }: { surface: PromptSurface; /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */ shell?: boolean }) {
   const auth = useAuth();
   const trial = useTrial();
   const [open, setOpen] = useState(false);
@@ -122,7 +128,36 @@ export function ProTrialPrompt({ surface }: { surface: PromptSurface }) {
     setOpen(false);
   };
 
+  // MIC-086: TrialCta's behaviour for the shell's footer. Enabled only where TrialCta would have
+  // been mounted (shell, open), so the old path never fires a second impression.
+  const offer = useTrialStart({ surface: 'trial_recovery', onBeforeStart: closeForStart, onImpression: markOfferShown, enabled: shell && open });
+
   if (!open) return null;
+
+  if (shell) {
+    return (
+      <ModalShell
+        title={`Your ${TRIAL_DAYS} free days of PRO are still here`}
+        onClose={close}
+        width={420}
+        testID="trial-prompt-v2"
+        // No primary if they stopped being eligible before the paint: TrialCta drew nothing then too.
+        primary={offer.eligible ? { label: `Start free ${TRIAL_DAYS_ADJ} PRO trial`, busy: offer.starting, testID: 'trial-prompt-v2-go', onPress: () => void offer.start() } : undefined}>
+        <Lede>
+          You were offered a free PRO trial when you first signed up, before you had much in here to use it on. It has
+          been sitting unclaimed since. PRO lifts every limit on binders, pages and Slice Studio artworks, and unlocks the
+          searches: Art Similarity, Advanced Color and Value.
+        </Lede>
+        {offer.eligible ? (
+          <FinePrint>
+            No credit card required. Full PRO for {TRIAL_DAYS_TEXT}, starting now, then back to Free on its own. Nothing
+            to cancel, and you are never charged.
+          </FinePrint>
+        ) : null}
+        {offer.eligible && offer.error ? <ErrorLine>{offer.error}</ErrorLine> : null}
+      </ModalShell>
+    );
+  }
 
   return (
     <DialogCard visible title={`Your ${TRIAL_DAYS} free days of PRO are still here`} onClose={close} maxWidth={420}>

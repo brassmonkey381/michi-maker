@@ -12,14 +12,21 @@
  * Fires from PrintPlaceholdersSheet when the entitlement lands after ?checkout=success.
  */
 import { useRouter, type Href } from 'expo-router';
-import { Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Checklist, Field, InlineButton } from '@/components/ui/modal/ModalParts';
+import { Lede } from '@/components/ui/modal/parts/C';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { sheet } from '@/constants/ui';
 import { WOAHPOKE_GUIDE } from '@/data/guides';
 import type { FillFileDescription } from '@/data/placeholderPdf';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the unlock celebration on the one modal shell, a 44 pt primary and a ×. */
+const MODAL_SHELL = flag('modal-shell');
 
 export function PdfUnlockedModal({
   visible,
@@ -28,6 +35,7 @@ export function PdfUnlockedModal({
   downloaded,
   downloading,
   onClose,
+  shell = MODAL_SHELL,
 }: {
   visible: boolean;
   binderTitle: string;
@@ -38,12 +46,54 @@ export function PdfUnlockedModal({
   /** That download is running right now. */
   downloading: boolean;
   onClose: () => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
   const router = useRouter();
   const readGuide = () => {
     onClose();
     router.push('/learn/print-binder' as Href);
   };
+  const lede = downloaded
+    ? 'Your files are downloading now and this version is locked in, yours to download again forever.'
+    : downloading
+      ? 'Your files are on their way, and this version is being locked in, yours to download again forever.'
+      : 'Your unlock covers this binder exactly as it is today, and that version stays yours to download forever.';
+  const features = [
+    files.length > 1
+      ? `${files.length} PDFs in one zip: ${files.map((f) => `${f.name.toLowerCase()} (${f.size}${f.paper ? `, ${f.paper}` : ''})`).join(', ')}`
+      : files.length === 1
+        ? `1 PDF: ${files[0].name.toLowerCase()} (${files[0].size})`
+        : 'A PDF for each kind of paper, plus a read-me, in one zip',
+    'Every piece at true 2.5 by 3.5 inch card size, cut-ready',
+    'Re-download any time, even years from now',
+    'Edit the binder later and the version you bought still prints',
+  ];
+
+  if (shell) {
+    return (
+      <ModalShell
+        visible={visible}
+        title={`${binderTitle} is ready to print`}
+        subtitle="Unlocked"
+        onClose={onClose}
+        width={520}
+        testID="pdf-unlocked-v2"
+        primary={{ label: downloaded ? 'Done' : downloading ? 'Downloading…' : 'Download my sheets', onPress: onClose, testID: 'pdf-unlocked-v2-go' }}>
+        <Lede>{lede}</Lede>
+        <Checklist items={features.map((text) => ({ tone: 'ok' as const, text, key: text }))} />
+        <Field label="Before you print" hint="Which half wants cardstock, why matte beats glossy, and the one setting that shrinks every card.">
+          <InlineButton label="Read the printing guide →" onPress={readGuide} testID="pdf-unlocked-v2-guide" />
+        </Field>
+        <Text style={styles.v2Credit}>
+          Michi, who created the method, covers paper and printing in the original guide:{' '}
+          <Text style={styles.v2Link} onPress={() => void Linking.openURL(WOAHPOKE_GUIDE).catch(() => {})}>
+            woahpoke.com/michi-method →
+          </Text>
+        </Text>
+      </ModalShell>
+    );
+  }
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -179,4 +229,6 @@ const styles = StyleSheet.create({
   },
   ctaText: { color: Palette.accentText },
   pressed: { opacity: 0.7 },
+  v2Credit: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
+  v2Link: { color: Palette.link, fontWeight: Weight.semibold },
 });

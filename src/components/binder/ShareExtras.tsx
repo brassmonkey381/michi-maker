@@ -13,10 +13,16 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { DialogCard } from '@/components/ui/DialogCard';
-import { FontSize, Palette, Radius, Weight } from '@/constants/theme';
+import { Field } from '@/components/ui/modal/ModalParts';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { track } from '@/lib/analytics';
+import { flag } from '@/lib/flags';
 import type { PageImageInput } from '@/lib/pageImage';
 import { buildQrCard, buildSocialImage, qrDataUrl, savePicture, SOCIAL_FORMATS, type SocialFormat } from '@/lib/shareFormats';
+
+/** MIC-086 ('dev'): Instagram and QR on the one modal shell; the share / save is the footer's primary. */
+const MODAL_SHELL = flag('modal-shell');
 
 const slug = (t: string) => (t || 'binder').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'binder';
 
@@ -26,12 +32,15 @@ export function InstagramFormatsSheet({
   link,
   onClose,
   onToast,
+  shell = MODAL_SHELL,
 }: {
   visible: boolean;
   input: PageImageInput | null;
   link: string;
   onClose: () => void;
   onToast?: (m: string) => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
   const [format, setFormat] = useState<SocialFormat>('story');
   const [previews, setPreviews] = useState<Partial<Record<SocialFormat, string>>>({});
@@ -92,6 +101,47 @@ export function InstagramFormatsSheet({
       .catch(() => {});
   };
 
+  const formatName = SOCIAL_FORMATS.find((f) => f.key === format)!.label.toLowerCase();
+
+  if (shell) {
+    return (
+      <ModalShell
+        visible={visible}
+        title="Share to Instagram"
+        onClose={onClose}
+        width={560}
+        testID="ig-v2"
+        primary={{ label: busy ? 'Making the picture…' : `Share the ${formatName}`, onPress: share, busy, disabled: !input, testID: 'ig-share' }}>
+        <View style={styles.formats} testID="ig-formats" accessibilityRole="radiogroup">
+          {SOCIAL_FORMATS.map((f) => (
+            <Pressable
+              key={f.key}
+              onPress={() => setFormat(f.key)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: format === f.key }}
+              testID={`ig-format-${f.key}`}
+              style={[styles.format, styles.v2Format, format === f.key && styles.formatOn]}>
+              <View style={[styles.previewBox, { aspectRatio: f.key === 'story' ? 9 / 16 : f.key === 'square' ? 1 : 3 / 4 }]}>
+                {previews[f.key] ? <Image source={{ uri: previews[f.key] }} style={styles.previewImg} contentFit="contain" /> : <Text style={styles.v2Small}>Drawing…</Text>}
+              </View>
+              <Text style={styles.v2Label}>{f.label}</Text>
+              <Text style={styles.v2Small}>{f.size}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <Field
+          label="Caption"
+          action={
+            <Pressable onPress={copyCaption} accessibilityRole="button" style={styles.v2Copy} testID="ig-copy-caption">
+              <Text style={styles.v2CopyText}>{copied ? 'Copied ✓' : 'Copy caption'}</Text>
+            </Pressable>
+          }>
+          <TextInput value={caption} onChangeText={setCaption} multiline style={[styles.caption, styles.v2Caption]} testID="ig-caption" accessibilityLabel="Caption" />
+        </Field>
+      </ModalShell>
+    );
+  }
+
   return (
     <DialogCard visible={visible} onClose={onClose} maxWidth={560} title="Share to Instagram">
       <View style={styles.formats} testID="ig-formats">
@@ -131,12 +181,15 @@ export function QrSheet({
   title,
   onClose,
   onToast,
+  shell = MODAL_SHELL,
 }: {
   visible: boolean;
   link: string;
   title: string;
   onClose: () => void;
   onToast?: (m: string) => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const src = useMemo(() => (visible ? qrDataUrl(link, 8) : ''), [visible, link]);
@@ -150,6 +203,24 @@ export function QrSheet({
       .catch(() => onToast?.('The QR card could not be made. Try again.'))
       .finally(() => setBusy(false));
   };
+  if (shell) {
+    return (
+      <ModalShell
+        visible={visible}
+        title="QR code"
+        subtitle="Scan to open this binder. Print the card for its front pocket."
+        onClose={onClose}
+        width={380}
+        testID="qr-v2"
+        primary={{ label: busy ? 'Making the card…' : 'Save the QR card', onPress: save, busy, testID: 'qr-save' }}>
+        <View style={styles.qrWrap} testID="qr-sheet">
+          {src ? <Image source={{ uri: src }} style={styles.qr} contentFit="contain" /> : null}
+          <Text style={styles.qrTitle}>{title}</Text>
+        </View>
+      </ModalShell>
+    );
+  }
+
   return (
     <DialogCard visible={visible} onClose={onClose} maxWidth={380} title="QR code">
       <View style={styles.qrWrap} testID="qr-sheet">
@@ -185,4 +256,10 @@ const styles = StyleSheet.create({
   qr: { width: 240, height: 240 },
   qrTitle: { fontSize: FontSize.md, fontWeight: Weight.bold, color: Palette.ink },
   qrHint: { fontSize: FontSize.sm, color: Palette.muted, textAlign: 'center' },
+  v2Format: { minHeight: 44 },
+  v2Label: { fontSize: FontSize.body, fontWeight: Weight.bold, color: Palette.ink },
+  v2Small: { fontSize: FontSize.label, color: Palette.muted },
+  v2Caption: { fontSize: FontSize.body, lineHeight: 20 },
+  v2Copy: { minHeight: 44, paddingHorizontal: Spacing.three, justifyContent: 'center' },
+  v2CopyText: { fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.accent },
 });

@@ -10,8 +10,14 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from '
 
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { CheckRows, ErrorLine, Lede } from '@/components/ui/modal/parts/C';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { reclaimOverCap } from '@/data/trial';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the keep-binders choice on the one modal shell, the confirm as its primary. */
+const MODAL_SHELL = flag('modal-shell');
 
 export function KeepBindersModal({
   visible,
@@ -19,6 +25,7 @@ export function KeepBindersModal({
   cap,
   binders,
   onArchived,
+  shell = MODAL_SHELL,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -28,6 +35,8 @@ export function KeepBindersModal({
   binders: { id: string; title: string }[];
   /** Called after a successful archive with how many were archived. */
   onArchived?: (n: number) => void;
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
 }) {
   // Default to keeping the most recent `cap` (the tail of the oldest→newest list) — their likely
   // active work — but let them change it.
@@ -66,6 +75,33 @@ export function KeepBindersModal({
       setBusy(false);
     }
   };
+
+  if (shell) {
+    const atCap = keep.size >= cap;
+    return (
+      <ModalShell
+        visible={visible}
+        title="Choose which binders to keep"
+        subtitle={`Keeping ${keep.size} of ${cap} · locking ${archiveCount}`}
+        onClose={onClose}
+        testID="keep-binders-v2"
+        primary={{ label: `Keep these ${keep.size} · lock ${archiveCount}`, onPress: () => void confirm(), disabled: !canConfirm && !busy, busy, testID: 'keep-binders-v2-go' }}>
+        <Lede>
+          Free keeps {cap} binder{cap === 1 ? '' : 's'}. Pick the {cap} to keep, the other{' '}
+          {archiveCount === 1 ? 'one' : archiveCount} will be locked (not deleted) and come back if you subscribe.
+        </Lede>
+        <CheckRows
+          testID="keep-binders-v2-list"
+          onToggle={toggle}
+          rows={binders.map((b) => {
+            const on = keep.has(b.id);
+            return { key: b.id, label: b.title || 'Untitled binder', checked: on, right: on ? 'Keep' : 'Lock', danger: !on, disabled: !on && atCap };
+          })}
+        />
+        {error ? <ErrorLine>{error}</ErrorLine> : null}
+      </ModalShell>
+    );
+  }
 
   return (
     <DialogCard visible={visible} onClose={onClose} title="Choose which binders to keep">

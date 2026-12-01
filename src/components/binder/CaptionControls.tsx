@@ -19,11 +19,15 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SignInPerk } from '@/components/auth/SignInPerk';
-import { LabelsHelp } from '@/components/binder/LabelsHelp';
+import { LabelsHelp, LabelsHelpSheet } from '@/components/binder/LabelsHelp';
 import { FontSize, Palette, Spacing, Weight } from '@/constants/theme';
 import { pillChip, sheet, toggleChip } from '@/constants/ui';
 import { pickerFields, type CaptionFieldKey } from '@/data/cardCaption';
 import { useCatalog } from '@/hooks/use-catalog';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the labels help on the one modal shell. */
+const MODAL_SHELL = flag('modal-shell');
 
 export function CaptionControls({ enabled, onToggle }: { enabled: boolean; onToggle: () => void }) {
   const [helpOpen, setHelpOpen] = useState(false);
@@ -43,7 +47,9 @@ export function CaptionControls({ enabled, onToggle }: { enabled: boolean; onTog
         style={[styles.helpBtn, helpOpen && styles.helpBtnOn]}>
         <Text style={[styles.helpBtnText, helpOpen && styles.helpBtnTextOn]}>?</Text>
       </Pressable>
-      {helpOpen ? (
+      {helpOpen && MODAL_SHELL ? (
+        <LabelsHelpSheet onClose={() => setHelpOpen(false)} />
+      ) : helpOpen ? (
         <Modal visible transparent animationType="fade" onRequestClose={() => setHelpOpen(false)}>
           <View style={sheet.dialogBackdrop}>
             <Pressable style={StyleSheet.absoluteFill} onPress={() => setHelpOpen(false)} />

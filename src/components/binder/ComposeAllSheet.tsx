@@ -36,6 +36,11 @@ import { useCatalog } from '@/hooks/use-catalog';
 import { loadOtherGameSimilar, otherGameCatalogFor, otherGameColorUrl, otherGameVersion, subscribeOtherGame } from '@/lib/otherGame';
 import { useLanguagePref } from '@/store/languagePref';
 import type { CatalogCard } from '@/lib/catalog';
+import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 ('dev'): the same previews on the one modal shell; Add N pages pinned in the footer. */
+const MODAL_SHELL = flag('modal-shell');
 
 /** One method's result: its placements plus enough to describe the page it would make. */
 interface Built {
@@ -87,7 +92,10 @@ export function ComposeAllSheet({
   pool,
   onClose,
   onKeep,
+  shell = MODAL_SHELL,
 }: {
+  /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
+  shell?: boolean;
   visible: boolean;
   /** The seed, already evolution-enriched by the Fill sheet that handed it over. */
   seed: CatalogCard | undefined;
@@ -257,6 +265,76 @@ export function ComposeAllSheet({
     return <View style={[styles.mini, { aspectRatio: (cols * 2.5) / (rows * 3.5) }]}>{cells}</View>;
   };
 
+  if (shell) {
+    const n = picked.size;
+    return (
+      <ModalShell
+        visible={visible}
+        title="Pages around this card"
+        subtitle={n === 0 ? `Every method that suits ${seed.name}. Tap a page to keep it.` : `Keeping ${n} of ${built.length}`}
+        onClose={onClose}
+        width={880}
+        testID="compose-all-v2"
+        secondary={{ label: 'Cancel', onPress: onClose }}
+        primary={{ label: n === 0 ? 'Add to binder' : `Add ${n} page${n === 1 ? '' : 's'}`, onPress: keep, disabled: n === 0, testID: 'compose-all-keep' }}>
+        {!catalog ? (
+          <View style={styles.loading}>
+            <LogoLoader label="Loading the card catalog…" />
+          </View>
+        ) : !done && built.length === 0 ? (
+          <View style={styles.loading}>
+            <ActivityIndicator color={Palette.accent} />
+            <ThemedText style={styles.v2Text} themeColor="textSecondary">
+              Building pages
+            </ThemedText>
+          </View>
+        ) : done && built.length === 0 ? (
+          <ThemedText style={styles.v2Text} themeColor="textSecondary">
+            No method could build a page around this card.
+          </ThemedText>
+        ) : null}
+        <View style={styles.grid}>
+          {built.map((b) => {
+            const on = picked.has(b.key);
+            return (
+              <Pressable
+                key={b.key}
+                onPress={() => toggle(b.key)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                accessibilityLabel={`${b.label}. ${on ? 'Keeping' : 'Not keeping'}`}
+                style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && styles.pressed]}>
+                {preview(b)}
+                <View style={styles.cardHead}>
+                  <ThemedText type="smallBold" numberOfLines={1} style={styles.cardTitle}>
+                    {b.label}
+                  </ThemedText>
+                  {b.paid ? <ThemedText style={[styles.vip, styles.vipV2]}>PRO</ThemedText> : null}
+                </View>
+                <ThemedText themeColor="textSecondary" numberOfLines={1} style={styles.v2Text}>
+                  {b.description}
+                </ThemedText>
+                <ThemedText themeColor="textSecondary" style={styles.v2Text}>
+                  {b.placements.filter((p) => p.cardId).length} cards
+                  {b.sets > 1 ? ` · ${b.sets} sets` : ''}
+                  {b.years ? ` · ${b.years}` : ''}
+                </ThemedText>
+                <View style={[styles.mark, styles.markV2, on && styles.markOn]}>
+                  {on ? <ThemedText style={styles.markTickV2}>{'✓'}</ThemedText> : null}
+                </View>
+              </Pressable>
+            );
+          })}
+          {!done && built.length > 0 ? (
+            <View style={styles.more}>
+              <ActivityIndicator color={Palette.accent} />
+            </View>
+          ) : null}
+        </View>
+      </ModalShell>
+    );
+  }
+
   return (
     <DialogCard visible={visible} onClose={onClose} maxWidth={880} title="Pages around this card">
       <ThemedText type="small" themeColor="textSecondary" style={styles.lede}>
@@ -417,4 +495,9 @@ const styles = StyleSheet.create({
   },
   keepBtnOff: { backgroundColor: Palette.hairlineStrong },
   keepText: { color: Palette.accentText },
+  /** MIC-086: the 13 pt floor on the shell. */
+  v2Text: { fontSize: FontSize.label, lineHeight: 18 },
+  vipV2: { fontSize: FontSize.label, lineHeight: 16, paddingHorizontal: 6 },
+  markV2: { width: 24, height: 24, borderRadius: 12 },
+  markTickV2: { color: Palette.accentText, fontSize: FontSize.label, lineHeight: 18, fontWeight: Weight.bold },
 });

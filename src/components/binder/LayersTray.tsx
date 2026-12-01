@@ -31,6 +31,13 @@ import {
 } from '@/data/coverDecorations';
 import { fontFamilyFor } from '@/data/decorationFonts';
 import { cardThumbUrl } from '@/lib/catalogConfig';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 ('dev'): the tray stays its own container (a strip in the dock, a card over the binder),
+ * but its controls come up to the house rules: 44 pt eye / lock / order / delete, 13 pt text.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 const ROW_H = 36;
 const THUMB = 24;
@@ -59,22 +66,22 @@ export function LayersTray({
   };
 
   return (
-    <View style={[styles.tray, floating && styles.floating]} testID="cover-layers">
+    <View style={[styles.tray, floating && styles.floating, floating && MODAL_SHELL && v2.floating]} testID="cover-layers">
       <Pressable
         onPress={() => setCollapsed((v) => !v)}
         accessibilityRole="button"
         accessibilityState={{ expanded: !collapsed }}
-        style={styles.head}>
+        style={[styles.head, MODAL_SHELL && v2.head]}>
         <ThemedText type="smallBold">Layers</ThemedText>
-        <Text style={[styles.count, count >= MAX_DECORATIONS_PER_SURFACE && styles.countFull]}>
+        <Text style={[styles.count, MODAL_SHELL && v2.text, count >= MAX_DECORATIONS_PER_SURFACE && styles.countFull]}>
           {count} / {MAX_DECORATIONS_PER_SURFACE}
         </Text>
-        <Text style={styles.chevron}>{collapsed ? '▸' : '▾'}</Text>
+        <Text style={[styles.chevron, MODAL_SHELL && v2.text]}>{collapsed ? '▸' : '▾'}</Text>
       </Pressable>
       {collapsed ? null : count === 0 ? (
-        <Text style={styles.empty}>Nothing on this surface yet. Add text, art or a sticker.</Text>
+        <Text style={[styles.empty, MODAL_SHELL && v2.text]}>Nothing on this surface yet. Add text, art or a sticker.</Text>
       ) : (
-        <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
+        <ScrollView style={[styles.list, MODAL_SHELL && v2.list]} keyboardShouldPersistTaps="handled">
           {rows.map((d, row) => {
             const index = rowToIndex(count, row);
             const on = d.id === selected;
@@ -90,8 +97,8 @@ export function LayersTray({
                 accessibilityState={{ selected: on }}
                 accessibilityLabel={`${defaultName(d, index)}${d.hidden ? ', hidden' : ''}${d.locked ? ', locked' : ''}`}
                 testID={`cover-layer-${d.id}`}
-                style={[styles.row, on && styles.rowOn, d.hidden && styles.rowHidden]}>
-                <View style={styles.thumb}>
+                style={[styles.row, MODAL_SHELL && v2.row, on && styles.rowOn, d.hidden && styles.rowHidden]}>
+                <View style={[styles.thumb, MODAL_SHELL && v2.thumb]}>
                   <LayerThumb d={d} />
                 </View>
                 {renaming?.id === d.id ? (
@@ -195,12 +202,12 @@ function Tiny({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      hitSlop={4}
+      hitSlop={MODAL_SHELL ? 0 : 4}
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={hint}
-      style={({ pressed }) => [styles.tiny, pressed && styles.pressed, disabled && styles.disabled]}>
-      <Text style={[styles.tinyText, danger && styles.tinyDanger, dim && styles.tinyDim]}>{label}</Text>
+      style={({ pressed }) => [styles.tiny, MODAL_SHELL && v2.tiny, pressed && styles.pressed, disabled && styles.disabled]}>
+      <Text style={[styles.tinyText, MODAL_SHELL && v2.tinyText, danger && styles.tinyDanger, dim && styles.tinyDim]}>{label}</Text>
     </Pressable>
   );
 }
@@ -249,3 +256,15 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.25 },
 });
 
+/** MIC-086 ('dev'): the house rules on the tray's own controls. */
+const V2_ROW = 48;
+const v2 = StyleSheet.create({
+  floating: { width: 360 },
+  head: { height: 44 },
+  text: { fontSize: FontSize.label },
+  list: { maxHeight: V2_ROW * 5 },
+  row: { height: V2_ROW, gap: 2 },
+  thumb: { width: 32, height: 32 },
+  tiny: { width: 44, height: 44, borderRadius: Radius.control },
+  tinyText: { fontSize: 16 },
+});

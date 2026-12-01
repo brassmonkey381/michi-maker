@@ -56,7 +56,7 @@ type SurfaceKey = (typeof SURFACES)[number]['key'];
 type Open = null | { key: SurfaceKey; shell: boolean };
 
 export default function ModalsLabScreen() {
-  return <LabGate title="Modal lab">{() => <ModalsLab />}</LabGate>;
+  return <LabGate title="Modal lab" lab="modals">{() => <ModalsLab />}</LabGate>;
 }
 
 function ModalsLab() {

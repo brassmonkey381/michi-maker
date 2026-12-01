@@ -8,7 +8,7 @@
  */
 import { fetchCardsByIds, getApiKey, getApiUrl, parseQuery, type CatalogCard } from 'tcgscan-browse';
 
-import { searchBindersPage, type RankedBinderRow } from '@/data/binderRepo';
+import { hydrateRankedBinders, searchBindersPage, type RankedBinderRow } from '@/data/binderRepo';
 import type { DemoBinder } from '@/data/binderTypes';
 import { colourWordIn, type ColourWordMatch } from '@/data/colourWords';
 import { discoverOrder, finalCardHits, isPlainWords, mergeRows, type MergedSource } from '@/data/discoverMerge';
@@ -49,6 +49,10 @@ export interface LabRow {
   matchPages?: number[];
   /** Human reasons: matched cards, colour pages, title branches. */
   why: string[];
+  /** The same reasons in a few words each, for the chips under a thumbnail. */
+  chips?: string[];
+  /** The lanes that found this binder (the merged list's colour dots). */
+  inLanes?: LaneKey[];
 }
 
 export interface LabLane {
@@ -62,6 +66,8 @@ export interface LabSearch {
   colourWord: ColourWordMatch | null;
   lanes: LabLane[];
   merged: (LabRow & { from: MergedSource })[];
+  /** Thumbnails (one page each, as Discover draws them) for the top rows of every list. */
+  tiles: Map<string, DemoBinder>;
   totalMs: number;
 }
 
@@ -151,11 +157,36 @@ export async function runLabSearch(q: string, { explain = true, explainTop = 25 
     rank: i + 1,
     from: m.from,
     why: [] as string[],
+    inLanes: lanes.filter((l) => l.rows.some((r) => r.binder_id === m.binder_id)).map((l) => l.run.key),
   }));
 
-  if (explain) await explainRows(query, parsed, lanes, merged, explainTop);
-  else await fillTitles(merged.slice(0, 10));
-  return { query, parsed, colourWord: cw, lanes, merged, totalMs: Date.now() - t0 };
+  const tileTop = explain ? explainTop : 10;
+  const [tiles] = await Promise.all([
+    loadTiles([cardHits, words.value, art.value, fallback.value, colour.value], titleBinders, [...lanes.flatMap((l) => l.rows.slice(0, tileTop)), ...merged.slice(0, tileTop)]),
+    explain ? explainRows(query, parsed, lanes, merged, explainTop, cw?.family ?? null) : fillTitles(merged.slice(0, 10)),
+  ]);
+  return { query, parsed, colourWord: cw, lanes, merged, tiles, totalMs: Date.now() - t0 };
+}
+
+/**
+ * One page per binder, the page Discover would draw for it (the ranking's face page), for the rows
+ * shown. The title lane's binders arrive already drawn. A failure costs the pictures, not the lab.
+ */
+async function loadTiles(
+  rankings: (RankedBinderRow[] | null)[],
+  titleBinders: readonly DemoBinder[],
+  shown: readonly LabRow[],
+): Promise<Map<string, DemoBinder>> {
+  const tiles = new Map(titleBinders.map((b) => [b.id, b]));
+  const rowOf = new Map<string, RankedBinderRow>();
+  for (const list of rankings) for (const r of list ?? []) if (!rowOf.has(r.binder_id)) rowOf.set(r.binder_id, r);
+  const want = [...new Set(shown.map((r) => r.binder_id))].filter((id) => !tiles.has(id) && rowOf.has(id)).map((id) => rowOf.get(id)!);
+  try {
+    for (const b of await hydrateRankedBinders(want)) tiles.set(b.id, b);
+  } catch {
+    /* no pictures; the rows still show */
+  }
+  return tiles;
 }
 
 /** Titles and owners for rows that do not have them yet. */
@@ -214,7 +245,7 @@ const names = (ids: string[], cards: Map<string, CatalogCard>, max = 6) => {
   return ids.length > max ? `${list.join(', ')} +${ids.length - max}` : list.join(', ');
 };
 
-async function explainRows(query: string, parsed: ParsedQuery, lanes: LabLane[], merged: LabRow[], top: number): Promise<void> {
+async function explainRows(query: string, parsed: ParsedQuery, lanes: LabLane[], merged: LabRow[], top: number, colourFamily: string | null): Promise<void> {
   if (!supabase) return;
   const pick = (k: LaneKey) => lanes.find((l) => l.run.key === k)!;
   const all = [...lanes.flatMap((l) => l.rows.slice(0, top)), ...merged.slice(0, top)];
@@ -253,16 +284,29 @@ async function explainRows(query: string, parsed: ParsedQuery, lanes: LabLane[],
     const m = meta.get(r.binder_id);
     if (!r.title) r.title = m?.title ?? '(not readable)';
     const why: string[] = [];
+    const chips: string[] = [];
     if (r.hits != null) why.push(`${r.hits} found ${r.hits === 1 ? 'card' : 'cards'} (RPC)`);
     if (r.matchPages?.length) why.push(`${lane === 'colour' ? 'colour pages' : 'matching pages'}: ${r.matchPages.join(', ')}`);
+    const inColour = lane === 'colour' || (lane === 'merged' && r.inLanes?.includes('colour'));
+    if (inColour && colourFamily && r.matchPages?.length) chips.push(`${r.matchPages.length} ${colourFamily} ${r.matchPages.length === 1 ? 'page' : 'pages'}`);
     const w = wordsByBinder.get(r.binder_id);
-    if (w?.length && (lane === 'words' || lane === 'fallback' || lane === 'merged')) why.push(`word cards (${w.length}): ${names(w, cards)}`);
-    const a = artByBinder.get(r.binder_id);
-    if (a?.length && (lane === 'art' || lane === 'merged')) why.push(`art cards (${a.length}): ${names(a, cards)}`);
-    if (lane === 'title' || (lane === 'merged' && (r as { from?: MergedSource }).from === 'title')) {
-      why.push(`text: ${titleWhy(query, { title: m?.title, description: m?.description, author: r.author, pageTitles: pageTitles.get(r.binder_id) }).join(', ')}`);
+    if (w?.length && (lane === 'words' || lane === 'fallback' || lane === 'merged')) {
+      why.push(`word cards (${w.length}): ${names(w, cards)}`);
+      chips.push(`${w.length} ${w.length === 1 ? 'card' : 'cards'}: ${names(w, cards, 1)}`);
     }
+    const a = artByBinder.get(r.binder_id);
+    if (a?.length && (lane === 'art' || lane === 'merged')) {
+      why.push(`art cards (${a.length}): ${names(a, cards)}`);
+      chips.push(`art: ${names(a, cards, 1)}`);
+    }
+    if (lane === 'title' || (lane === 'merged' && (r as { from?: MergedSource }).from === 'title')) {
+      const t = titleWhy(query, { title: m?.title, description: m?.description, author: r.author, pageTitles: pageTitles.get(r.binder_id) });
+      why.push(`text: ${t.join(', ')}`);
+      chips.push(...t.map((x) => (x.startsWith('page tags') ? 'page tags' : x)));
+    }
+    if (!chips.length && r.hits != null) chips.push(`${r.hits} matching ${r.hits === 1 ? 'card' : 'cards'}`);
     r.why = why;
+    r.chips = chips;
   };
   for (const lane of lanes) for (const r of lane.rows.slice(0, top)) explain(r, lane.run.key);
   for (const r of merged.slice(0, top)) explain(r, 'merged');

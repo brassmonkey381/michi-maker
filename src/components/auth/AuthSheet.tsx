@@ -108,7 +108,9 @@ export function AuthSheet({
   const kbInset = useKeyboardInset(visible && bottomSheet);
   const safe = useSafeAreaInsets();
 
-  if (shell) {
+  // Owner, 2026-12-01 (MIC-086 row 69): the sign-in FORM on a phone stays on today's sheet, which rides
+  // the keyboard; the shell's bottom sheet has no keyboard inset. Desktop and the Account view use the shell.
+  if (shell && !bottomSheet) {
     // Unmounted while closed, as the old Modal's children were: every open starts fresh.
     if (!visible) return null;
     return auth.isSignedIn ? (

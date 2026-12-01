@@ -10,9 +10,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { LabeledInput } from '@/components/binder/inspector/controls';
+import { LabeledInput, styles as controlStyles } from '@/components/binder/inspector/controls';
+import { InfoButton } from '@/components/ui/modal/ModalParts';
+import { TextAction } from '@/components/ui/modal/parts/B';
 import type { NameIdeasResult } from '@/lib/nameIdeas';
 import { FontSize, Palette, Radius, Weight } from '@/constants/theme';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 round 6 (?dev=1): ✨ Ideas sits on the label's own line as a 44 pt text action instead
+ * of floating over it; the "Filled from the cards" sentence goes behind an (i) beside an "Auto"
+ * marker; Keep is a 44 pt target; Keep and the idea options at 13 px.
+ */
+const MODAL_SHELL = flag('modal-shell');
+const AUTO_NOTE = 'Filled from the cards; it follows them until you edit it.';
 
 const SAVE_MS = 600;
 
@@ -83,6 +94,7 @@ export function NameField({
       else setAsked({ busy: false, options: [], note: 'No ideas came back. Try again in a moment.' });
     });
   };
+  const [autoInfo, setAutoInfo] = useState(false);
   const pick = (o: string) => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
@@ -92,9 +104,18 @@ export function NameField({
     setAsked(null);
     save.current(o);
   };
+  const v2 = MODAL_SHELL;
+  const labelRow = v2 ? (
+    <View style={styles.labelRowV2}>
+      <Text style={[controlStyles.fieldMiniLabel, styles.labelV2]} numberOfLines={1}>
+        {label}
+      </Text>
+      {ideas ? <TextAction label={asked?.busy ? '✨ Thinking…' : '✨ Ideas'} onPress={ask} disabled={!!asked?.busy} testID={testID ? `${testID}-ideas` : undefined} /> : null}
+    </View>
+  ) : undefined;
   return (
     <View>
-      {ideas ? (
+      {ideas && !v2 ? (
         <Pressable
           onPress={ask}
           disabled={!!asked?.busy}
@@ -119,20 +140,35 @@ export function NameField({
         placeholder={placeholder}
         multiline={multiline}
         testID={testID}
+        labelRow={labelRow}
       />
       {asked && (asked.options.length || asked.note) ? (
         <View style={styles.ideas} testID={testID ? `${testID}-options` : undefined}>
           {asked.options.map((o) => (
-            <Pressable key={o} onPress={() => pick(o)} accessibilityRole="button" accessibilityLabel={`Use: ${o}`} style={styles.idea}>
-              <Text style={styles.ideaText}>{o}</Text>
+            <Pressable key={o} onPress={() => pick(o)} accessibilityRole="button" accessibilityLabel={`Use: ${o}`} style={[styles.idea, v2 && styles.ideaV2]}>
+              <Text style={[styles.ideaText, v2 && styles.text13]}>{o}</Text>
             </Pressable>
           ))}
-          {asked.note ? <Text style={styles.autoText}>{asked.note}</Text> : null}
+          {asked.note ? <Text style={[styles.autoText, v2 && styles.text13]}>{asked.note}</Text> : null}
         </View>
       ) : null}
-      {auto && value.trim() ? (
+      {auto && value.trim() && v2 ? (
+        <View>
+          <View style={styles.autoRowV2}>
+            <View style={styles.autoBadge}>
+              <Text style={styles.autoBadgeText}>Auto</Text>
+            </View>
+            <InfoButton onPress={() => setAutoInfo((v) => !v)} on={autoInfo} label={`About the automatic ${label.toLowerCase()}`} testID={testID ? `${testID}-auto-info` : undefined} />
+            <View style={styles.flex1} />
+            <Pressable onPress={onKeep} accessibilityRole="button" accessibilityLabel={`Keep this ${label.toLowerCase()}`} testID={testID ? `${testID}-keep` : undefined} style={({ pressed }) => [styles.keep, styles.keepV2, pressed && styles.pressed]}>
+              <Text style={[styles.keepText, styles.text13]}>Keep</Text>
+            </Pressable>
+          </View>
+          {autoInfo ? <Text style={[styles.autoText, styles.text13]}>{AUTO_NOTE}</Text> : null}
+        </View>
+      ) : auto && value.trim() ? (
         <View style={styles.autoRow}>
-          <Text style={styles.autoText}>Filled from the cards; it follows them until you edit it.</Text>
+          <Text style={styles.autoText}>{AUTO_NOTE}</Text>
           <Pressable onPress={onKeep} accessibilityRole="button" accessibilityLabel={`Keep this ${label.toLowerCase()}`} testID={testID ? `${testID}-keep` : undefined} style={styles.keep}>
             <Text style={styles.keepText}>Keep</Text>
           </Pressable>
@@ -152,4 +188,14 @@ const styles = StyleSheet.create({
   idea: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: Radius.control, borderWidth: 1, borderColor: Palette.hairlineStrong, backgroundColor: Palette.panel },
   ideaText: { fontSize: FontSize.sm, color: Palette.ink },
   keepText: { fontSize: FontSize.sm, fontWeight: Weight.semibold, color: Palette.ink },
+  flex1: { flex: 1 },
+  pressed: { opacity: 0.6 },
+  text13: { fontSize: FontSize.label, lineHeight: 18 },
+  labelRowV2: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  labelV2: { flex: 1, minWidth: 0, marginBottom: 0, color: Palette.muted },
+  ideaV2: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
+  autoRowV2: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
+  autoBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.pill, backgroundColor: Palette.panel, borderWidth: 1, borderColor: Palette.hairline },
+  autoBadgeText: { fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.muted },
+  keepV2: { minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
 });

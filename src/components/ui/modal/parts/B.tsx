@@ -3,7 +3,8 @@
  * parallel batches do not collide; the lead can fold any of them in later.
  *
  *   TextAction   a 44 pt text link for a Field's action slot ("Keep all", "Restore all")
- *   ActionRows   tappable rows, each 48 pt, with an optional glyph and a one-line hint
+ *   ActionRows   tappable rows, each 48 pt, with an optional glyph and a one-line hint (two lines
+ *                on a disabled row, whose hint says why)
  */
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -51,7 +52,7 @@ export function ActionRows({ rows, testID, children }: { rows: readonly ActionRo
               {r.label}
             </Text>
             {r.detail ? (
-              <Text style={s.hint} numberOfLines={1}>
+              <Text style={s.hint} numberOfLines={r.disabled ? 2 : 1}>
                 {r.detail}
               </Text>
             ) : null}

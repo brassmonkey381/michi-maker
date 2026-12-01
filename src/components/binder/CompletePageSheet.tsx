@@ -14,7 +14,7 @@
  */
 import { TRIAL_CTA_TEXT } from '@/data/holiday';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { cardThumbUrl, findSimilarToMany, loadColorIndex } from 'tcgscan-browse';
 
@@ -25,7 +25,7 @@ import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
 import { flag } from '@/lib/flags';
-import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
+import { Breakpoints, FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { occupiedCells, type DemoPage } from '@/data/binderTypes';
 import { fetchCompleteCandidates, fetchPageCards, guestProviders } from '@/data/guestFill';
 import { GUEST_COMPLETE_METHODS } from '@/data/guestFillQuery';
@@ -73,6 +73,8 @@ export function CompletePageSheet({
   /** A free taste was just taken by a tap in here; the editor shows its toast. */
   onTasted?: (feature: TasteFeature) => void;
 }) {
+  // Round 6 (shell only): two previews a row on a phone instead of one tall column.
+  const narrow = useWindowDimensions().width < Breakpoints.phone;
   // THE HAND'S FILL: the same fills, gates and samples, asked for `hand` cards. The page gets
   // extra empty rows so the completer has that many pockets to fill; nothing is placed on it.
   const page = useMemo(
@@ -212,6 +214,8 @@ export function CompletePageSheet({
               const count = p?.placements?.length ?? 0;
               const none = ready && count === 0 && !locked;
               const partial = !hand && ready && count > 0 && count < empties;
+              // Round 6: no decorative "≈ " before a fill's name on the shell (the data keeps it for the old sheet).
+              const title = m.label.replace(/^≈\s*/, '');
               const desc = locked
                 ? m.key === 'palette' ? m.description : m.key === 'theme' ? 'The scene these cards share, for the whole page.' : 'Find Similar, for the whole page at once.'
                 : none ? (p?.failed ? 'Could not reach the server.' : m.key === 'theme' ? 'No scene two of these cards share.' : 'Nothing found for this page.') : m.description;
@@ -221,13 +225,13 @@ export function CompletePageSheet({
                   disabled={(!ready && !locked) || (locked && !!hand)}
                   onPress={() => (locked ? onSimilarLocked?.() : none ? undefined : pick(m.key, p!.placements!))}
                   accessibilityRole="button"
-                  accessibilityLabel={`${m.label}. ${desc}`}
+                  accessibilityLabel={`${title}. ${desc}`}
                   testID={`complete-${m.key}`}
-                  style={({ pressed }) => [styles.card, v2.card, pressed && styles.pressed, none && styles.dimmed]}>
+                  style={({ pressed }) => [styles.card, v2.card, narrow && v2.cardPhone, pressed && styles.pressed, none && styles.dimmed]}>
                   {hand ? <HandPreview placements={p?.placements ?? []} pending={!ready} veiled={locked} v2 /> : <Preview page={page} placements={p?.placements ?? []} pending={!ready && !locked} />}
                   <View style={styles.titleRow}>
                     <Text style={v2.title} numberOfLines={1}>
-                      {m.label}
+                      {title}
                     </Text>
                     {partial ? <Text style={v2.count}>{`${count} of ${empties}`}</Text> : null}
                     {locked && !hand ? (
@@ -342,6 +346,8 @@ export function CompletePageSheet({
 const v2 = StyleSheet.create({
   empty: { fontSize: FontSize.body, lineHeight: 20, color: Palette.muted, paddingVertical: Spacing.three },
   card: { minHeight: 44, flexBasis: 260 },
+  /** Below Breakpoints.phone: two columns. */
+  cardPhone: { flexBasis: '46%', maxWidth: '50%' },
   title: { flexShrink: 1, fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },
   count: { fontSize: FontSize.label, color: Palette.muted },
   pro: { fontSize: FontSize.label, fontWeight: Weight.bold, color: Palette.accentText },

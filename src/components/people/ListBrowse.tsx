@@ -34,6 +34,7 @@ import {
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
 import type { Catalog } from '@/lib/catalog';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { Field } from '@/components/ui/modal/ModalParts';
 import { flag } from '@/lib/flags';
 
 /** MIC-086 ('dev'): the list Filters sheet on the one modal shell; Clear and Done in its footer. */
@@ -167,10 +168,17 @@ function FiltersSheet({
         testID="lists-filters-v2"
         secondary={{ label: 'Clear', onPress: () => onChange(NO_FILTERS), disabled: on === 0 }}
         primary={{ label: 'Done', onPress: onClose }}>
-        <View style={styles.sheetBody} testID="lists-filters">
-          <DropdownSelect label="Set" value={value.set || ANY} options={opts(choices.set, 'Any set')} onChange={pick('set')} testID="lists-filter-set" />
-          <DropdownSelect label="Type" value={value.type || ANY} options={opts(choices.type, 'Any type')} onChange={pick('type')} testID="lists-filter-type" />
-          <DropdownSelect label="Rarity" value={value.rarity || ANY} options={opts(choices.rarity, 'Any rarity')} onChange={pick('rarity')} testID="lists-filter-rarity" />
+        {/* Round 6 (81): a Field heading over each full-width dropdown, the shell's 24 between them. */}
+        <View style={styles.v2SheetBody} testID="lists-filters">
+          <Field label="Set">
+            <DropdownSelect label="Set" caption={false} minWidth={0} value={value.set || ANY} options={opts(choices.set, 'Any set')} onChange={pick('set')} testID="lists-filter-set" />
+          </Field>
+          <Field label="Type">
+            <DropdownSelect label="Type" caption={false} minWidth={0} value={value.type || ANY} options={opts(choices.type, 'Any type')} onChange={pick('type')} testID="lists-filter-type" />
+          </Field>
+          <Field label="Rarity">
+            <DropdownSelect label="Rarity" caption={false} minWidth={0} value={value.rarity || ANY} options={opts(choices.rarity, 'Any rarity')} onChange={pick('rarity')} testID="lists-filter-rarity" />
+          </Field>
         </View>
       </ModalShell>
     );
@@ -328,6 +336,7 @@ const styles = StyleSheet.create({
   searchRow: { flex: 1, width: undefined, minWidth: 0 },
   controls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.two },
   sheetBody: { gap: Spacing.three, paddingVertical: Spacing.two },
+  v2SheetBody: { gap: Spacing.four },
   section: { width: '100%', marginTop: Spacing.five, gap: Spacing.three },
   sectionOwner: { marginTop: 0 },
   tileHover: { opacity: 0.85 },

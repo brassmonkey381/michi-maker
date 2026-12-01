@@ -47,7 +47,7 @@ import { useAuth, type OAuthProvider } from '@/store/auth';
 import { flag } from '@/lib/flags';
 import { PHONE_MAX_WIDTH } from '@/data/binderLayout';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { Checklist, Field, InlineButton, PickerList, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
+import { Checklist, Field, InlineButton, PickerList, Section, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
 
 /**
  * B4-A (owner pick 2026-11-11; 'auth-compact' dev flag): "make sure we fit everything when possible
@@ -1106,6 +1106,8 @@ function ProfileView({ onClose, shell = false }: { onClose: () => void; shell?: 
   if (shell) {
     // Same order as below: who you are, photo, bio, public page, artist panel, public profile,
     // sharing, product email; Sign out in the footer; Delete account last in the body.
+    // Round 6 (69, signed-in Account only): the same rows under PROFILE / PRIVACY / EMAIL, the two
+    // photo buttons stacked, shorter switch lines. The Sharing attestation is word for word.
     const web = Platform.OS === 'web';
     return (
       <ModalShell
@@ -1114,103 +1116,113 @@ function ProfileView({ onClose, shell = false }: { onClose: () => void; shell?: 
         testID="account-v2"
         secondary={{ label: signOutAction.busy ? 'Signing out…' : 'Sign out', onPress: signOut, busy: signOutAction.busy, testID: 'account-v2-signout' }}
         primary={{ label: 'Done', onPress: onClose }}>
-        <View style={styles.profileRow}>
-          <Pressable onPress={pickAvatar} disabled={!web || avatarBusy} accessibilityRole="button" accessibilityLabel="Change avatar">
-            {avatarUrl ? (
-              <Image source={{ uri: avatarUrl }} style={styles.avatar} contentFit="cover" />
-            ) : (
-              <View style={[styles.avatar, { backgroundColor: Palette.accent }]}>
-                <ThemedText style={styles.avatarText}>{initial}</ThemedText>
-              </View>
-            )}
-          </Pressable>
-          <View style={styles.flex}>
-            <ThemedText type="smallBold" numberOfLines={1}>
-              {username ? `@${username}` : 'Collector'}
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-              {email || 'Signed in'}
-            </ThemedText>
-          </View>
-          {web ? <InlineButton label={avatarUrl ? 'Change photo' : 'Add photo'} onPress={pickAvatar} busy={avatarBusy} /> : null}
-        </View>
-        {web && providerPhoto && !avatarUrl ? <InlineButton label="Use my sign-in photo" onPress={useProviderPhoto} disabled={avatarBusy} /> : null}
-        {avatarError ? <Checklist items={[{ tone: 'warn', text: avatarError }]} /> : null}
-
-        <Field label="About you" action={<Text style={styles.v2Count}>{bio.length}/280</Text>}>
-          <TextInput
-            value={bio}
-            onChangeText={(t) => setBioDraft(t.slice(0, 280))}
-            placeholder="Tell collectors what you collect, trade, or build."
-            placeholderTextColor={theme.textSecondary}
-            multiline
-            maxLength={280}
-            accessibilityLabel="About you"
-            style={[styles.bioInput, styles.v2Bio, { color: theme.text, borderColor: theme.backgroundSelected }]}
-          />
-          {bioDirty ? <InlineButton label={bioBusy ? 'Saving…' : 'Save bio'} onPress={saveBio} busy={bioBusy} /> : null}
-        </Field>
-
-        {username && auth.user ? (
-          <PickerList
-            rows={[
-              {
-                key: 'public',
-                title: 'View public profile',
-                detail: `/u/${username}`,
-                onPress: () => {
-                  onClose();
-                  router.push(`/u/${username}` as Href);
-                },
-              },
-            ]}
-          />
-        ) : null}
-
-        {auth.profile?.is_artist ? <ArtistPanel /> : null}
-
-        <ToggleRow
-          label="Public profile"
-          detail={profilePublic ? 'Your public binders can be shared and featured.' : 'Private: every one of your binders is hidden from everyone but you.'}
-          value={profilePublic}
-          onChange={toggleProfilePublic}
-          testID="account-v2-public"
-        />
-
-        <Field label="Sharing">
-          {attestedAt ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              On. New binders start out public; make any binder private from Share. Accepted {new Date(attestedAt).toLocaleDateString()}.
-            </ThemedText>
-          ) : (
-            <>
-              <ThemedText type="small" themeColor="textSecondary">
-                Turn it on and new binders start out public. Make any binder private from Share.
-              </ThemedText>
-              <Pressable
-                onPress={() => setShareChecked((v) => !v)}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: shareChecked }}
-                style={styles.v2Attest}>
-                <View style={[styles.attestBox, styles.v2Box, shareChecked && styles.attestBoxOn]}>
-                  {shareChecked ? <ThemedText style={styles.attestTick}>✓</ThemedText> : null}
+        <Section title="Profile">
+          <View style={styles.profileRow}>
+            <Pressable onPress={pickAvatar} disabled={!web || avatarBusy} accessibilityRole="button" accessibilityLabel="Change avatar">
+              {avatarUrl ? (
+                <Image source={{ uri: avatarUrl }} style={styles.avatar} contentFit="cover" />
+              ) : (
+                <View style={[styles.avatar, { backgroundColor: Palette.accent }]}>
+                  <ThemedText style={styles.avatarText}>{initial}</ThemedText>
                 </View>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.attestLabel}>
-                  I own, created, or have the rights to the art I put in binders I share, and I agree to the Terms of Service. I understand I am responsible for what I share.
-                </ThemedText>
-              </Pressable>
-              <InlineButton label={shareBusy ? 'Turning on…' : 'Turn on sharing'} onPress={acceptSharing} busy={shareBusy} disabled={!shareChecked} />
-            </>
-          )}
-        </Field>
+              )}
+            </Pressable>
+            <View style={styles.flex}>
+              <ThemedText type="smallBold" numberOfLines={1}>
+                {username ? `@${username}` : 'Collector'}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                {email || 'Signed in'}
+              </ThemedText>
+            </View>
+            {web ? (
+              <View style={styles.v2PhotoBtns}>
+                <InlineButton label={avatarUrl ? 'Change photo' : 'Add photo'} onPress={pickAvatar} busy={avatarBusy} />
+                {providerPhoto && !avatarUrl ? <InlineButton label="Use my sign-in photo" onPress={useProviderPhoto} disabled={avatarBusy} /> : null}
+              </View>
+            ) : null}
+          </View>
+          {avatarError ? <Checklist items={[{ tone: 'warn', text: avatarError }]} /> : null}
 
-        <ToggleRow
-          label="Product email"
-          detail={marketingOn ? 'New features and your plan, now and then. Account email always arrives.' : 'Off. Only account email: sign-in, receipts, plan notices.'}
-          value={marketingOn}
-          onChange={toggleMarketing}
-          testID="account-v2-email"
-        />
+          <Field label="About you" action={<Text style={styles.v2Count}>{bio.length}/280</Text>}>
+            <TextInput
+              value={bio}
+              onChangeText={(t) => setBioDraft(t.slice(0, 280))}
+              placeholder="Tell collectors what you collect, trade, or build."
+              placeholderTextColor={theme.textSecondary}
+              multiline
+              maxLength={280}
+              accessibilityLabel="About you"
+              style={[styles.bioInput, styles.v2Bio, { color: theme.text, borderColor: theme.backgroundSelected }]}
+            />
+            {bioDirty ? <InlineButton label={bioBusy ? 'Saving…' : 'Save bio'} onPress={saveBio} busy={bioBusy} /> : null}
+          </Field>
+
+          {username && auth.user ? (
+            <PickerList
+              rows={[
+                {
+                  key: 'public',
+                  title: 'View public profile',
+                  detail: `/u/${username}`,
+                  onPress: () => {
+                    onClose();
+                    router.push(`/u/${username}` as Href);
+                  },
+                },
+              ]}
+            />
+          ) : null}
+
+          {auth.profile?.is_artist ? <ArtistPanel /> : null}
+        </Section>
+
+        <Section title="Privacy">
+          <ToggleRow
+            label="Public profile"
+            detail={profilePublic ? 'Public binders can be shared and featured.' : 'Every binder is hidden from everyone but you.'}
+            value={profilePublic}
+            onChange={toggleProfilePublic}
+            testID="account-v2-public"
+          />
+
+          <Field label="Sharing">
+            {attestedAt ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                On. New binders start out public; make any binder private from Share. Accepted {new Date(attestedAt).toLocaleDateString()}.
+              </ThemedText>
+            ) : (
+              <>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Turn it on and new binders start out public. Make any binder private from Share.
+                </ThemedText>
+                <Pressable
+                  onPress={() => setShareChecked((v) => !v)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: shareChecked }}
+                  style={styles.v2Attest}>
+                  <View style={[styles.attestBox, styles.v2Box, shareChecked && styles.attestBoxOn]}>
+                    {shareChecked ? <ThemedText style={styles.attestTick}>✓</ThemedText> : null}
+                  </View>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.attestLabel}>
+                    I own, created, or have the rights to the art I put in binders I share, and I agree to the Terms of Service. I understand I am responsible for what I share.
+                  </ThemedText>
+                </Pressable>
+                <InlineButton label={shareBusy ? 'Turning on…' : 'Turn on sharing'} onPress={acceptSharing} busy={shareBusy} disabled={!shareChecked} />
+              </>
+            )}
+          </Field>
+        </Section>
+
+        <Section title="Email">
+          <ToggleRow
+            label="Product email"
+            detail={marketingOn ? 'New features, now and then.' : 'Only sign-in, receipts and plan notices.'}
+            value={marketingOn}
+            onChange={toggleMarketing}
+            testID="account-v2-email"
+          />
+        </Section>
 
         <Pressable onPress={askDelete} disabled={deleting} accessibilityRole="button" accessibilityLabel="Delete account" testID="delete-account" style={({ pressed }) => [styles.v2Delete, pressed && styles.pressed]}>
           <ThemedText type="small" style={styles.deleteLinkText}>
@@ -1732,4 +1744,5 @@ const styles = StyleSheet.create({
   v2Attest: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three, minHeight: 44, paddingVertical: Spacing.one },
   v2Box: { width: 22, height: 22 },
   v2Delete: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  v2PhotoBtns: { gap: Spacing.two },
 });

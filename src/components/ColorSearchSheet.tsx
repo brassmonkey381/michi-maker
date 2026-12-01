@@ -18,7 +18,7 @@ import { stopsForCard } from '@/lib/cardPalette';
 import { colorIndexHolding, searchLoadedIndexes, usePokemonColorIndexes } from '@/lib/colorIndexes';
 import { track } from '@/lib/analytics';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { Checklist, Field, MoreOptions, Segmented } from '@/components/ui/modal/ModalParts';
+import { Checklist, Field, Segmented } from '@/components/ui/modal/ModalParts';
 import { flag } from '@/lib/flags';
 
 /**
@@ -34,7 +34,7 @@ const REGIONS: { value: ColorRegion; label: string }[] = [
 
 /** What each region analyzes — shown in the "?" help (text + explainer image, from the pipeline's
  *  colors.py `explain` / MODE_INFO). */
-const REGION_HELP: { label: string; desc: string; img: number }[] = [
+const REGION_HELP: { label: string; desc: string; img: number; descV2?: string }[] = [
   {
     label: 'Full art, no border',
     desc: 'Uses the whole card face, illustration, text box and background. Only the outer border is ignored.',
@@ -43,6 +43,8 @@ const REGION_HELP: { label: string; desc: string; img: number }[] = [
   {
     label: 'Art panel',
     desc: "Focuses on just the illustration window. Only the artwork's colors are used.",
+    // Round 6 (62): the shell sheet spells it one way throughout.
+    descV2: "Focuses on just the illustration window. Only the artwork's colours are used.",
     img: require('@/assets/images/color-help-art.png'),
   },
 ];
@@ -169,7 +171,7 @@ export function ColorSearchSheet({
     setBusy(false);
     if (ids.length) onResults(ids, seedCardId ? `Similar: ${seedName ?? 'card'}` : 'Color mix');
     else {
-      setNote('No color matches.');
+      setNote(shell ? 'No colour matches.' : 'No color matches.');
       // A real search the user ran returned nothing. `kind` pairs with card.search: the seed path is
       // 'similar' (findSimilarByColor); the free color mix is its own stable kind. No PII: kind only.
       track('search.no_results', { kind: seedCardId ? 'similar' : 'color' });
@@ -180,45 +182,52 @@ export function ColorSearchSheet({
     const waiting = reading && !loadFailed;
     return (
       <ModalShell
-        title={seedCardId ? `Similar by color${seedName ? `: ${seedName}` : ''}` : 'Search by color'}
+        title={seedCardId ? `Similar by colour${seedName ? `: ${seedName}` : ''}` : 'Search by colour'}
         subtitle={seedCardId ? 'Cards whose palette is closest to this card.' : undefined}
         onClose={onClose}
         testID="color-search-v2"
         primary={{ label: busy ? 'Searching…' : 'Find matches', onPress: () => void findMatches(), busy, disabled: similarUnavailable, testID: 'color-search-v2-go' }}>
-        <Field label="Colours from">
+        {/* Round 6 (62): what each region looks at sits behind the (i) on its own Field, not in a fold. */}
+        <Field
+          label="Colours from"
+          testID="color-search-v2-region-field"
+          info={
+            <View style={styles.v2Help}>
+              {REGION_HELP.map((h) => (
+                <View key={h.label} style={styles.v2HelpItem}>
+                  <Image source={h.img} style={styles.v2HelpImg} contentFit="contain" />
+                  <View style={styles.flex1}>
+                    <Text style={styles.helpLabel}>{h.label}</Text>
+                    <Text style={styles.v2Text}>{h.descV2 ?? h.desc}</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          }>
           <Segmented<ColorRegion> value={region} options={REGIONS} onChange={pickRegion} testID="color-search-v2-region" />
         </Field>
-        <MoreOptions title="What do these look at?">
-          {REGION_HELP.map((h) => (
-            <View key={h.label} style={styles.v2HelpItem}>
-              <Image source={h.img} style={styles.v2HelpImg} contentFit="contain" />
-              <View style={styles.flex1}>
-                <Text style={styles.helpLabel}>{h.label}</Text>
-                <Text style={styles.v2Text}>{h.desc}</Text>
-              </View>
-            </View>
-          ))}
-        </MoreOptions>
 
         {similarUnavailable ? (
-          <Checklist items={[{ tone: 'warn', text: 'Similar by color needs the on-device colour data, still publishing. Use the colour picker meanwhile.' }]} />
+          <Checklist items={[{ tone: 'warn', text: 'Similar by colour needs the on-device colour data, still publishing. Use the colour picker meanwhile.' }]} />
         ) : !seedCardId ? (
           <>
             {onEyedropper ? (
-              <View style={styles.v2CardRow}>
-                <Pressable
-                  onPress={onEyedropper}
-                  style={({ pressed }) => [styles.cardBtn, styles.v2CardBtn, pressed && styles.pressed]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Take colours from a card on screen"
-                  testID="color-take-from-card">
-                  <Eyedropper />
-                  <Text style={styles.cardBtnTxt}>Take from a card</Text>
-                </Pressable>
-                <Text style={[styles.v2Text, styles.flex1]}>Then tap any card on screen.</Text>
-              </View>
+              <Field label="From a card">
+                <View style={styles.v2CardRow}>
+                  <Pressable
+                    onPress={onEyedropper}
+                    style={({ pressed }) => [styles.cardBtn, styles.v2CardBtn, pressed && styles.pressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Take colours from a card on screen"
+                    testID="color-take-from-card">
+                    <Eyedropper />
+                    <Text style={styles.cardBtnTxt}>Take from a card</Text>
+                  </Pressable>
+                  <Text style={[styles.v2Text, styles.flex1]}>Then tap any card on screen.</Text>
+                </View>
+              </Field>
             ) : null}
-            <Field label="Or mix by hand" hint={reading ? (loadFailed ? 'The colour data did not load. Check the connection and press Colors again.' : 'Reading this card’s colours…') : 'Drag a stop to reweight it; pick its colour below.'}>
+            <Field label="Or mix by hand" hint={reading ? (loadFailed ? 'The colour data did not load. Check the connection and try again.' : 'Reading this card’s colours…') : 'Drag a stop to reweight it; pick its colour below.'}>
               <View style={waiting ? styles.waiting : undefined} pointerEvents={waiting ? 'none' : 'auto'}>
                 <GradientMixBar stops={stops} active={active} onChange={setStops} onActive={setActive} />
                 <HsvColorPicker rgb={stops[active].rgb} onChange={(rgb) => setStops((prev) => prev.map((s, i) => (i === active ? { ...s, rgb } : s)))} />
@@ -410,6 +419,7 @@ const styles = StyleSheet.create({
   // MIC-086 shell
   flex1: { flex: 1, minWidth: 0 },
   v2Text: { fontSize: FontSize.label, lineHeight: 18, color: Palette.ink2 },
+  v2Help: { gap: Spacing.three },
   v2HelpItem: { flexDirection: 'row', gap: Spacing.three, alignItems: 'center' },
   v2HelpImg: { width: 96, height: 166, borderRadius: Radius.control, backgroundColor: Palette.surface },
   v2CardRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },

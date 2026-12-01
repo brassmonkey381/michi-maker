@@ -20,7 +20,7 @@ import type { TableRow } from '@/data/collectionLists';
 import type { Catalog } from '@/lib/catalog';
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { Checklist, Field, ToggleRow } from '@/components/ui/modal/ModalParts';
+import { Checklist, Section, ToggleRow } from '@/components/ui/modal/ModalParts';
 import { flag } from '@/lib/flags';
 
 /** MIC-086 ('dev'): a card's sheet on the one modal shell; each copy's "For trade" a ToggleRow. */
@@ -114,25 +114,28 @@ function CardSheet({ row, setName, actions: lists, shell = false }: { row: Table
   const run = (p: Promise<void>) => p.then(() => setErr(null)).catch((e) => setErr(e instanceof Error ? e.message : 'That did not save'));
   if (shell) {
     return (
-      <View style={styles.detail} testID={`lists-sheet-${row.cardId}`}>
+      // Round 6 (80): the art and what you own on top; the want count its own section with a 48 pt
+      // stepper row; the "⇄ N for trade" fact is gone (the For trade switches below say the same).
+      <View style={styles.v2Detail} testID={`lists-sheet-${row.cardId}`}>
         <View style={styles.sheetTop}>
           <Image source={{ uri: (manifestReady ? cardThumbUrl(row.cardId, 245) : '') || undefined }} style={styles.sheetArt} contentFit="cover" />
           <View style={styles.sheetFacts}>
             <Text style={[styles.fact, styles.ownedText]}>{`✓ ${row.owned} owned`}</Text>
-            <View style={styles.wantLine}>
-              <Text style={[styles.fact, styles.wantText]}>♥ Want</Text>
-              <Pressable onPress={() => run(lists.setWantQuantity(row.cardId, row.want - 1))} disabled={row.want === 0} accessibilityRole="button" accessibilityLabel="Want one fewer" style={[styles.step, row.want === 0 && styles.stepOff]}>
-                <Text style={styles.stepText}>-</Text>
-              </Pressable>
-              <Text style={[styles.qty, styles.wantText]} testID="lists-want-qty">{row.want}</Text>
-              <Pressable onPress={() => run(lists.setWantQuantity(row.cardId, Math.min(99, row.want + 1)))} accessibilityRole="button" accessibilityLabel="Want one more" style={styles.step}>
-                <Text style={styles.stepText}>+</Text>
-              </Pressable>
-            </View>
-            <Text style={[styles.fact, styles.tradeText]}>{`⇄ ${row.trade} for trade`}</Text>
           </View>
         </View>
-        <Field label="For trade">
+        <Section title="Want">
+          <View style={styles.v2WantRow}>
+            <Text style={[styles.v2WantLabel, styles.wantText]}>♥ Copies wanted</Text>
+            <Pressable onPress={() => run(lists.setWantQuantity(row.cardId, row.want - 1))} disabled={row.want === 0} accessibilityRole="button" accessibilityLabel="Want one fewer" style={[styles.step, row.want === 0 && styles.stepOff]}>
+              <Text style={styles.stepText}>-</Text>
+            </Pressable>
+            <Text style={[styles.qty, styles.wantText]} testID="lists-want-qty">{row.want}</Text>
+            <Pressable onPress={() => run(lists.setWantQuantity(row.cardId, Math.min(99, row.want + 1)))} accessibilityRole="button" accessibilityLabel="Want one more" style={styles.step}>
+              <Text style={styles.stepText}>+</Text>
+            </Pressable>
+          </View>
+        </Section>
+        <Section title="For trade">
           {row.copies.length === 0 ? (
             <ThemedText type="small" themeColor="textSecondary">You don&apos;t own a copy yet.</ThemedText>
           ) : (
@@ -146,7 +149,7 @@ function CardSheet({ row, setName, actions: lists, shell = false }: { row: Table
               />
             ))
           )}
-        </Field>
+        </Section>
         {err ? <Checklist items={[{ tone: 'warn', text: err }]} /> : null}
       </View>
     );
@@ -201,6 +204,9 @@ const styles = StyleSheet.create({
   shareText: { flex: 1, minWidth: 0, gap: 2 },
   empty: { paddingVertical: Spacing.three },
   detail: { gap: Spacing.three, paddingVertical: Spacing.two },
+  v2Detail: { gap: Spacing.four },
+  v2WantRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 48 },
+  v2WantLabel: { flex: 1, minWidth: 0, fontSize: FontSize.body, fontWeight: Weight.semibold },
   sheetTop: { flexDirection: 'row', gap: Spacing.three, alignItems: 'flex-start' },
   sheetArt: { width: 110, height: 154, borderRadius: 6, backgroundColor: Palette.hairline },
   sheetFacts: { flex: 1, minWidth: 0, gap: Spacing.two },

@@ -25,6 +25,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ArtWindow, StockCard } from '@/components/binder/ArtViewCard';
 import { Seg } from '@/components/binder/inspector/controls';
@@ -59,6 +60,8 @@ const MODAL_SHELL = flag('modal-shell');
 export default function DailyScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
+  // MIC-086 round 6 (83): the zoom's × clears the status bar and notch.
+  const insets = useSafeAreaInsets();
   const auth = useAuth();
   const userId = auth.user?.id ?? null;
   /**
@@ -548,7 +551,7 @@ export default function DailyScreen() {
               />
             ) : null}
             {MODAL_SHELL ? (
-              <Pressable onPress={() => setZoom(null)} accessibilityRole="button" accessibilityLabel="Close" testID="daily-zoom-close" style={({ pressed }) => [styles.v2ZoomX, pressed && { opacity: 0.6 }]}>
+              <Pressable onPress={() => setZoom(null)} accessibilityRole="button" accessibilityLabel="Close" testID="daily-zoom-close" style={({ pressed }) => [styles.v2ZoomX, { top: insets.top + Spacing.three }, pressed && { opacity: 0.6 }]}>
                 <Text style={styles.v2ZoomXText}>×</Text>
               </Pressable>
             ) : null}

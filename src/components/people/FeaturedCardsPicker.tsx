@@ -130,7 +130,7 @@ export function FeaturedCardsPicker({
     return (
       <ModalShell
         title="Featured cards"
-        subtitle={`Pick any three cards, then tap “＋”. Tap a pick to remove it. ${picks.length} of 3.`}
+        subtitle={`${picks.length} of 3 picked · tap ＋ to add, a pick to remove`}
         onClose={onClose}
         width={1100}
         testID="featured-v2"

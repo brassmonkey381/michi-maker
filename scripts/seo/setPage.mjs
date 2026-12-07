@@ -39,6 +39,11 @@ export const longDate = (iso) => {
   return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : '';
 };
 const plural = (n, w, ws = `${w}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? w : ws}`;
+/** "Poké Ball and Master Ball"; "A, B and C". */
+const listOf = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+/** The pattern variants named when the data names them; never guessed. */
+const patternText = (set) =>
+  set.patternNames && set.patternNames.length ? `${set.patterns} pattern variants (${listOf(set.patternNames)})` : `${set.patterns} pattern variants`;
 const at = (number) => {
   const m = /^(\d+)\/(\d+)$/.exec(String(number));
   return m ? Number(m[1]) : null;
@@ -51,8 +56,11 @@ export function setFacts(set) {
   const reverses = cards.filter((c) => c.reverse).length;
   const master = complete + reverses + set.patterns;
   const secrets = cards.filter((c) => (at(c.number) ?? 0) > set.printed);
+  // Cards numbered in their own run (Crown Zenith's GG01/GG70), counted beside the main set.
+  const subset = cards.filter((c) => at(c.number) == null);
   const priced = cards.filter((c) => c.price != null);
-  const value = Math.round(priced.reduce((n, c) => n + c.price, 0));
+  // A total over some of the cards is not the set's value, so it is only given when every card is priced.
+  const value = priced.length === cards.length ? Math.round(priced.reduce((n, c) => n + c.price, 0)) : 0;
   const rarities = new Map();
   for (const c of cards) rarities.set(c.rarity || 'Unlisted', (rarities.get(c.rarity || 'Unlisted') || 0) + 1);
   const sizes = SIZES.map((s) => {
@@ -60,7 +68,7 @@ export function setFacts(set) {
     const masterPages = Math.ceil(master / s.pockets);
     return { ...s, pages, sheets: Math.ceil(pages / 2), masterPages, masterSheets: Math.ceil(masterPages / 2) };
   });
-  return { cards, complete, reverses, master, secrets, priced: priced.length, value, rarities: [...rarities.entries()].sort((a, b) => b[1] - a[1]), sizes };
+  return { cards, complete, reverses, master, secrets, subset, priced: priced.length, value, rarities: [...rarities.entries()].sort((a, b) => b[1] - a[1]), sizes };
 }
 
 /** Which cards sit on which side of a 9-pocket binder, in set-number order. */
@@ -158,11 +166,17 @@ export function renderSetPage(set, { taken }) {
   const plan = pagePlan(f.cards, 9);
   const firstSecretPage = f.secrets.length ? plan.find((p) => (at(p.last.number) ?? 0) > set.printed)?.page : null;
   const top = set.notable[0];
+  // "The most valuable" is only claimed when every card has a price (MIC-089: Crown Zenith's
+  // Galarian Gallery had none, so the claim would have ranked the set without its dearest cards).
+  const unpriced = f.cards.length - f.priced;
+  const ranked = unpriced === 0;
   const year = (set.released || '').slice(0, 4);
   const title = `${set.name} binder planner: pages, pockets and checklist · ${BRAND}`;
   const description =
     `${set.name} has ${plural(f.complete, 'card')}` +
-    (f.secrets.length ? ` (${set.printed} in the main set and ${f.secrets.length} secret rares)` : '') +
+    (f.secrets.length || f.subset.length
+      ? ` (${set.printed} in the main set${f.secrets.length ? `, ${plural(f.secrets.length, 'secret rare')}` : ''}${f.subset.length ? ` and ${f.subset.length} ${set.subset || 'subset'} cards` : ''})`
+      : '') +
     `. That fills ${nine.pages} pages of a 9-pocket binder or ${twelve.pages} of a 12-pocket one. Page plan, the most valuable cards and the full checklist with prices.`;
   const binders360 = Math.ceil(f.complete / 360);
 
@@ -198,7 +212,7 @@ export function renderSetPage(set, { taken }) {
   const body = `
 <p class="eyebrow">Set binder planner · ${esc(set.series || 'Pokémon TCG')}${set.code ? ` · ${esc(set.code)}` : ''}${set.released ? ` · released ${esc(longDate(set.released))}` : ''}</p>
 <h1>${esc(set.name)} binder planner</h1>
-<p class="lede">${esc(set.name)}${year ? ` (${year})` : ''} has <strong>${plural(f.complete, 'card')}</strong>${f.secrets.length ? `: ${set.printed} in the main set and <strong>${plural(f.secrets.length, 'secret rare')}</strong> numbered past ${set.printed}` : ''}. One of each fills <strong>${nine.pages} pages</strong> of a 9-pocket binder (${nine.sheets} sheets, front and back) or ${twelve.pages} pages of a 12-pocket binder.${top ? ` The most valuable card is ${esc(top.name)} (${esc(top.number)}) at ${usd(top.price)}.` : ''}</p>
+<p class="lede">${esc(set.name)}${year ? ` (${year})` : ''} has <strong>${plural(f.complete, 'card')}</strong>${f.secrets.length || f.subset.length ? `: ${set.printed} in the main set${f.secrets.length ? `${f.subset.length ? ', ' : ' and '}<strong>${plural(f.secrets.length, 'secret rare')}</strong> numbered past ${set.printed}` : ''}${f.subset.length ? ` and <strong>${f.subset.length} ${esc(set.subset || 'subset')} cards</strong>` : ''}` : ''}. One of each fills <strong>${nine.pages} pages</strong> of a 9-pocket binder (${nine.sheets} sheets, front and back) or ${twelve.pages} pages of a 12-pocket binder.${top && ranked ? ` The most valuable card is ${esc(top.name)} (${esc(top.number)}) at ${usd(top.price)}.` : ''}</p>
 <div class="cta"><a href="${esc(startUrl(set))}">Start a ${esc(set.name)} binder</a></div>
 <p class="note">Opens ${BRAND} with ${esc(set.name)} already picked: every card in number order, one pocket each, ready to make into a binder. Free in the browser, no account needed to start.</p>
 <div class="facts">
@@ -210,7 +224,7 @@ ${f.value ? `<div class="fact"><b>$${f.value.toLocaleString('en-US')}</b><span>o
 </div>
 
 <h2>How many pages does ${esc(set.name)} need?</h2>
-<p>A page here is one side of a binder sheet; a sheet holds two. Counts are for one of each card (complete set) and for the master set: every card, plus one reverse holo of each card that has one${set.patterns ? `, plus the ${set.patterns} pattern variants (such as Poké Ball and Master Ball patterns) listed for this set` : ''}.</p>
+<p>A page here is one side of a binder sheet; a sheet holds two. Counts are for one of each card (complete set) and for the master set: every card, plus one reverse holo of each card that has one${set.patterns ? `, plus the ${patternText(set)} listed for this set` : ''}.</p>
 <div class="scroll"><table>
 <thead><tr><th>Binder</th><th class="num">Pages</th><th class="num">Sheets</th><th class="num">Master set pages</th><th class="num">Master set sheets</th></tr></thead>
 <tbody>${sizesRows}</tbody></table></div>
@@ -222,8 +236,8 @@ ${f.value ? `<div class="fact"><b>$${f.value.toLocaleString('en-US')}</b><span>o
 <thead><tr><th class="num">Page</th><th class="num">Sheet</th><th>Numbers</th><th>Cards</th></tr></thead>
 <tbody>${planRows}</tbody></table></div>
 
-<h2>The most valuable ${esc(set.name)} cards</h2>
-<p>By TCGplayer market price${set.pricesAsOf ? ` on ${esc(longDate(set.pricesAsOf))}` : ''}${set.patterns ? ', pattern variants included' : ''}.</p>
+<h2>${ranked ? `The most valuable ${esc(set.name)} cards` : `${esc(set.name)} cards by market price`}</h2>
+<p>By TCGplayer market price${set.pricesAsOf ? ` on ${esc(longDate(set.pricesAsOf))}` : ''}${set.patterns ? ', pattern variants included' : ''}.${ranked ? '' : ` ${plural(unpriced, 'card')} ${unpriced === 1 ? 'has' : 'have'} no market price here yet and ${unpriced === 1 ? 'is' : 'are'} not ranked.`}</p>
 <ul class="grid">${notable}</ul>
 
 ${f.secrets.length ? `<h2>${esc(set.name)} secret rares</h2>

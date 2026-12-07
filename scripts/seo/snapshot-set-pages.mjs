@@ -23,6 +23,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { applyCorrections, checkSet, loadCorrections } from './setCorrections.mjs';
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const arg = (k) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -88,10 +90,12 @@ function imageOf(manifest, id) {
   return base && row[1] ? `${base}/${row[1]}` : null;
 }
 
-export function snapshotSet(catalog, prices, manifest, setId) {
+export function snapshotSet(catalog, prices, manifest, setId, withSets = []) {
   const meta = catalog.sets[setId];
   if (!meta) throw new Error(`set ${setId} not in the catalog`);
-  const entries = Object.values(catalog.cards).filter((c) => c.set_id === Number(setId));
+  // withSets: catalog groups that are part of this set (Crown Zenith's Galarian Gallery, MIC-089).
+  const ids = new Set([Number(setId), ...withSets.map(Number)]);
+  const entries = Object.values(catalog.cards).filter((c) => ids.has(c.set_id));
   const byNumber = new Map();
   for (const c of entries) {
     const p = priceOf(prices, c.id);
@@ -154,7 +158,16 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const catalog = read(arg('catalog'));
   const prices = read(arg('prices'));
   const manifest = read(arg('images'));
-  const sets = PILOT.map((id) => snapshotSet(catalog, prices, manifest, id));
+  const corrections = loadCorrections();
+  const sets = PILOT.map((id) => {
+    const fix = catalog.sets[id] ? corrections[slugOf(catalog.sets[id].name)] : null;
+    return applyCorrections(snapshotSet(catalog, prices, manifest, id, (fix && fix.with_sets) || []), fix);
+  });
+  // The same guard the build runs (build-set-pages.mjs): say it here, before anything is committed.
+  for (const s of sets) {
+    const problems = checkSet(s, corrections[s.slug]);
+    if (problems.length) console.warn(`WARNING ${s.slug}: ${problems.join('; ')} (the build will fail until set-corrections.json covers it)`);
+  }
   const slugs = new Set(sets.map((s) => s.slug));
   if (slugs.size !== sets.length) throw new Error('two pilot sets share a slug');
   const taken = new Date().toISOString().slice(0, 10);

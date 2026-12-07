@@ -1,0 +1,47 @@
+{
+  "_readme": "MIC-089. Fixes the catalog cannot express, applied by snapshot-set-pages.mjs after every refresh (scripts/seo/setCorrections.mjs), so a refresh never brings a wrong count back. 'expect' is what the page must print; build-set-pages.mjs fails the build when a set's counts differ from it. Sources: MIC-088 review pass 2026-12-06 (triage-studio state/reports/seo-binders/data/set-corrections.json), checked against public master-set trackers. No price is read or written here.",
+  "sets": {
+    "base-set": {
+      "add_cards": [["008/102", "Machamp", "Holo Rare"]],
+      "rename": { "055/102": "Nidoran ♂" },
+      "patterns": 0,
+      "expect": { "cards": 102, "reverse": 0, "patterns": 0, "master": 102 },
+      "why": "The catalog has no 008/102 Machamp (it shipped in the 2-Player Starter Set) and lists one pattern variant. Base Set has 102 cards and no pattern variants."
+    },
+    "prismatic-evolutions": {
+      "set_reverse": ["093", "096", "097", "098", "099", "105", "109", "112", "113", "114", "115"],
+      "clear_reverse": ["030"],
+      "pattern_parts": [["Poké Ball", 100], ["Master Ball", 67]],
+      "expect": { "cards": 180, "reverse": 100, "patterns": 167, "master": 447 },
+      "why": "11 Trainer cards had no reverse holo listed (and so no Poké Ball pattern); 030 Jolteon ex is a Double Rare, which has no reverse holo. 180 + 100 + 100 + 67 = 447."
+    },
+    "ascended-heroes": {
+      "reverse_rule": { "from": 180, "to": 217, "rarities": ["Common", "Uncommon", "Rare"] },
+      "pattern_parts": [["Energy symbol", 140], ["Poké Ball", 34], ["Dusk Ball", 26], ["Love Ball", 25], ["Friend Ball", 23], ["Quick Ball", 22], ["Team Rocket", 10]],
+      "expect": { "cards": 295, "reverse": 38, "patterns": 280, "master": 613 },
+      "why": "Only the Trainer and Energy cards 180 to 217 have a plain reverse holo (38). Each of the 140 non-ex Pokémon has an Energy symbol foil plus one ball or Team Rocket foil. 295 + 38 + 140 + 140 = 613."
+    },
+    "black-bolt": {
+      "set_reverse": ["074"],
+      "pattern_parts": [["Poké Ball", 80], ["Master Ball", 72]],
+      "expect": { "cards": 172, "reverse": 80, "patterns": 152, "master": 404 },
+      "why": "074 Audino (Common) had no reverse holo listed, so 1 reverse and 2 pattern cards were missing. 172 + 80 + 80 + 72 = 404."
+    },
+    "white-flare": {
+      "pattern_parts": [["Poké Ball", 80], ["Master Ball", 72]],
+      "expect": { "cards": 173, "reverse": 80, "patterns": 152, "master": 405 },
+      "why": "No count change. Pattern names recorded so the page names the right ones."
+    },
+    "crown-zenith": {
+      "with_sets": [17689],
+      "subset": "Galarian Gallery",
+      "expect": { "cards": 230, "reverse": 112, "patterns": 0, "master": 342 },
+      "why": "The 70 Galarian Gallery cards (GG01 to GG70) are a separate catalog set. 160 + 70 = 230; + 112 reverse holos = 342."
+    },
+    "shrouded-fable": {
+      "drop_unnumbered": true,
+      "expect": { "cards": 99, "reverse": 55, "patterns": 0, "master": 154 },
+      "why": "The catalog lists 8 Basic Energy cards numbered 1 to 8 with no '/64'. They are not part of the set. 64 + 35 = 99; + 55 reverse holos = 154."
+    }
+  }
+}

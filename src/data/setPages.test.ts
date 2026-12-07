@@ -11,6 +11,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { applyCorrections, checkSet, countsOf, loadCorrections } from '../../scripts/seo/setCorrections.mjs';
 import { esc, pagePlan, renderHub, renderSetPage, setFacts } from '../../scripts/seo/setPage.mjs';
 
 const require = createRequire(import.meta.url);
@@ -86,9 +87,78 @@ test('the page plan puts nine cards on a page, in number order', () => {
   assert.equal(plan.reduce((n, p) => n + p.count, 0), cards.length);
 });
 
-test('a gap in the card list is said on the page, not hidden (Base Set has no 008/102 entry)', () => {
-  const html = renderSetPage(bySlug('base-set'), { taken: snapshot.taken });
-  assert.match(html, /no entry for number 8,/);
+test('a gap in the card list is said on the page, not hidden', () => {
+  const s = bySlug('base-set');
+  const gappy = { ...s, cards: s.cards.filter((c) => (c as string[])[0] !== '008/102'), missing: [8] };
+  assert.match(renderSetPage(gappy, { taken: snapshot.taken }), /no entry for number 8,/);
+});
+
+// MIC-089: the counts six live pages got wrong, from public master-set trackers (2026-12-06 review).
+// Kept here as plain numbers, not read from set-corrections.json, so editing that file cannot
+// quietly move them.
+const KNOWN: Record<string, { cards: number; reverse: number; patterns: number; master: number }> = {
+  'ascended-heroes': { cards: 295, reverse: 38, patterns: 280, master: 613 },
+  'prismatic-evolutions': { cards: 180, reverse: 100, patterns: 167, master: 447 },
+  'crown-zenith': { cards: 230, reverse: 112, patterns: 0, master: 342 },
+  'shrouded-fable': { cards: 99, reverse: 55, patterns: 0, master: 154 },
+  'black-bolt': { cards: 172, reverse: 80, patterns: 152, master: 404 },
+  'base-set': { cards: 102, reverse: 0, patterns: 0, master: 102 },
+  'white-flare': { cards: 173, reverse: 80, patterns: 152, master: 405 },
+};
+
+test('the six corrected sets print the right card and master-set counts (MIC-089)', () => {
+  for (const [slug, want] of Object.entries(KNOWN)) {
+    const s = bySlug(slug);
+    assert.deepEqual(countsOf(s), want, slug);
+    const f = setFacts(s);
+    assert.equal(f.complete, want.cards, `${slug} complete`);
+    assert.equal(f.master, want.master, `${slug} master`);
+    const html = renderSetPage(s, { taken: snapshot.taken });
+    assert.ok(html.includes(`<div class="fact"><b>${want.master}</b>`), `${slug} prints ${want.master}`);
+    assert.ok(html.includes(`<div class="fact"><b>${want.cards}</b>`), `${slug} prints ${want.cards}`);
+  }
+});
+
+test('the build guard passes every set in the snapshot (MIC-089)', () => {
+  const fixes = loadCorrections();
+  for (const s of sets) assert.deepEqual(checkSet(s, fixes[s.slug]), [], s.slug);
+});
+
+test('the build guard fails a gap, a row with no set number, a repeated number and a count that moved', () => {
+  const s = bySlug('jungle') as Set & { missing: number[] };
+  const rows = s.cards as string[][];
+  assert.match(checkSet({ ...s, cards: rows.slice(1), missing: [1] }).join(), /no card for number 1/);
+  assert.match(checkSet({ ...s, cards: [...rows, ['9', 'Basic Grass Energy', 'Common', null, 1]] }).join(), /no set number: 9/);
+  assert.match(checkSet({ ...s, cards: [...rows, rows[0]] }).join(), /listed twice/);
+  const want = { ...countsOf(s), master: countsOf(s).master + 1 };
+  assert.match(checkSet(s, { expect: want }).join(), /master is \d+, expected/);
+});
+
+test('the fixes are idempotent and never touch a price', () => {
+  const fixes = loadCorrections();
+  for (const slug of Object.keys(fixes)) {
+    const s = bySlug(slug);
+    const again = applyCorrections(s, fixes[slug]);
+    assert.deepEqual(again.cards, s.cards, `${slug}: applying twice changes nothing`);
+    assert.equal(again.patterns, s.patterns);
+  }
+  // A card the fixes add carries no price; nothing else's price moves.
+  const base = bySlug('base-set');
+  const machamp = (base.cards as unknown[][]).find((c) => c[0] === '008/102')!;
+  assert.deepEqual(machamp, ['008/102', 'Machamp', 'Holo Rare', null, 0]);
+});
+
+test('Crown Zenith counts its Galarian Gallery and does not rank cards with no price', () => {
+  const html = renderSetPage(bySlug('crown-zenith'), { taken: snapshot.taken });
+  assert.match(html, /<strong>70 Galarian Gallery cards<\/strong>/);
+  assert.doesNotMatch(html, /most valuable card is/);
+  assert.match(html, /70 cards have no market price here yet and are not ranked/);
+});
+
+test('pattern variants are named from the data, never guessed', () => {
+  const ah = renderSetPage(bySlug('ascended-heroes'), { taken: snapshot.taken });
+  assert.match(ah, /280 pattern variants \(Energy symbol, Poké Ball, Dusk Ball, Love Ball, Friend Ball, Quick Ball and Team Rocket\)/);
+  assert.doesNotMatch(ah, /such as Poké Ball and Master Ball/);
 });
 
 test('the hub links every set and has its own canonical', () => {

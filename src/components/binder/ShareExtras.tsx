@@ -112,23 +112,34 @@ export function InstagramFormatsSheet({
         width={560}
         testID="ig-v2"
         primary={{ label: busy ? 'Making the picture…' : `Share the ${formatName}`, onPress: share, busy, disabled: !input, testID: 'ig-share' }}>
-        <View style={styles.formats} testID="ig-formats" accessibilityRole="radiogroup">
-          {SOCIAL_FORMATS.map((f) => (
-            <Pressable
-              key={f.key}
-              onPress={() => setFormat(f.key)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: format === f.key }}
-              testID={`ig-format-${f.key}`}
-              style={[styles.format, styles.v2Format, format === f.key && styles.formatOn]}>
-              <View style={[styles.previewBox, { aspectRatio: f.key === 'story' ? 9 / 16 : f.key === 'square' ? 1 : 3 / 4 }]}>
-                {previews[f.key] ? <Image source={{ uri: previews[f.key] }} style={styles.previewImg} contentFit="contain" /> : <Text style={styles.v2Small}>Drawing…</Text>}
-              </View>
-              <Text style={styles.v2Label}>{f.label}</Text>
-              <Text style={styles.v2Small}>{f.size}</Text>
-            </Pressable>
-          ))}
-        </View>
+        {/* Round 6 (34): under a "Format" label; the picked one has a soft fill and a ✓ badge. */}
+        <Field label="Format">
+          <View style={styles.formats} testID="ig-formats" accessibilityRole="radiogroup">
+            {SOCIAL_FORMATS.map((f) => {
+              const on = format === f.key;
+              return (
+                <Pressable
+                  key={f.key}
+                  onPress={() => setFormat(f.key)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  testID={`ig-format-${f.key}`}
+                  style={[styles.format, styles.v2Format, on && styles.formatOn, on && styles.v2FormatOn]}>
+                  <View style={[styles.previewBox, { aspectRatio: f.key === 'story' ? 9 / 16 : f.key === 'square' ? 1 : 3 / 4 }]}>
+                    {previews[f.key] ? <Image source={{ uri: previews[f.key] }} style={styles.previewImg} contentFit="contain" /> : <Text style={styles.v2Small}>Drawing…</Text>}
+                  </View>
+                  <Text style={styles.v2Label}>{f.label}</Text>
+                  <Text style={styles.v2Small}>{f.size}</Text>
+                  {on ? (
+                    <View style={styles.v2Badge} importantForAccessibility="no-hide-descendants">
+                      <Text style={styles.v2BadgeText}>✓</Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </Field>
         <Field
           label="Caption"
           action={
@@ -257,6 +268,9 @@ const styles = StyleSheet.create({
   qrTitle: { fontSize: FontSize.md, fontWeight: Weight.bold, color: Palette.ink },
   qrHint: { fontSize: FontSize.sm, color: Palette.muted, textAlign: 'center' },
   v2Format: { minHeight: 44 },
+  v2FormatOn: { backgroundColor: Palette.selectionSoft },
+  v2Badge: { position: 'absolute', top: 2, right: 2, width: 22, height: 22, borderRadius: 11, backgroundColor: Palette.accent, alignItems: 'center', justifyContent: 'center' },
+  v2BadgeText: { fontSize: FontSize.label, lineHeight: 16, fontWeight: Weight.bold, color: Palette.accentText },
   v2Label: { fontSize: FontSize.body, fontWeight: Weight.bold, color: Palette.ink },
   v2Small: { fontSize: FontSize.label, color: Palette.muted },
   v2Caption: { fontSize: FontSize.body, lineHeight: 20 },

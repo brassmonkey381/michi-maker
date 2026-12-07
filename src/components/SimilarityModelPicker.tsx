@@ -34,6 +34,8 @@ import {
   type SimilarityModelInfo,
 } from 'tcgscan-browse';
 
+import { Field } from '@/components/ui/modal/ModalParts';
+import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { useAuth } from '@/store/auth';
 import {
   formatPublished,
@@ -48,8 +50,14 @@ const LIVE = { id: null as string | null, label: 'Live' };
 export function SimilarityModelPicker({
   compact = false,
   showVersion = true,
+  field = false,
 }: {
   compact?: boolean;
+  /**
+   * MIC-086 round 6 (the fill sheet on the modal shell): draw it as a "Similarity model" Field with
+   * no side padding and 13 pt text, or nothing at all when there is nothing to show.
+   */
+  field?: boolean;
   /**
    * Print the "Similarity model X · updated D" caption. Off on /browse (owner call 2026-09-03):
    * a page-wide banner for one feature's model version read as a status line about the whole
@@ -103,6 +111,36 @@ export function SimilarityModelPicker({
     </Text>
   ) : null;
 
+  const options = [LIVE, ...models.map((m) => ({ id: m.modelVersion, label: m.modelVersion }))];
+  if (field) {
+    const chips = isAdmin && models.length > 0;
+    const text = version && showVersion ? `${version}${updated ? ` · updated ${updated}` : ''}` : null;
+    if (!text && !chips) return null;
+    return (
+      <Field label="Similarity model">
+        {text ? <Text style={styles.fieldText}>{text}</Text> : null}
+        {chips ? (
+          <View style={styles.chips}>
+            {options.map((o) => {
+              const on = active === o.id;
+              return (
+                <Pressable
+                  key={o.id ?? 'live'}
+                  onPress={() => pick(o.id)}
+                  style={({ pressed }) => [styles.fieldChip, on && styles.fieldChipOn, pressed && styles.fieldPressed]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}>
+                  <Text style={[styles.fieldChipText, on && styles.fieldChipTextOn]}>{on ? `✓ ${o.label}` : o.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+        {active ? <Text style={styles.fieldText}>Experimental model. Results below are not what users see.</Text> : null}
+      </Field>
+    );
+  }
+
   // A non-admin, or a server with no candidates pushed, gets the version line and no control —
   // rather than a one-option picker implying a choice exists.
   if (!isAdmin || models.length === 0) {
@@ -115,7 +153,7 @@ export function SimilarityModelPicker({
     <View style={[styles.row, compact && styles.rowCompact]}>
       {versionLine}
       <View style={styles.chips}>
-        {[LIVE, ...models.map((m) => ({ id: m.modelVersion, label: m.modelVersion }))].map((o) => {
+        {options.map((o) => {
           const on = active === o.id;
           return (
             <Pressable
@@ -155,4 +193,19 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, opacity: 0.8 },
   chipTextOn: { fontWeight: '700', opacity: 1 },
   warn: { fontSize: 11, opacity: 0.7, fontStyle: 'italic' },
+  // Field mode (round 6): no side padding, 13 pt floor, 44 pt chips with the selected ✓.
+  fieldText: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
+  fieldChip: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.three,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Palette.controlBorder,
+    backgroundColor: Palette.surface,
+  },
+  fieldChipOn: { backgroundColor: Palette.accent, borderColor: Palette.accent },
+  fieldChipText: { fontSize: FontSize.label, color: Palette.ink2, fontWeight: Weight.medium },
+  fieldChipTextOn: { color: Palette.accentText, fontWeight: Weight.semibold },
+  fieldPressed: { opacity: 0.7 },
 });

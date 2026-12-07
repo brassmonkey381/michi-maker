@@ -17,6 +17,10 @@ import { presetPages } from '@/components/binder/PresetPictureGrid';
 import { FontSize, Palette, Radius, Weight } from '@/constants/theme';
 import type { ArtAttribution } from '@/data/artworkLibrary';
 import { type ArtistSurface, type ShelfPiece, artistAttribution, artistLabel, fetchArtistShelf, piecesFor, shelfPieceFor } from '@/data/artists';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 round 6 (?dev=1): the title in the modal Field heading style; labels and credit at 13 px. */
+const MODAL_SHELL = flag('modal-shell');
 
 /** The shelf, fetched once and shared; [] until it arrives or when there is none. */
 export function useArtistShelf(surface: ArtistSurface): ShelfPiece[] {
@@ -62,10 +66,10 @@ export function ArtistShelf({
         testID={testID ? `${testID}-${p.id}` : undefined}
         style={[styles.tile, on && styles.tileOn]}>
         <Image source={{ uri: p.url }} style={styles.thumb} contentFit="cover" cachePolicy="memory-disk" transition={0} />
-        <Text style={[styles.label, on && styles.labelOn]} numberOfLines={1}>
+        <Text style={[styles.label, MODAL_SHELL && styles.text13, on && styles.labelOn]} numberOfLines={1}>
           {p.title}
         </Text>
-        <Text style={styles.by} numberOfLines={1}>
+        <Text style={[styles.by, MODAL_SHELL && styles.text13]} numberOfLines={1}>
           {artistLabel(p)}
         </Text>
       </Pressable>
@@ -74,7 +78,7 @@ export function ArtistShelf({
 
   return (
     <View style={styles.box} testID={testID} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <Text style={styles.title}>{title}</Text>
+      <Text style={[styles.title, MODAL_SHELL && styles.titleV2]}>{title}</Text>
       {width > 0 ? (
         <PagedCarousel
           key={pages.length}
@@ -90,7 +94,7 @@ export function ArtistShelf({
         />
       ) : null}
       {chosen ? (
-        <Text style={styles.credit} testID={testID ? `${testID}-credit` : undefined}>
+        <Text style={[styles.credit, MODAL_SHELL && styles.text13]} testID={testID ? `${testID}-credit` : undefined}>
           {chosen.title}, by {artistLabel(chosen)}
           {chosen.artistLink ? (
             <>
@@ -123,4 +127,7 @@ const styles = StyleSheet.create({
   by: { fontSize: FontSize.xs, color: Palette.muted3, textAlign: 'center' },
   credit: { fontSize: FontSize.xs, color: Palette.muted },
   creditLink: { textDecorationLine: 'underline', color: Palette.accent },
+  /** The same heading as ModalParts' Field label. */
+  titleV2: { color: Palette.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
+  text13: { fontSize: FontSize.label, lineHeight: 17 },
 });

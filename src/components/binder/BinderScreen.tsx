@@ -3770,6 +3770,21 @@ export function BinderScreen({
               settingsExtras={binderLookSettings}
               // THIS PAGE'S TOOLS, IN THE SETTINGS SHEET ON A PHONE (owner, 2026-11-05: Settings
               // "will have everything"): what the bar has no room for, one row of pills.
+              // MIC-086 round 6 (27): the same four actions as list rows in the shell sheet, same order.
+              settingsActionRows={
+                phone && editing && canEdit
+                  ? [
+                      { key: 'redo', label: 'Redo', glyph: '↷', disabled: !store.canRedo, onPress: () => { setSettingsOpen(false); store.redo(); }, testID: 'phone-more-redo' },
+                      { key: 'art', label: 'Your art and inserts', onPress: () => { setSettingsOpen(false); setArtworkOpen(true); }, testID: 'phone-more-art' },
+                      ...(store.userBinders.some((b) => b.id !== binder.id)
+                        ? [{ key: 'send', label: 'Send page to another binder', onPress: () => { setSettingsOpen(false); setSendPageOpen(true); }, testID: 'phone-more-send' }]
+                        : []),
+                      ...(binder.pages.length > 1
+                        ? [{ key: 'delete', label: 'Delete this page', danger: true, onPress: () => { setSettingsOpen(false); askDeletePage(); }, testID: 'phone-more-delete' }]
+                        : []),
+                    ]
+                  : undefined
+              }
               settingsActions={
                 phone && editing && canEdit ? (
                   <>
@@ -4848,6 +4863,7 @@ export function BinderScreen({
             title={`Send page ${idx + 1} to…`}
             binders={store.userBinders.filter((b) => b.id !== binder.id)}
             emptyText="You don’t have another binder to send this page to yet."
+            sendAs={{ move: sendAsMove, onChange: setSendAsMove }}
             accessory={
               <Pressable
                 onPress={() => setSendAsMove((v) => !v)}

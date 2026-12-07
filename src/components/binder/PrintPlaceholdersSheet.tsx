@@ -9,10 +9,11 @@
  * native we point at the web app for now (no share-sheet plumbing yet).
  */
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentType } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { SignInPerk } from '@/components/auth/SignInPerk';
+import { SignInPerk, useSignInPerk } from '@/components/auth/SignInPerk';
+import { Lede } from '@/components/ui/modal/parts/C';
 import { LogoLoader } from '@/components/brand/LogoLoader';
 import { ThemedText } from '@/components/themed-text';
 import { PdfUnlockedModal } from '@/components/monetization/PdfUnlockedModal';
@@ -69,6 +70,11 @@ const MATS_PRINT = false;
 /** MIC-086 ('dev'): the sheet on the one modal shell. */
 const MODAL_SHELL = flag('modal-shell');
 /** The mat choice on the print sheet. "Off" prints an art-view page as placeholders, as before. */
+/**
+ * Round 6 (40): the web preview takes a footer `primary`. The native stub (PrintPreview.tsx, which
+ * tsc resolves) draws nothing and does not declare it, so the shell call site widens the type here.
+ */
+const ShellPrintPreview = PrintPreview as ComponentType<ComponentProps<typeof PrintPreview> & { primary?: ModalAction }>;
 const MAT_OPTIONS = [
   { id: 'off', label: 'Off', blurb: 'Those pages print as placeholders.' },
   { id: 'black', label: 'Black mats', blurb: 'Dark mats, as the page looks on screen.' },
@@ -664,10 +670,64 @@ export function PrintPlaceholdersSheet({
       if (colorOwned && ownedCount > 0) checks.push({ key: 'own', tone: 'ok', text: `${ownedCount} cards you own print in green` });
       if (counts.art > 0 && counts.artSheetsSpaced > counts.artSheets)
         checks.push({ key: 'opt', tone: 'ok', text: `Packed onto ${counts.artSheets} cardstock ${counts.artSheets === 1 ? 'sheet' : 'sheets'} instead of ${counts.artSheetsSpaced}, about $${((counts.artSheetsSpaced - counts.artSheets) * CARDSTOCK_SHEET_USD).toFixed(2)} saved` });
-      if (cutWarnings.length) checks.push({ key: 'cut', tone: 'warn', text: `${cutWarnings.length === 1 ? 'One art piece' : `${cutWarnings.length} art pieces`} won’t fit a pocket whole, so the sheet cuts ${cutWarnings.length === 1 ? 'it' : 'them'} (More options)` });
+      if (cutWarnings.length) checks.push({ key: 'cut', tone: 'warn', text: `${cutWarnings.length === 1 ? 'One art piece' : `${cutWarnings.length} art pieces`} won’t fit a pocket whole, so the sheet cuts ${cutWarnings.length === 1 ? 'it' : 'them'}` });
       checks.push({ key: 'scale', tone: 'info', text: 'Print at 100% scale, cut on the guides, slide into the sleeves' });
     }
     const facePages = binder.pages.filter((p) => p.slots.some((sl) => sl.cardId || sl.imageUrl)).slice(0, 3);
+    const overlays = (
+      <>
+        {previewOpen ? (
+          // Round 6 (40): the buy button is the preview shell's footer primary.
+          <ShellPrintPreview
+            files={previewFiles}
+            preparing={!previewFiles && !previewError}
+            error={previewError}
+            onClose={() => setPreviewOpen(false)}
+            primary={
+              purchased && pState !== 'edited'
+                ? undefined
+                : CHECKOUT_OPEN
+                  ? {
+                      label: `Get the print-ready PDF · ${BINDER_PDF_PRICE}`,
+                      onPress: () => {
+                        setPreviewOpen(false);
+                        setConfirming('buy');
+                      },
+                      busy: buying,
+                      testID: 'print-preview-buy',
+                    }
+                  : undefined
+            }
+          />
+        ) : null}
+        <PdfUnlockedModal
+          visible={cameFromCheckout && purchased && !celebrated}
+          binderTitle={binder.title}
+          files={fileList}
+          downloaded={autoDownloaded}
+          downloading={busy && autoStarted && !autoDownloaded}
+          onClose={() => {
+            setCelebrated(true);
+            consumeCheckoutResult();
+          }}
+        />
+      </>
+    );
+    // Round 6 (39): a guest gets the message as a Lede and the auth action as the footer's primary.
+    if (guestGated) {
+      return (
+        <>
+          <PrintGuestSheet
+            subtitle={counts && counts.total > 0 ? `${sheetWord} at real card size, to slip into your sleeves.` : 'Cut-ready sheets at real card size.'}
+            onClose={closeWithDecline}
+          />
+          {overlays}
+        </>
+      );
+    }
+    // Round 6 (39): "Sheet options" holds only settings; the download line and the footnote sit under it.
+    const ownedOption = !!ownedIds && ownedIds.size > 0 && !!counts && counts.total > 0;
+    const matsOption = MATS_PRINT && hasArtView && !!counts && counts.total > 0;
     return (
       <>
         <ModalShell
@@ -677,9 +737,7 @@ export function PrintPlaceholdersSheet({
           primary={primary}
           secondary={secondary}
           testID="print-v2">
-          {guestGated ? (
-            <SignInPerk surface="print_sheet" message="Placeholder labels read the full card catalog. Create a free account to print them." />
-          ) : Platform.OS !== 'web' ? (
+          {Platform.OS !== 'web' ? (
             <Text style={pv.hint}>Printing is on the web app for now. Open michi-maker.com to print this binder.</Text>
           ) : (
             <>
@@ -694,8 +752,28 @@ export function PrintPlaceholdersSheet({
               ) : null}
               {!catalog && loading ? <LogoLoader label="Loading the card catalog…" /> : null}
               {busy ? <LogoLoader label="Making your PDF…" variant="thinking" /> : null}
-              {empty ? <Text style={pv.hint}>This binder’s pockets are empty. Nothing to print yet.</Text> : null}
+              {empty ? (
+                <>
+                  <Text style={pv.hint}>This binder’s pockets are empty. Nothing to print yet.</Text>
+                  <InlineButton
+                    label="View the example binder"
+                    onPress={() => {
+                      onClose();
+                      router.push(`/binder/${EXAMPLE_FILL_SHEET_BINDER.id}`);
+                    }}
+                  />
+                </>
+              ) : null}
               {checks.length ? <Checklist items={checks} /> : null}
+              {cutWarnings.length && counts && counts.total > 0 ? (
+                <Field label="Pieces the sheet cuts">
+                  {cutWarnings.map((w) => (
+                    <Text key={`${w.page}-${w.row}-${w.col}`} style={[pv.hint, pv.bad]}>
+                      {printCutWarningText(w)}
+                    </Text>
+                  ))}
+                </Field>
+              ) : null}
               {confirm ? (
                 <View style={pv.confirm} testID="print-v2-confirm-box">
                   <Text style={pv.confirmTitle}>{confirm.title}</Text>
@@ -738,77 +816,31 @@ export function PrintPlaceholdersSheet({
                 </Field>
               ) : null}
 
-              <MoreOptions
-                testID="print-v2-more"
-                summary={[ownedIds && ownedIds.size > 0 ? (colorOwned ? 'Owned cards in green' : 'Owned cards in grey') : '', fileList.length ? `${fileList.length} ${fileList.length === 1 ? 'file' : 'files'}` : ''].filter(Boolean).join(' · ') || undefined}>
-                {ownedIds && ownedIds.size > 0 && counts && counts.total > 0 ? (
-                  <ToggleRow label="Colour the cards I own" detail="Green on the sheet means go and grab it; grey is still wanted." value={colorOwned} onChange={setColorOwned} testID="print-v2-owned" />
-                ) : null}
-                {MATS_PRINT && hasArtView && counts && counts.total > 0 ? (
-                  <Field label="Art-view pages" hint={MAT_OPTIONS.find((m) => m.id === matChoice)?.blurb}>
-                    <Segmented value={matChoice} options={MAT_OPTIONS.map((m) => ({ value: m.id, label: m.label }))} onChange={setMatChoice} testID="print-v2-mats" />
-                  </Field>
-                ) : null}
-                {fileList.length ? (
-                  <Field label="The download">
-                    <Text style={pv.hint} numberOfLines={1}>{downloadSummary}</Text>
-                  </Field>
-                ) : null}
-                {cutWarnings.length ? (
-                  <Field label="Pieces the sheet cuts">
-                    {cutWarnings.map((w) => (
-                      <Text key={`${w.page}-${w.row}-${w.col}`} style={[pv.hint, pv.bad]}>
-                        {printCutWarningText(w)}
-                      </Text>
-                    ))}
-                  </Field>
-                ) : null}
-                {empty ? (
-                  <InlineButton
-                    label="View the example binder"
-                    onPress={() => {
-                      onClose();
-                      router.push(`/binder/${EXAMPLE_FILL_SHEET_BINDER.id}`);
-                    }}
-                  />
-                ) : null}
-                <Text style={pv.foot}>Made on your device, for your own collection.</Text>
-              </MoreOptions>
+              {ownedOption || matsOption ? (
+                <MoreOptions
+                  title="Sheet options"
+                  testID="print-v2-more"
+                  summary={ownedOption ? (colorOwned ? 'Owned cards in green' : 'Owned cards in grey') : undefined}>
+                  {ownedOption ? (
+                    <ToggleRow label="Colour the cards I own" detail="Green on the sheet means go and grab it; grey is still wanted." value={colorOwned} onChange={setColorOwned} testID="print-v2-owned" />
+                  ) : null}
+                  {matsOption ? (
+                    <Field label="Art-view pages" hint={MAT_OPTIONS.find((m) => m.id === matChoice)?.blurb}>
+                      <Segmented value={matChoice} options={MAT_OPTIONS.map((m) => ({ value: m.id, label: m.label }))} onChange={setMatChoice} testID="print-v2-mats" />
+                    </Field>
+                  ) : null}
+                </MoreOptions>
+              ) : null}
+              {fileList.length ? (
+                <Field label="The download">
+                  <Text style={pv.hint} numberOfLines={1}>{downloadSummary}</Text>
+                </Field>
+              ) : null}
+              <Text style={pv.foot}>Made on your device, for your own collection.</Text>
             </>
           )}
         </ModalShell>
-        {previewOpen ? (
-          <PrintPreview
-            files={previewFiles}
-            preparing={!previewFiles && !previewError}
-            error={previewError}
-            onClose={() => setPreviewOpen(false)}
-            footer={
-              purchased && pState !== 'edited' ? null : CHECKOUT_OPEN ? (
-                <InlineButton
-                  label={`Get the print-ready PDF · ${BINDER_PDF_PRICE}`}
-                  onPress={() => {
-                    setPreviewOpen(false);
-                    setConfirming('buy');
-                  }}
-                  busy={buying}
-                  testID="print-preview-buy"
-                />
-              ) : null
-            }
-          />
-        ) : null}
-        <PdfUnlockedModal
-          visible={cameFromCheckout && purchased && !celebrated}
-          binderTitle={binder.title}
-          files={fileList}
-          downloaded={autoDownloaded}
-          downloading={busy && autoStarted && !autoDownloaded}
-          onClose={() => {
-            setCelebrated(true);
-            consumeCheckoutResult();
-          }}
-        />
+        {overlays}
       </>
     );
   }
@@ -1428,6 +1460,22 @@ const styles = StyleSheet.create({
  * in the preview as the page's own cards, edge to edge on white paper, a hair of gap between them,
  * not the binder page drawn small with its mat and margins.
  */
+/**
+ * Round 6 (39): the guest wall on the shell. Its own component so useSignInPerk's impression is
+ * counted only when a guest actually meets the wall (the hook tracks on mount).
+ */
+function PrintGuestSheet({ subtitle, onClose }: { subtitle: string; onClose: () => void }) {
+  const perk = useSignInPerk('print_sheet');
+  return (
+    <>
+      <ModalShell title="Print fill sheets" subtitle={subtitle} onClose={onClose} primary={{ label: perk.label, onPress: perk.open, testID: 'print-v2-signin' }} testID="print-v2">
+        <Lede>Placeholder labels read the full card catalog. Create a free account to print them.</Lede>
+      </ModalShell>
+      {perk.sheet}
+    </>
+  );
+}
+
 function PaperSheet({ page, width }: { page: DemoPage; width: number }) {
   // The card pictures resolve through the image manifest, module state the React Compiler cannot
   // see: the URLs are taken in a memo keyed on the manifest's ready signal (as BinderGrid's slot

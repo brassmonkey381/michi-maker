@@ -24,12 +24,10 @@ import { useTier } from '@/hooks/use-tier';
 import { useTrial } from '@/hooks/use-trial';
 import { track } from '@/lib/analytics';
 import { hadCheckoutReturn } from '@/lib/checkoutReturn';
-import { flag } from '@/lib/flags';
 import { endTurn, takeTurn } from '@/lib/promptQueue';
 import { useAuth } from '@/store/auth';
 
 /** MIC-086 ('dev'): the holiday note on the one modal shell (pill primary, "Maybe later" secondary). */
-const MODAL_SHELL = flag('modal-shell');
 
 const SEEN_KEY = 'michi.holiday2026.popup';
 const TURN = 'holiday-popup';
@@ -67,7 +65,7 @@ export function HolidayPopupView({
   codes,
   onPrimary,
   onClose,
-  shell = MODAL_SHELL,
+  shell = false, /* owner 2026-12-06: keeps today's look; the shell branch stays for the lab */
 }: {
   variant: HolidayPopupVariant;
   codes: string[];
@@ -104,8 +102,7 @@ export function HolidayPopupView({
         ) : (
           <Lede>
             This community made Michi what it is. Here&apos;s a little something back:{' '}
-            <Text style={styles.strongInk}>PRO is free until Jan 1.</Text> Start the free trial and keep PRO through the
-            holidays.
+            <Text style={styles.strongInk}>PRO is free until Jan 1.</Text>
           </Lede>
         )}
       </ModalShell>

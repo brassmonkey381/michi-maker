@@ -5,6 +5,8 @@
  */
 import { Platform } from 'react-native';
 
+import { flag } from '@/lib/flags';
+
 const FALLBACK_ORIGIN = 'https://michi-maker.com';
 
 export function appOrigin(): string {
@@ -87,7 +89,8 @@ export const SHARE_IMAGE_STYLES: readonly { id: ShareImageStyle; label: string; 
  */
 export type ShareArtView = 'look' | 'cards';
 export const SHARE_ART_VIEWS: readonly { id: ShareArtView; label: string; blurb: string }[] = [
-  { id: 'look', label: 'As the binder shows them', blurb: 'Art windows and connected art as set on the binder, its pages and pockets.' },
+  // MIC-086 round 6 (?dev=1): the shorter "As in the binder" on the modal shell.
+  { id: 'look', label: flag('modal-shell') ? 'As in the binder' : 'As the binder shows them', blurb: 'Art windows and connected art as set on the binder, its pages and pockets.' },
   { id: 'cards', label: 'Full cards', blurb: 'Every pocket as the whole card, art views set aside.' },
 ];
 

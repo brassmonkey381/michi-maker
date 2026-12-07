@@ -20,7 +20,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { track } from '@/lib/analytics';
 import { SHOW_CROSS_APP } from '@/lib/crossApp';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { Checklist, Field, InlineButton, MoreOptions } from '@/components/ui/modal/ModalParts';
+import { Checklist, Field, InlineButton } from '@/components/ui/modal/ModalParts';
 import { TextField } from '@/components/ui/modal/parts/D';
 import { flag } from '@/lib/flags';
 
@@ -199,7 +199,24 @@ export function ImportCsvSheet({
         ) : (
           <>
             {intro ? <Checklist items={[{ tone: 'info', text: intro }]} /> : null}
-            <Field label="Your CSV" hint="A TCGPlayer export, a Product ID column, Name + Set + Number, or productId,quantity lines.">
+            {/* Round 6 (row 61): the column guide is the (i) on this label; no hint, no fold. */}
+            <Field
+              label="Your CSV"
+              testID="csv-guide"
+              info={
+                <View style={styles.guideInfo}>
+                  {CSV_ROLES.map((r) => (
+                    <Text key={r} style={styles.guideLabel13}>
+                      {CSV_ROLE_INFO[r].label}
+                      <Text style={styles.guideAccepts}>  ·  {CSV_ROLE_INFO[r].accepts}</Text>
+                    </Text>
+                  ))}
+                  <Text style={styles.guideBlurb13}>
+                    A product id is enough on its own; without one, name, set and number are all needed. Named differently? Tap its heading in the
+                    preview.
+                  </Text>
+                </View>
+              }>
               {Platform.OS === 'web' ? <InlineButton label="Choose a .csv file" onPress={pickCsvFile} testID="csv-file" /> : null}
               <TextInput
                 value={text}
@@ -219,24 +236,13 @@ export function ImportCsvSheet({
             </Field>
             <Field label="Portfolio name">
               <TextField value={name} onChangeText={setName} placeholder="Optional" testID="csv-name" />
-            </Field>
-            {SHOW_CROSS_APP ? (
-              <ThemedText type="small" themeColor="textSecondary">
-                It shows up in <TcgscanLink /> too, and deleting it there removes these cards again.
-              </ThemedText>
-            ) : null}
-            <MoreOptions title="Which columns we read" testID="csv-guide">
-              {CSV_ROLES.map((r) => (
-                <Text key={r} style={styles.guideLabel13}>
-                  {CSV_ROLE_INFO[r].label}
-                  <Text style={styles.guideAccepts}>  ·  {CSV_ROLE_INFO[r].accepts}</Text>
+              {/* The TCGScan sentence as this field's hint (Field's hint is a string; this keeps the link). */}
+              {SHOW_CROSS_APP ? (
+                <Text style={styles.guideBlurb13}>
+                  It shows up in <TcgscanLink /> too, and deleting it there removes these cards again.
                 </Text>
-              ))}
-              <Text style={styles.guideBlurb13}>
-                A product id is enough on its own; without one, name, set and number are all needed. Named differently? Tap its heading in the
-                preview.
-              </Text>
-            </MoreOptions>
+              ) : null}
+            </Field>
 
             {!catalog && text.trim() ? (
               <View style={styles.center}>
@@ -476,6 +482,7 @@ const styles = StyleSheet.create({
   guideBlurb: { fontSize: FontSize.xs, color: Palette.muted2, lineHeight: 16 },
   guideLabel13: { fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.ink, lineHeight: 20 },
   guideBlurb13: { fontSize: FontSize.label, color: Palette.muted, lineHeight: 18 },
+  guideInfo: { gap: Spacing.one },
   warnBox: { backgroundColor: Palette.dangerBg, borderRadius: Radius.control, borderLeftWidth: 3, borderLeftColor: Palette.danger, paddingVertical: Spacing.two, paddingHorizontal: Spacing.three },
   warnText: { fontSize: FontSize.sm, color: Palette.danger, lineHeight: 18 },
   introBox: {

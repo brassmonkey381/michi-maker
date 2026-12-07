@@ -430,13 +430,13 @@ export function ArrangeSheet({
                 {cand.ask ? <Chip accent text={askText(cand)} /> : null}
               </View>
             ) : null}
+            {/* MIC-086 ('dev'): Page / Spread on its own full-width row, so the actions below keep one line. */}
+            {canSpread && MODAL_SHELL ? (
+              <Segmented value={spread ? 'spread' : 'page'} options={SPREAD_OPTIONS} onChange={(v) => setWantSpread(v === 'spread')} testID="arrange-spread" />
+            ) : null}
             <View style={styles.narrowRow}>
               {canSpread ? (
-                MODAL_SHELL ? (
-                  <View style={v2.seg}>
-                    <Segmented value={spread ? 'spread' : 'page'} options={SPREAD_OPTIONS} onChange={(v) => setWantSpread(v === 'spread')} testID="arrange-spread" />
-                  </View>
-                ) : (
+                MODAL_SHELL ? null : (
                 <View style={styles.seg} accessibilityRole="radiogroup" accessibilityLabel="Arrange the page or the whole spread">
                   <SegBtn text="Page" on={!spread} onPress={() => setWantSpread(false)} />
                   <SegBtn text="Spread" on={spread} onPress={() => setWantSpread(true)} />

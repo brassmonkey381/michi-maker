@@ -107,9 +107,10 @@ export function EnergyColorSheet({
               <Text style={styles.upsellCta}>See how it works →</Text>
             </View>
           </Pressable>
-          <View style={styles.grid}>
+          {/* Round 6 (63): four to a row from the left edge, so an odd last row lines up under the rest. */}
+          <View style={styles.v2Grid}>
             {swatches.map((e) => (
-              <Pressable key={e.type} onPress={() => pick(e.type)} accessibilityRole="button" accessibilityLabel={e.type} style={({ pressed }) => [styles.swatchItem, pressed && styles.pressed]}>
+              <Pressable key={e.type} onPress={() => pick(e.type)} accessibilityRole="button" accessibilityLabel={e.type} style={({ pressed }) => [styles.swatchItem, styles.v2SwatchItem, pressed && styles.pressed]}>
                 <View style={[styles.swatch, { backgroundColor: e.color }]} />
                 <Text style={styles.swatchLabel}>{e.type}</Text>
               </Pressable>
@@ -224,4 +225,6 @@ const styles = StyleSheet.create({
   // MIC-086: the 13 pt floor for the pill and the one-line pitch.
   v2Pill: { fontSize: FontSize.label },
   v2Desc: { lineHeight: 18 },
+  v2Grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-start', rowGap: Spacing.three, paddingVertical: Spacing.one },
+  v2SwatchItem: { width: '25%', minHeight: 44 },
 });

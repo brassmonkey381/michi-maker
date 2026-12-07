@@ -9,14 +9,17 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { uploadArtImage } from '@/lib/uploadArt';
+import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { studioButton } from '@/constants/ui';
 
 export interface ArtUploadButtonProps {
   onUploaded: (url: string) => void;
   onError?: (message: string) => void;
+  /** MIC-086 shell: the house outlined 44 pt button with a centred label. */
+  outlined?: boolean;
 }
 
-export function ArtUploadButton({ onUploaded, onError }: ArtUploadButtonProps) {
+export function ArtUploadButton({ onUploaded, onError, outlined = false }: ArtUploadButtonProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -47,8 +50,8 @@ export function ArtUploadButton({ onUploaded, onError }: ArtUploadButtonProps) {
       <Pressable
         onPress={() => inputRef.current?.click()}
         disabled={busy}
-        style={({ pressed }) => [studioButton.base, (busy || pressed) && styles.pressed]}>
-        <Text style={studioButton.text}>{busy ? 'Uploading…' : 'Upload'}</Text>
+        style={({ pressed }) => [outlined ? styles.outlined : studioButton.base, (busy || pressed) && styles.pressed]}>
+        <Text style={outlined ? styles.outlinedText : studioButton.text}>{busy ? 'Uploading…' : 'Upload'}</Text>
       </Pressable>
     </>
   );
@@ -56,4 +59,6 @@ export function ArtUploadButton({ onUploaded, onError }: ArtUploadButtonProps) {
 
 const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
+  outlined: { minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: Palette.controlBorder, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.three },
+  outlinedText: { fontSize: FontSize.control, fontWeight: Weight.semibold, color: Palette.ink },
 });

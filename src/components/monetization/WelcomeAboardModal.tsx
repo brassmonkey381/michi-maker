@@ -20,10 +20,8 @@ import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { sheet } from '@/constants/ui';
 import { COMPARISON } from '@/data/subscriptions';
 import { useTier } from '@/hooks/use-tier';
-import { flag } from '@/lib/flags';
 
 /** MIC-086 ('dev'): the welcome on the one modal shell, a 44 pt "Start building" and a ×. */
-const MODAL_SHELL = flag('modal-shell');
 
 /**
  * WHAT JUST UNLOCKED, READ OFF THE TABLE THEY BOUGHT FROM.
@@ -51,7 +49,7 @@ function unlockedByPro(): string[] {
     .map((row) => (row.pro.text === '✓' ? row.capability : `${row.capability}: ${row.pro.text}`));
 }
 
-export function WelcomeAboardModal({ visible, onClose, shell = MODAL_SHELL }: { visible: boolean; onClose: () => void; /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */ shell?: boolean }) {
+export function WelcomeAboardModal({ visible, onClose, shell = false /* owner 2026-12-06: keeps today's look; the shell branch stays for the lab */ }: { visible: boolean; onClose: () => void; /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */ shell?: boolean }) {
   const { tier } = useTier();
   // A legacy VIP sees the PRO unlock list, which is correct rather than lazy: VIP is retired and
   // "reads as PRO everywhere" post-rework (PlanComparison.tsx:119). The chip still names their own

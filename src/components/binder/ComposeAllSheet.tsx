@@ -15,14 +15,14 @@
  * multi-second wait; each settles on its own so the grid fills in as results land.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { cardThumbUrl, loadColorIndex } from 'tcgscan-browse';
 
 import { LogoLoader } from '@/components/brand/LogoLoader';
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
-import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
+import { Breakpoints, FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { emptyPage, type DemoPage } from '@/data/binderTypes';
 import {
   COMPOSE_METHODS,
@@ -108,6 +108,8 @@ export function ComposeAllSheet({
     kept: { title: string; seedCardId: string; placements: ComposePlacement[] }[],
   ) => void;
 }) {
+  // Round 6 (shell only): two previews a row on a phone.
+  const narrow = useWindowDimensions().width < Breakpoints.phone;
   // Same pattern as the Fill sheet: the catalog loads on open, and the EN/JP bound is the shared
   // persisted one, so a built page honours the same printing language a single fill would.
   const { catalog: pokemon } = useCatalog(visible);
@@ -303,7 +305,7 @@ export function ComposeAllSheet({
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: on }}
                 accessibilityLabel={`${b.label}. ${on ? 'Keeping' : 'Not keeping'}`}
-                style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && styles.pressed]}>
+                style={({ pressed }) => [styles.card, narrow && styles.cardPhoneV2, on && styles.cardOn, pressed && styles.pressed]}>
                 {preview(b)}
                 <View style={styles.cardHead}>
                   <ThemedText type="smallBold" numberOfLines={1} style={styles.cardTitle}>
@@ -495,6 +497,8 @@ const styles = StyleSheet.create({
   },
   keepBtnOff: { backgroundColor: Palette.hairlineStrong },
   keepText: { color: Palette.accentText },
+  /** MIC-086 round 6: below Breakpoints.phone, two previews a row. */
+  cardPhoneV2: { flexBasis: '46%', maxWidth: '50%' },
   /** MIC-086: the 13 pt floor on the shell. */
   v2Text: { fontSize: FontSize.label, lineHeight: 18 },
   vipV2: { fontSize: FontSize.label, lineHeight: 16, paddingHorizontal: 6 },

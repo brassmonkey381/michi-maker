@@ -10,6 +10,8 @@ export interface ArtUploadButtonProps {
   onUploaded: (url: string) => void;
   /** Called with a user-facing message if the upload fails. */
   onError?: (message: string) => void;
+  /** MIC-086 shell: the house outlined 44 pt button with a centred label. */
+  outlined?: boolean;
 }
 
 export function ArtUploadButton(_props: ArtUploadButtonProps) {

@@ -24,6 +24,7 @@ import { ArtUploadButton } from '@/components/binder/ArtUploadButton';
 import { StockArtSearch } from '@/components/binder/StockArtSearch';
 import { DialogCard } from '@/components/ui/DialogCard';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
+import { TextAction } from '@/components/ui/modal/parts/B';
 import { Checklist, Field, InlineButton, MoreOptions } from '@/components/ui/modal/ModalParts';
 import { flag } from '@/lib/flags';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
@@ -98,14 +99,14 @@ export function AddArtSheet({
         secondary={{ label: 'Advanced editing', onPress: onAdvanced, testID: 'add-art-advanced' }}>
         {/* The upload-time rule (MIC-029, owner 2026-11-09), worded as in the terms. */}
         <Field label="Your own picture" hint={UPLOAD_RULE}>
-          <ArtUploadButton onUploaded={(hosted) => onPick(hosted, { sourceName: 'your upload', origin: 'upload' })} onError={setError} />
+          <ArtUploadButton outlined onUploaded={(hosted) => onPick(hosted, { sourceName: 'your upload', origin: 'upload' })} onError={setError} />
         </Field>
         {busy || error ? (
           <Checklist items={[busy ? { tone: 'info' as const, text: 'Saving a copy to your account…', key: 'busy' } : null, error ? { tone: 'warn' as const, text: error, key: 'err' } : null].filter((x): x is NonNullable<typeof x> => x !== null)} />
         ) : null}
         <Field
           label={lead.label ? `Free photos for ${lead.label}` : 'Free photos'}
-          action={<InlineButton label={findOpen ? 'Hide' : 'Show'} onPress={() => setFindOpen((v) => !v)} testID="add-art-find" />}>
+          action={<TextAction label={findOpen ? 'Hide' : 'Show'} onPress={() => setFindOpen((v) => !v)} testID="add-art-find" />}>
           {findOpen ? (
             <StockArtSearch
               initialQuery={lead.query}

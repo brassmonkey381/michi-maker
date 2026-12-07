@@ -28,7 +28,7 @@ import { type CatalogCard, type CatalogSet, findSimilarToMany, getBrowseLanguage
 import { Seg } from '@/components/binder/inspector/controls';
 import { DialogCard } from '@/components/ui/DialogCard';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { Field, InlineButton, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
+import { ChipToggles, Field, InlineButton, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
 import { DropdownSelect } from '@/components/ui/DropdownSelect';
 import { PageShell } from '@/components/layout/PageShell';
 import { ThemedText } from '@/components/themed-text';
@@ -742,17 +742,14 @@ export default function CollectScreen() {
         const shown = open ? all.slice(0, 60) : all.filter((o, i) => i < FACET_PEEK || filters[f.id].includes(o.id));
         return (
           <Field key={f.id} label={filters[f.id].length ? `${f.label} · ${filters[f.id].length}` : f.label}>
-            <View style={styles.v2Chips} testID={`collect-facet-${f.id}`}>
-              {all.length === 0 ? <ThemedText type="small" themeColor="textSecondary">Nothing to pick here.</ThemedText> : null}
-              {shown.map((o) => {
-                const on = filters[f.id].includes(o.id);
-                return (
-                  <Pressable key={o.id} onPress={() => toggleFacet(f.id, o.id)} style={[styles.sortChip, styles.v2Chip, on && styles.sortChipOn]} accessibilityRole="checkbox" accessibilityState={{ checked: on }}>
-                    <ThemedText type="small" style={[styles.sortText, on && styles.sortTextOn]}>{`${o.label} ${o.count}`}</ThemedText>
-                  </Pressable>
-                );
-              })}
-            </View>
+            {/* Round 6 (67): the shared ChipToggles (left-aligned, 44 pt, a leading ✓ on a picked value). */}
+            {all.length === 0 ? <ThemedText type="small" themeColor="textSecondary">Nothing to pick here.</ThemedText> : null}
+            <ChipToggles
+              options={shown.map((o) => ({ value: o.id, label: `${o.label} ${o.count}` }))}
+              value={filters[f.id]}
+              onChange={(next) => setFilters((v) => ({ ...v, [f.id]: next }))}
+              testID={`collect-facet-${f.id}`}
+            />
             {!open && all.length > shown.length ? <InlineButton label={`Show all (${all.length})`} onPress={() => setFacetsAll((v) => [...v, f.id])} /> : null}
             {open && all.length > 60 ? <ThemedText type="small" themeColor="textSecondary">{`${all.length - 60} more not shown.`}</ThemedText> : null}
           </Field>
@@ -1206,9 +1203,6 @@ const styles = StyleSheet.create({
   m5FilterTextOn: { color: Palette.accentText },
   m5Sheet: { gap: Spacing.three },
   m5Facet: { gap: Spacing.one },
-  // MIC-086 shell: the facet chips on the sheet's own ground, 13 pt.
-  v2Chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  v2Chip: { borderWidth: 1, borderColor: Palette.controlBorder },
   m5FacetHead: { fontSize: 13, fontWeight: '700', letterSpacing: 0.5, color: Palette.ink, textTransform: 'uppercase' },
   m5Chip: { minHeight: 44, borderWidth: 1, borderColor: Palette.hairlineStrong, backgroundColor: Palette.surface },
   m5ChipText: { fontSize: 13 },

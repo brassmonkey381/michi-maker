@@ -48,8 +48,10 @@ export function MovePageSheet({
   if (shell) {
     const last = current === pages.length - 1;
     const ready = mode === 'end' ? !last : target != null;
-    const where = mode === 'end' ? 'At the end' : target == null ? 'Pick a page' : mode === 'swap' ? `Swap with page ${target + 1}` : `Before page ${target + 1}`;
-    const to = mode === 'swap' && target != null ? pages[target] : null;
+    const where = mode === 'end' ? `After page ${pages.length}` : target == null ? 'Pick a page' : mode === 'swap' ? `Swap with page ${target + 1}` : `Before page ${target + 1}`;
+    // Round 6 (31): the To box shows the real neighbour: the page it lands before, the page it
+    // swaps with, or the last page it will follow.
+    const to = mode === 'end' ? (last ? null : pages[pages.length - 1]) : target != null ? pages[target] : null;
     const go = () => {
       if (mode === 'end') onMoveBefore(pages.length);
       else if (target != null) (mode === 'swap' ? onSwap : onMoveBefore)(target);

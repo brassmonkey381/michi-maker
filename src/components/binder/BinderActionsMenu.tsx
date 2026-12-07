@@ -72,12 +72,14 @@ export function BinderActionsMenu({
       ...(canShare && !readOnly ? [{ key: 'share', title: 'Share', thumb: <RowGlyph>↗</RowGlyph>, onPress: onShare }] : []),
     ];
     return (
-      <ModalShell title={title} subtitle="What would you like to do with it?" onClose={onClose} testID="actions-v2">
+      <ModalShell title={title} onClose={onClose} testID="actions-v2">
+        {/* Round 6: both tile glyphs from the one Geometric Shapes block (▣ cover, ▤ a ruled sheet),
+            so they draw at one weight; ⎙ fell back to a thinner font beside ▣. */}
         {cover || onPrint ? (
           <ChoiceCards
             choices={[
               ...(cover ? [{ key: 'cover', label: 'Binder cover', icon: <Glyph>▣</Glyph>, onPress: () => { cover(); return false as const; } }] : []),
-              ...(onPrint ? [{ key: 'print', label: 'Print fill sheets', icon: <Glyph>⎙</Glyph>, onPress: () => { onPrint(); return false as const; } }] : []),
+              ...(onPrint ? [{ key: 'print', label: 'Print fill sheets', icon: <Glyph>▤</Glyph>, onPress: () => { onPrint(); return false as const; } }] : []),
             ]}
           />
         ) : null}

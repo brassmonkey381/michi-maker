@@ -238,14 +238,14 @@ export function TriColorUpsell({
         primary={step < 2 ? { label: 'Next ›', onPress: () => goTo(step + 1), testID: 'tricolor-next' } : { label: cta, onPress: upgrade, testID: 'tricolor-cta' }}>
         <View style={[styles.viewport, { height: pagerH }]} onLayout={(e) => setPagerW(e.nativeEvent.layout.width)}>
           <Animated.View style={[styles.row, { width: pagerW * 3, transform: [{ translateX: tx }] }]}>
-            <Slide width={pagerW}>
-              <SlidePicker stops={stops} active={active} onChange={setStops} onActive={setActive} />
+            <Slide width={pagerW} shell>
+              <SlidePicker stops={stops} active={active} onChange={setStops} onActive={setActive} shell />
             </Slide>
-            <Slide width={pagerW}>
-              <SlideMatch cardId={heroId} name={heroCard?.name} setName={heroCard?.setName} stops={stops} />
+            <Slide width={pagerW} shell>
+              <SlideMatch cardId={heroId} name={heroCard?.name} setName={heroCard?.setName} stops={stops} shell />
             </Slide>
-            <Slide width={pagerW}>
-              <SlideResults results={results} pagerW={pagerW} active={step === 2} />
+            <Slide width={pagerW} shell>
+              <SlideResults results={results} pagerW={pagerW} active={step === 2} shell />
             </Slide>
           </Animated.View>
         </View>
@@ -317,10 +317,10 @@ export function TriColorUpsell({
 }
 
 /** One page of the flow — vertical-scrolls if a device is short so nothing ever clips. */
-function Slide({ width, children }: { width: number; children: ReactNode }) {
+function Slide({ width, shell, children }: { width: number; /** MIC-086 round 6: on the shell, no side inset (one left edge with the title). */ shell?: boolean; children: ReactNode }) {
   return (
     <View style={{ width }}>
-      <ScrollView style={styles.slideScroll} contentContainerStyle={styles.slideBody} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.slideScroll} contentContainerStyle={[styles.slideBody, shell && styles.slideBodyShell]} showsVerticalScrollIndicator={false}>
         {children}
       </ScrollView>
     </View>
@@ -334,20 +334,23 @@ function SlidePicker({
   active,
   onChange,
   onActive,
+  shell,
 }: {
   stops: Stop[];
   active: number;
   onChange: (s: Stop[]) => void;
   onActive: (i: number) => void;
+  shell?: boolean;
 }) {
   const setActiveRgb = (rgb: [number, number, number]) =>
     onChange(stops.map((s, i) => (i === active ? { ...s, rgb } : s)));
   return (
     <>
-      <StepHead n={1} kicker="The picker" title="Mix up to three colours" />
+      <StepHead n={1} kicker="The picker" title="Mix up to three colours" shell={shell} />
       <ThemedText type="small" themeColor="textSecondary" style={styles.lead}>
-        Drag the stops to weight each colour. This is the exact tool the search runs on, no energy
-        type, just the palette you want.
+        {shell
+          ? 'Drag the stops to weight each colour.'
+          : 'Drag the stops to weight each colour. This is the exact tool the search runs on, no energy type, just the palette you want.'}
       </ThemedText>
       <View style={styles.pickerWrap}>
         <GradientMixBar stops={stops} active={active} onChange={onChange} onActive={onActive} />
@@ -364,19 +367,22 @@ function SlideMatch({
   name,
   setName,
   stops,
+  shell,
 }: {
   /** Only the id is needed — the thumbnail resolves from it, and the caption comes in separately. */
   cardId: string | undefined;
   name?: string;
   setName?: string;
   stops: Stop[];
+  shell?: boolean;
 }) {
   return (
     <>
-      <StepHead n={2} kicker="The match" title="A real card in your palette" />
+      <StepHead n={2} kicker="The match" title="A real card in your palette" shell={shell} />
       <ThemedText type="small" themeColor="textSecondary" style={styles.lead}>
-        Tri-color reads each card’s actual artwork. Here’s the closest match to your mix, the same
-        card the paid search puts first.
+        {shell
+          ? 'Here’s the closest match to your mix.'
+          : 'Tri-color reads each card’s actual artwork. Here’s the closest match to your mix, the same card the paid search puts first.'}
       </ThemedText>
       <View style={styles.matchWrap}>
         <View style={styles.swatchCol}>
@@ -404,7 +410,7 @@ function SlideMatch({
 
 // ---- Slide 3: the real search results as a binder page ----------------------
 
-function SlideResults({ results, pagerW, active }: { results: string[] | null; pagerW: number; active: boolean }) {
+function SlideResults({ results, pagerW, active, shell }: { results: string[] | null; pagerW: number; active: boolean; shell?: boolean }) {
   const gridW = Math.min(pagerW - Spacing.four * 2, 300);
   const cell = Math.floor((gridW - GRID_GAP * 2) / 3);
   const cellH = Math.round(cell * 1.39);
@@ -412,10 +418,11 @@ function SlideResults({ results, pagerW, active }: { results: string[] | null; p
 
   return (
     <>
-      <StepHead n={3} kicker="The results" title="Your page, palette-matched" />
+      <StepHead n={3} kicker="The results" title="Your page, palette-matched" shell={shell} />
       <ThemedText type="small" themeColor="textSecondary" style={styles.lead}>
-        The real cards the Tri-Color Search returns for your mix, a whole binder page in your exact
-        colours, composed in one tap.
+        {shell
+          ? 'The real cards the Tri-Color Search returns for your mix.'
+          : 'The real cards the Tri-Color Search returns for your mix, a whole binder page in your exact colours, composed in one tap.'}
       </ThemedText>
       <View style={[styles.grid, { width: cell * 3 + GRID_GAP * 2 }]}>
         {Array.from({ length: 9 }, (_, i) => {
@@ -440,8 +447,8 @@ function SlideResults({ results, pagerW, active }: { results: string[] | null; p
           );
         })}
       </View>
-      <ThemedText type="small" themeColor="textSecondary" style={styles.hintCenter}>
-        Unlock this with PRO. Free keeps “Color by type”.
+      <ThemedText type="small" themeColor="textSecondary" style={[styles.hintCenter, shell && styles.hintLeft]}>
+        {shell ? 'Free keeps Color by type.' : 'Unlock this with PRO. Free keeps “Color by type”.'}
       </ThemedText>
     </>
   );
@@ -459,11 +466,12 @@ function Reveal({ delay, children }: { delay: number; children: ReactNode }) {
   );
 }
 
-function StepHead({ n, kicker, title }: { n: number; kicker: string; title: string }) {
+function StepHead({ n, kicker, title, shell }: { n: number; kicker: string; title: string; shell?: boolean }) {
   return (
     <View style={styles.stepHead}>
-      <Text style={[styles.kicker, MODAL_SHELL && styles.kicker13]}>
-        {n} / 3 · {kicker.toUpperCase()}
+      {/* Round 6 (row 64): on the shell the dots already say which step, so the kicker drops "n / 3". */}
+      <Text style={[styles.kicker, MODAL_SHELL && styles.kicker13, shell && styles.kickerShell]}>
+        {shell ? kicker.toUpperCase() : `${n} / 3 · ${kicker.toUpperCase()}`}
       </Text>
       <ThemedText type="subtitle" style={styles.stepTitle}>
         {title}
@@ -485,14 +493,17 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', height: '100%' },
   slideScroll: { flex: 1 },
   slideBody: { paddingHorizontal: Spacing.one, paddingBottom: Spacing.two, gap: Spacing.two },
+  slideBodyShell: { paddingHorizontal: 0 },
 
   stepHead: { gap: 3, marginBottom: Spacing.one },
   kicker: { fontSize: FontSize.sm, letterSpacing: 1, color: '#6C4DFF', fontWeight: '800' },
   kicker13: { fontSize: FontSize.label },
+  kickerShell: { fontSize: FontSize.label, color: Palette.accent },
   dotsCentre: { alignSelf: 'center' },
   stepTitle: { fontSize: FontSize.lg, lineHeight: 26 },
   lead: { fontSize: FontSize.body, lineHeight: 21 },
   hintCenter: { fontSize: FontSize.body, textAlign: 'center', lineHeight: 20, marginTop: Spacing.one },
+  hintLeft: { textAlign: 'left' },
 
   pickerWrap: { gap: Spacing.two, marginTop: Spacing.one },
 

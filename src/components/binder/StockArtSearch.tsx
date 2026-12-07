@@ -19,8 +19,12 @@ import { flatChip } from '@/constants/ui';
 import { track } from '@/lib/analytics';
 import { searchStockArt, type StockHit, type StockKind, type StockOrientation } from '@/lib/stockArt';
 import { flag } from '@/lib/flags';
+import { Segmented } from '@/components/ui/modal/ModalParts';
 
-/** MIC-086 (?dev=1): text at the 13 px floor. */
+/**
+ * MIC-086 (?dev=1): text at the 13 px floor. Round 6 (14): the kinds as one Segmented, a 44 pt
+ * input and Search button, and the providers' credit on its own line under the results.
+ */
 const MODAL_SHELL = flag('modal-shell');
 
 export function StockArtSearch({
@@ -82,6 +86,11 @@ export function StockArtSearch({
     setKind(k);
     if (hits) void run(k);
   };
+  const KINDS = [
+    ['any', 'Any'],
+    ['photo', 'Photos'],
+    ['illustration', 'Illustrations'],
+  ] as const;
 
   return (
     <View style={styles.wrap} testID={`${testID}-section`}>
@@ -100,25 +109,27 @@ export function StockArtSearch({
           returnKeyType="search"
           editable={!disabled}
           testID={`${testID}-query`}
-          style={styles.input}
+          style={[styles.input, MODAL_SHELL && styles.inputV2]}
         />
         <Pressable
           onPress={() => void run()}
           disabled={disabled || searching || !query.trim()}
           accessibilityRole="button"
           testID={`${testID}-go`}
-          style={({ pressed }) => [flatChip.base, styles.go, (disabled || searching || !query.trim()) && styles.dim, pressed && styles.pressed]}>
+          style={({ pressed }) => [flatChip.base, styles.go, MODAL_SHELL && styles.goV2, (disabled || searching || !query.trim()) && styles.dim, pressed && styles.pressed]}>
           {searching ? <ActivityIndicator size="small" color={Palette.accentText} /> : <Text style={[flatChip.text, styles.goText]}>Search</Text>}
         </Pressable>
       </View>
+      {MODAL_SHELL ? (
+        <Segmented<StockKind>
+          value={kind}
+          options={KINDS.map(([k, label]) => ({ value: k, label, disabled }))}
+          onChange={pickKind}
+          testID={`${testID}-kind`}
+        />
+      ) : (
       <View style={styles.kinds}>
-        {(
-          [
-            ['any', 'Any'],
-            ['photo', 'Photos'],
-            ['illustration', 'Illustrations'],
-          ] as const
-        ).map(([k, label]) => (
+        {KINDS.map(([k, label]) => (
           <Pressable
             key={k}
             onPress={() => pickKind(k)}
@@ -131,6 +142,7 @@ export function StockArtSearch({
         ))}
         <Text style={styles.powered}>Pexels · Pixabay</Text>
       </View>
+      )}
 
       {note ? <Text style={styles.hint}>{note}</Text> : null}
       {hits && hits.length > 0 ? (
@@ -161,6 +173,7 @@ export function StockArtSearch({
           })}
         </View>
       ) : null}
+      {MODAL_SHELL ? <Text style={styles.poweredV2}>Pexels · Pixabay</Text> : null}
     </View>
   );
 }
@@ -173,6 +186,9 @@ const styles = StyleSheet.create({
   input: { flex: 1, height: 34, paddingHorizontal: 10, borderRadius: Radius.control, backgroundColor: Palette.panel, color: Palette.ink, fontSize: FontSize.label },
   go: { backgroundColor: Palette.accent, minWidth: 64, alignItems: 'center' },
   goText: { color: Palette.accentText, fontWeight: Weight.semibold },
+  inputV2: { height: 44, fontSize: FontSize.control },
+  goV2: { minHeight: 44, justifyContent: 'center' },
+  poweredV2: { fontSize: FontSize.label, color: Palette.muted },
   kinds: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   kind: { paddingVertical: 3, paddingHorizontal: 10, borderRadius: Radius.pill, borderWidth: 1, borderColor: Palette.hairlineStrong },
   kindOn: { backgroundColor: Palette.accent, borderColor: Palette.accent },

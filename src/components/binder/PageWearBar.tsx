@@ -28,6 +28,7 @@ import { isImageRef, resolveWear } from '@/data/pageStyle';
 import { SELECT_GLYPH, SELECT_ON, SELECT_ON_TEXT, SELECT_WORD } from '@/constants/selectButton';
 import { useBinders } from '@/store/binders';
 import { Segmented } from '@/components/ui/modal/ModalParts';
+import { ActionRows } from '@/components/ui/modal/parts/B';
 import { flag } from '@/lib/flags';
 
 /**
@@ -227,16 +228,22 @@ export function PageWearBar({
               // THIS PAGE'S OWN BACKGROUND. The binder's Background in Settings paints every page
               // at once; this paints one, and "All pages" spreads it. A colour or a picture
               // (owner, 2026-11-03): the presets, the artists shelf, an upload or a link.
-              <WearRow
-                label="Colour"
-                fieldKey={`${page.id}-bar-bg`}
-                own={background}
-                surface="background"
-                none={false}
-                onChange={(backgroundColor) => store.updatePage(binder.id, page.id, { backgroundColor: backgroundColor ?? BinderSurface.mat })}
-                testID="page-bg"
-                extra={<PillButton label="All pages" onPress={() => store.setBinderBackground(binder.id, background)} testID="page-bg-all" />}
-              />
+              <>
+                <WearRow
+                  label="Colour"
+                  fieldKey={`${page.id}-bar-bg`}
+                  own={background}
+                  surface="background"
+                  none={false}
+                  onChange={(backgroundColor) => store.updatePage(binder.id, page.id, { backgroundColor: backgroundColor ?? BinderSurface.mat })}
+                  testID="page-bg"
+                  extra={MODAL_SHELL ? undefined : <PillButton label="All pages" onPress={() => store.setBinderBackground(binder.id, background)} testID="page-bg-all" />}
+                />
+                {/* MIC-086 ('dev'): an action, so a list row under the colour row, not a pill among settings. */}
+                {MODAL_SHELL ? (
+                  <ActionRows rows={[{ key: 'all', label: 'Use on all pages', onPress: () => store.setBinderBackground(binder.id, background), testID: 'page-bg-all' }]} />
+                ) : null}
+              </>
             ) : open.kind === 'sleeve' ? (
               <WearRow
                 label="Colour"
@@ -280,7 +287,11 @@ export function PageWearBar({
                 />
                 )}
                 <ThemedText type="small" themeColor="textSecondary" style={styles.blurb}>
-                  {artView === 'inherit' ? `Use binder\u2019s: ${artViewLabel.toLowerCase()} here. Set it for the whole binder behind the gear.` : PAGE_ART_VIEWS.find((v) => v.id === artView)?.blurb}
+                  {artView === 'inherit'
+                    ? MODAL_SHELL
+                      ? `Binder\u2019s: ${artViewLabel.toLowerCase()}.`
+                      : `Use binder\u2019s: ${artViewLabel.toLowerCase()} here. Set it for the whole binder behind the gear.`
+                    : PAGE_ART_VIEWS.find((v) => v.id === artView)?.blurb}
                 </ThemedText>
                 {/* THIS PAGE'S MATS (owner, 2026-11-03; matStyle.ts): behind one pill, because the
                     customizer is five rows and most pages take the binder's. The first change
@@ -288,7 +299,25 @@ export function PageWearBar({
                     stock card the binder does not show. */}
                 {shownView === 'window' ? (
                   <View style={styles.matWrap}>
-                    <PillButton label={matOpen ? 'Hide mats' : page.mat ? 'Mats on this page (own)' : 'Mats on this page'} active={!!page.mat} onPress={() => setMatOpen((v) => !v)} testID="page-mat-toggle" />
+                    {MODAL_SHELL ? (
+                      // MIC-086 ('dev'): a disclosure row: the name, an Own tag when the page has its own, and a chevron.
+                      <Pressable
+                        onPress={() => setMatOpen((v) => !v)}
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: matOpen }}
+                        testID="page-mat-toggle"
+                        style={({ pressed }) => [v2.disclose, pressed && styles.pressed]}>
+                        <Text style={v2.discloseLabel}>Mats on this page</Text>
+                        {page.mat ? (
+                          <View style={v2.tag}>
+                            <Text style={v2.tagText}>Own</Text>
+                          </View>
+                        ) : null}
+                        <Text style={[v2.chevron, matOpen && v2.chevronOpen]}>›</Text>
+                      </Pressable>
+                    ) : (
+                      <PillButton label={matOpen ? 'Hide mats' : page.mat ? 'Mats on this page (own)' : 'Mats on this page'} active={!!page.mat} onPress={() => setMatOpen((v) => !v)} testID="page-mat-toggle" />
+                    )}
                     {matOpen ? (
                       <MatPanel
                         value={page.mat ?? binder.pageStyle?.mat}
@@ -400,4 +429,11 @@ const v2 = StyleSheet.create({
   chipText: { fontSize: FontSize.label },
   count: { minWidth: 20, height: 20, borderRadius: 10 },
   countText: { fontSize: FontSize.label },
+  /** The Mats disclosure row: 48 tall, the name on the left edge, tag and chevron trailing. */
+  disclose: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 12, borderWidth: 1, borderColor: Palette.hairline, borderRadius: Radius.lg },
+  discloseLabel: { flex: 1, fontSize: FontSize.body, color: Palette.ink },
+  tag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.pill, backgroundColor: Palette.selectionSoft },
+  tagText: { fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.ink2 },
+  chevron: { fontSize: 20, lineHeight: 22, color: Palette.muted },
+  chevronOpen: { transform: [{ rotate: '90deg' }] },
 });

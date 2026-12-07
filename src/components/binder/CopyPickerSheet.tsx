@@ -15,13 +15,12 @@
  * copy accounting existed.
  */
 import { Image } from 'expo-image';
-import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { InlineButton, PickerList, type PickerRow } from '@/components/ui/modal/ModalParts';
+import { PickerList, type PickerRow } from '@/components/ui/modal/ModalParts';
 import { flag } from '@/lib/flags';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import type { OwnedEntry } from '@/data/ownedCopies';
@@ -71,33 +70,36 @@ export function CopyPickerSheet({
 }) {
   const scans = useScanImages();
   const catalogArt = cardThumbUrl(cardId, 245);
-  const [showAll, setShowAll] = useState(false);
 
   if (shell) {
-    // The copy already in this pocket stays in view even when the list is folded.
-    const shown = showAll || copies.length <= FIRST_COPIES + 1 ? copies : copies.filter((c, i) => i < FIRST_COPIES || c.entryId === currentEntryId);
-    const rows: PickerRow[] = shown.map((c) => {
+    // The copy already in this pocket stays in view even when the list is folded: it is drawn right
+    // after the first FIRST_COPIES, and the fold grows by one to keep it (the list's own "Show all").
+    const currentAt = copies.findIndex((c) => c.entryId === currentEntryId);
+    const late = currentAt >= FIRST_COPIES;
+    const ordered = late ? [...copies.slice(0, FIRST_COPIES), copies[currentAt], ...copies.filter((_, i) => i >= FIRST_COPIES && i !== currentAt)] : copies;
+    const rows: PickerRow[] = ordered.map((c) => {
       const i = copies.indexOf(c);
       const scan = scans?.byEntry.get(c.entryId);
       return {
         key: c.entryId,
         title: `${copies.length === 1 ? 'My copy' : `My copy ${i + 1}`}${c.quantity > 1 ? ` · lot of ${c.quantity}` : ''}`,
         // The photo is what tells two copies apart, so say when there is none.
-        detail: scan ? scannedLabel(c.scannedAt) : 'No photo yet: shows the catalogue image',
+        detail: scan ? scannedLabel(c.scannedAt) : 'No photo yet',
         selected: c.entryId === currentEntryId,
         testID: `copy-${i + 1}`,
         onPress: () => onPick(c.entryId),
         thumb: <Image source={{ uri: scan ?? catalogArt }} style={styles.thumb} contentFit="cover" transition={80} />,
       };
     });
-    rows.push({
+    // The other KIND of answer, so its own list under the copies.
+    const catalogue: PickerRow = {
       key: 'catalogue',
       title: currentEntryId ? 'Let my card go' : 'Just the catalogue image',
       detail: currentEntryId ? 'The copy goes back to being free.' : 'None of your cards is tied to this pocket.',
       testID: 'copy-catalogue',
       onPress: () => onPick(null),
       thumb: <Image source={{ uri: catalogArt }} style={[styles.thumb, styles.thumbCatalogue]} contentFit="cover" transition={80} />,
-    });
+    };
     return (
       <ModalShell
         visible={visible}
@@ -110,8 +112,8 @@ export function CopyPickerSheet({
         onClose={onClose}
         width={420}
         testID="copy-picker-v2">
-        <PickerList rows={rows} />
-        {shown.length < copies.length ? <InlineButton label={`Show all (${copies.length})`} onPress={() => setShowAll(true)} testID="copy-show-all" /> : null}
+        <PickerList rows={rows} limit={late ? FIRST_COPIES + 1 : FIRST_COPIES} testID="copy-list" />
+        <PickerList rows={[catalogue]} />
       </ModalShell>
     );
   }

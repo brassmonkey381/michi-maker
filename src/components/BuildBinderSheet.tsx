@@ -278,16 +278,18 @@ export function BuildBinderSheet({
             {trimmed > 0 ? (
               <Checklist items={[{ tone: 'info', text: `Capped at ${maxPages} pages: ${trimmed} bulk or evolution page${trimmed === 1 ? '' : 's'} left out.` }]} />
             ) : null}
-            <CheckRows
-              rows={[
-                ...plan.proposals.map((p) => ({ key: p.key, title: p.title, detail: p.blurb, aside: `${p.cardIds.length} cards`, on: !excluded.has(p.key) })),
-                ...(plan.bulk.length > 0
-                  ? [{ key: '__bulk', title: 'Bulk sweep', detail: 'Everything else, colour-blocked by energy type', aside: `${plan.bulk.length} page${plan.bulk.length === 1 ? '' : 's'}`, on: bulkOn }]
-                  : []),
-              ]}
-              onToggle={(key) => (key === '__bulk' ? setBulkOn((v) => !v) : togglePage(key))}
-              testID="build-pages"
-            />
+            <Field label="Pages">
+              <CheckRows
+                rows={[
+                  ...plan.proposals.map((p) => ({ key: p.key, title: p.title, detail: p.blurb, aside: `${p.cardIds.length} cards`, on: !excluded.has(p.key) })),
+                  ...(plan.bulk.length > 0
+                    ? [{ key: '__bulk', title: 'Bulk sweep', detail: 'Everything else, colour-blocked by energy type', aside: `${plan.bulk.length} page${plan.bulk.length === 1 ? '' : 's'}`, on: bulkOn }]
+                    : []),
+                ]}
+                onToggle={(key) => (key === '__bulk' ? setBulkOn((v) => !v) : togglePage(key))}
+                testID="build-pages"
+              />
+            </Field>
             <TcgscanSynergyNote />
           </>
         )}

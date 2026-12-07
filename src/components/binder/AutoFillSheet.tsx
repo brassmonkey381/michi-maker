@@ -339,7 +339,14 @@ export function AutoFillSheet({
           visible={visible}
           onClose={onClose}
           title="Fill this page"
-          subtitle={seed ? `${emptyCount} empty ${emptyCount === 1 ? 'pocket' : 'pockets'} around ${seed.name}. Undo reverses it.` : 'Curate the empty pockets around a card.'}
+          subtitle={
+            // A full page has nothing to count and nothing to undo (round 6, 07).
+            seed
+              ? emptyCount > 0
+                ? `${emptyCount} empty ${emptyCount === 1 ? 'pocket' : 'pockets'} around ${seed.name}. Undo reverses it.`
+                : `Around ${seed.name}.`
+              : 'Curate the empty pockets around a card.'
+          }
           testID="fill-v2"
           secondary={{ label: 'Cancel', onPress: onClose }}
           primary={
@@ -407,7 +414,9 @@ export function AutoFillSheet({
               <ChipToggles options={COMPOSE_TYPES} value={filter.types ?? []} onChange={(types) => setFilter({ ...filter, types })} testID="fill-v2-types" />
             </Field>
           ) : null}
-          <SimilarityModelPicker compact />
+          {/* Its own Field, drawn only when there is something to draw (the version line for
+              everyone, the chips for an admin). */}
+          <SimilarityModelPicker field />
         </ModalShell>
         <TriColorUpsell visible={upsell} onClose={() => setUpsell(false)} catalog={catalog} onBeforeUpgrade={onClose} />
       </>

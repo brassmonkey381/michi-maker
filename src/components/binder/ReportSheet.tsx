@@ -15,7 +15,7 @@ import { DialogCard } from '@/components/ui/DialogCard';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { submitContentReport, type ReportReason, type ReportTarget } from '@/data/reportRepo';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { Checklist, OptionCards } from '@/components/ui/modal/ModalParts';
+import { Checklist, Field, OptionCards } from '@/components/ui/modal/ModalParts';
 import { flag } from '@/lib/flags';
 
 /** MIC-086 ('dev'): Report on the one modal shell: reason cards, a detail box, Submit in the footer. */
@@ -76,15 +76,17 @@ export function ReportSheet({
         ) : (
           <>
             <OptionCards<ReportReason> value={reason} options={REASONS.map((r) => ({ value: r.key, title: r.label }))} onChange={setReason} testID="report-v2-reason" />
-            <TextInput
-              value={details}
-              onChangeText={setDetails}
-              placeholder={hint}
-              placeholderTextColor={Palette.muted3}
-              multiline
-              accessibilityLabel="Details"
-              style={styles.input}
-            />
+            <Field label="Details">
+              <TextInput
+                value={details}
+                onChangeText={setDetails}
+                placeholder={hint}
+                placeholderTextColor={Palette.muted3}
+                multiline
+                accessibilityLabel="Details"
+                style={styles.input}
+              />
+            </Field>
             {error ? <Checklist items={[{ tone: 'warn', text: error }]} /> : null}
           </>
         )}

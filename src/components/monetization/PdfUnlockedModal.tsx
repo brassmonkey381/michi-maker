@@ -79,18 +79,20 @@ export function PdfUnlockedModal({
         onClose={onClose}
         width={520}
         testID="pdf-unlocked-v2"
-        primary={{ label: downloaded ? 'Done' : downloading ? 'Downloading…' : 'Download my sheets', onPress: onClose, testID: 'pdf-unlocked-v2-go' }}>
+        // Round 6 (41): the button only closes, so idle says so ("Back to my sheets", not "Download").
+        // It stays pressable while the files download, as before.
+        primary={{ label: downloaded ? 'Done' : downloading ? 'Downloading…' : 'Back to my sheets', onPress: onClose, testID: 'pdf-unlocked-v2-go' }}>
         <Lede>{lede}</Lede>
         <Checklist items={features.map((text) => ({ tone: 'ok' as const, text, key: text }))} />
-        <Field label="Before you print" hint="Which half wants cardstock, why matte beats glossy, and the one setting that shrinks every card.">
+        <Field label="Before you print">
           <InlineButton label="Read the printing guide →" onPress={readGuide} testID="pdf-unlocked-v2-guide" />
-        </Field>
-        <Text style={styles.v2Credit}>
-          Michi, who created the method, covers paper and printing in the original guide:{' '}
-          <Text style={styles.v2Link} onPress={() => void Linking.openURL(WOAHPOKE_GUIDE).catch(() => {})}>
-            woahpoke.com/michi-method →
+          <Text style={styles.v2Credit}>
+            Michi, who created the method, covers paper and printing in the original guide:{' '}
+            <Text style={styles.v2Link} onPress={() => void Linking.openURL(WOAHPOKE_GUIDE).catch(() => {})}>
+              woahpoke.com/michi-method →
+            </Text>
           </Text>
-        </Text>
+        </Field>
       </ModalShell>
     );
   }

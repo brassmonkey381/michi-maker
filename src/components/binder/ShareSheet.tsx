@@ -32,7 +32,7 @@ import { ThemedText } from '@/components/themed-text';
 import { track } from '@/lib/analytics';
 import { DialogCard } from '@/components/ui/DialogCard';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { Checklist, ChoiceCards, CopyField, Field, Glyph, InlineButton, MoreOptions, PageToggles, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
+import { Checklist, ChoiceCards, CopyField, Field, Glyph, InlineButton, MoreOptions, PageToggles, Section, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { privateArtInBinder, type PrivateArtRef } from '@/data/artAttributionCheck';
 import { COVER_SURFACE_LABELS } from '@/data/binderModels';
@@ -42,7 +42,7 @@ import { CONTEST } from '@/data/contest';
 import { useTheme } from '@/hooks/use-theme';
 import { previewDeepLinkPage } from '@/data/previewPages';
 import { DEFAULT_SHARE_IMAGE, SHARE_ART_VIEWS, SHARE_IMAGE_STYLES, binderShareUrl, downloadBinderHiresImage, warmBinderPreview, type ShareImageOptions } from '@/lib/appUrl';
-import { shareVisibility, visibilityDetail } from '@/data/shareVisibility';
+import { shareVisibility, visibilityChip, visibilityDetail } from '@/data/shareVisibility';
 import { useAuth } from '@/store/auth';
 import { useBinders } from '@/store/binders';
 import { AuthSheet } from '@/components/auth/AuthSheet';
@@ -379,13 +379,16 @@ export function ShareSheet({
     const gate = (privateArt?.length ?? 0) > 0 || awaitingAccount || awaitingAttest;
     const copyLink = () => shareAction.run(onShare);
     const styleName = SHARE_IMAGE_STYLES.find((x) => x.id === imageOpts.style)?.label ?? '';
+    // Round 6 (33): pages · cards; the visibility words only when they warn (set public, but the
+    // profile hides it). The Segmented already says Only me / Anyone with the link.
+    const visibility = shareVisibility(isPublic, auth.profile?.is_public);
     return (
       <>
         <ModalShell
           visible={visible}
           onClose={onClose}
           title={`Share "${binder.title}"`}
-          subtitle={`${binder.pages.length} ${binder.pages.length === 1 ? 'page' : 'pages'} · ${cards} ${cards === 1 ? 'card' : 'cards'} · ${visibilityDetail(shareVisibility(isPublic, auth.profile?.is_public))}`}
+          subtitle={`${binder.pages.length} ${binder.pages.length === 1 ? 'page' : 'pages'} · ${cards} ${cards === 1 ? 'card' : 'cards'}${visibility === 'hidden' ? ` · ${visibilityChip('hidden').tip}` : ''}`}
           testID="share-v2"
           secondary={{ label: 'Done', onPress: onClose, testID: 'share-v2-done' }}
           primary={
@@ -397,16 +400,18 @@ export function ShareSheet({
           }>
           {/* 1. THE PICTURES FIRST (owner, 2026-11-30): they work with sharing off, drawn on this
               device from the open page, so they lead. */}
-          <ChoiceCards
-            choices={[
-              ...(pictureInput ? [{ key: 'ig', label: 'Instagram', icon: <Glyph>◎</Glyph>, testID: 'share-v2-instagram', onPress: () => { setIgOpen(true); return false as const; } }] : []),
-              { key: 'qr', label: 'QR code', icon: <Glyph>▦</Glyph>, testID: 'share-v2-qr', onPress: () => { setQrOpen(true); return false as const; } },
-              ...(onPicture ? [{ key: 'pic', label: 'Picture', icon: <Glyph>▣</Glyph>, testID: 'share-v2-picture', onPress: () => { onPicture(); return 'Picture made'; } }] : []),
-            ]}
-          />
+          <Section title="Share as">
+            <ChoiceCards
+              choices={[
+                ...(pictureInput ? [{ key: 'ig', label: 'Instagram', icon: <Glyph>◎</Glyph>, testID: 'share-v2-instagram', onPress: () => { setIgOpen(true); return false as const; } }] : []),
+                { key: 'qr', label: 'QR code', icon: <Glyph>▦</Glyph>, testID: 'share-v2-qr', onPress: () => { setQrOpen(true); return false as const; } },
+                ...(onPicture ? [{ key: 'pic', label: 'Picture', icon: <Glyph>▣</Glyph>, testID: 'share-v2-picture', onPress: () => { onPicture(); return 'Picture made'; } }] : []),
+              ]}
+            />
+          </Section>
 
           {/* 2. SHARING, THEN THE LINK. */}
-          <Field label="Who can see it">
+          <Section title="Who can see it">
             <Segmented
               value={isPublic ? 'link' : 'me'}
               options={[
@@ -416,71 +421,80 @@ export function ShareSheet({
               onChange={(v) => handleToggle(v === 'link')}
               testID="share-v2-who"
             />
-          </Field>
 
-          {privateArt && privateArt.length > 0 ? (
-            <View style={v2.gate}>
-              <Checklist items={[{ tone: 'warn', text: `${privateArt.length} art ${privateArt.length === 1 ? 'piece links to an image' : 'pieces link to images'} we don’t host, so this binder can’t be shared yet.` }]} />
-              <Text style={v2.hint}>Save copies to your account and sharing unlocks, with the original credited.</Text>
-              <InlineButton label={converting ? 'Saving copies…' : 'Save copies to my account'} onPress={rehost} busy={converting} />
-              {convertNote ? <Text style={v2.hint}>{convertNote}</Text> : null}
-              {privateArt.slice(0, 6).map((u) => (
-                <Text key={u.slotId} style={v2.hint}>
-                  {u.surface ? `• Cover, ${COVER_SURFACE_LABELS[u.surface]}` : `• Page ${u.page}, row ${u.row} col ${u.col}`}
-                </Text>
-              ))}
-            </View>
-          ) : null}
+            {privateArt && privateArt.length > 0 ? (
+              <View style={v2.gate}>
+                <Checklist items={[{ tone: 'warn', text: `${privateArt.length} art ${privateArt.length === 1 ? 'piece links to an image' : 'pieces link to images'} we don’t host, so this binder can’t be shared yet.` }]} />
+                <Text style={v2.hint}>Save copies to your account and sharing unlocks, with the original credited.</Text>
+                <InlineButton label={converting ? 'Saving copies…' : 'Save copies to my account'} onPress={rehost} busy={converting} />
+                {convertNote ? <Text style={v2.hint}>{convertNote}</Text> : null}
+                {privateArt.slice(0, 6).map((u) => (
+                  <Text key={u.slotId} style={v2.hint}>
+                    {u.surface ? `• Cover, ${COVER_SURFACE_LABELS[u.surface]}` : `• Page ${u.page}, row ${u.row} col ${u.col}`}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
 
-          {awaitingAccount ? (
-            <View style={v2.gate} testID="share-v2-account">
-              <Text style={v2.gateTitle}>Sign up to share</Text>
-              <Text style={v2.hint}>Public binders carry their maker’s name, and you are building as a guest. An account keeps everything you made.</Text>
-              <InlineButton label="Create an account" onPress={() => setAuthOpen(true)} />
-              <AuthSheet visible={authOpen} onClose={() => setAuthOpen(false)} />
-            </View>
-          ) : null}
+            {awaitingAccount ? (
+              <View style={v2.gate} testID="share-v2-account">
+                <Text style={v2.gateTitle}>Sign up to share</Text>
+                <Text style={v2.hint}>Public binders carry their maker’s name, and you are building as a guest. An account keeps everything you made.</Text>
+                <InlineButton label="Create an account" onPress={() => setAuthOpen(true)} />
+                <AuthSheet visible={authOpen} onClose={() => setAuthOpen(false)} />
+              </View>
+            ) : null}
 
-          {awaitingAttest ? (
-            <View style={v2.gate}>
-              <ToggleRow
-                label="I have the rights to this art"
-                detail="I own, created or have the rights to the art in binders I share, and I agree to the Terms of Service. This applies to binders I share from now on."
-                value={attested}
-                onChange={setAttested}
-                testID="share-v2-attest"
-              />
-              <InlineButton label={busyLook(attestBusy) ? 'Making it public…' : 'Make public'} onPress={confirmPublic} disabled={!attested} busy={busyLook(attestBusy)} />
-            </View>
-          ) : null}
+            {awaitingAttest ? (
+              <View style={v2.gate}>
+                <ToggleRow
+                  label="I have the rights to this art"
+                  detail="I own, created or have the rights to the art in binders I share, and I agree to the Terms of Service. This applies to binders I share from now on."
+                  value={attested}
+                  onChange={setAttested}
+                  testID="share-v2-attest"
+                />
+                <InlineButton label={busyLook(attestBusy) ? 'Making it public…' : 'Make public'} onPress={confirmPublic} disabled={!attested} busy={busyLook(attestBusy)} />
+              </View>
+            ) : null}
+
+            {isPublic ? (
+              <>
+                {/* Round 6 (33): the footer's primary copies, so the link box is the link alone. */}
+                <CopyField value={url} stale={linkStale} button={false} testID="share-v2-link" />
+                {/* Round 3: one short line, and none once the preview picture is ready. */}
+                {warmth !== 'ready' ? (
+                  <Text style={[v2.hint, warmth === 'failed' && v2.warn]} numberOfLines={1}>
+                    {warmth === 'warming' ? 'Preview picture on its way. The link works now.' : 'No preview picture yet. The link still works.'}
+                  </Text>
+                ) : null}
+              </>
+            ) : (
+              <Text style={v2.hint}>Turn on sharing for a link anyone can open. The pictures above work either way.</Text>
+            )}
+          </Section>
 
           {isPublic ? (
             <>
-              <CopyField value={url} stale={linkStale} testID="share-v2-link" onCopied={(how) => track('share.link', { how, binder_id: binder.id })} />
-              {/* Round 3: one short line, and none once the preview picture is ready. */}
-              {warmth !== 'ready' ? (
-                <Text style={[v2.hint, warmth === 'failed' && v2.warn]} numberOfLines={1}>
-                  {warmth === 'warming' ? 'Preview picture on its way. The link works now.' : 'No preview picture yet. The link still works.'}
-                </Text>
-              ) : null}
-
               {/* 3. WHAT VISITORS GET, outside the fold: copies and which pages they see. */}
-              <ToggleRow
-                label="Let people duplicate it"
-                detail={binder.allowCopies ? 'Your art stays credited.' : undefined}
-                value={!!binder.allowCopies}
-                onChange={(on) => store.updateBinder(binder.id, { allowCopies: on })}
-                testID="share-v2-copies"
-              />
-              {binder.pages.length > 1 ? (
-                <Field label="Pages visitors see · tap to hide">
-                  <PageToggles
-                    pages={binder.pages.map((p, i) => ({ id: p.id, no: i + 1, on: p.isPublic ?? true, held: !!p.moderationHold }))}
-                    onToggle={(id, on) => setPagePublic(id, on)}
-                    testID="share-v2-pages"
-                  />
-                </Field>
-              ) : null}
+              <Section title="Visitors">
+                <ToggleRow
+                  label="Let people duplicate it"
+                  detail={binder.allowCopies ? 'Your art stays credited.' : undefined}
+                  value={!!binder.allowCopies}
+                  onChange={(on) => store.updateBinder(binder.id, { allowCopies: on })}
+                  testID="share-v2-copies"
+                />
+                {binder.pages.length > 1 ? (
+                  <Field label="Pages visitors see · tap to hide">
+                    <PageToggles
+                      pages={binder.pages.map((p, i) => ({ id: p.id, no: i + 1, on: p.isPublic ?? true, held: !!p.moderationHold }))}
+                      onToggle={(id, on) => setPagePublic(id, on)}
+                      testID="share-v2-pages"
+                    />
+                  </Field>
+                ) : null}
+              </Section>
 
               {/* 4. MORE OPTIONS: only the picture that gets drawn (owner, 2026-11-30). */}
               <MoreOptions
@@ -513,9 +527,7 @@ export function ShareSheet({
               </MoreOptions>
               <ContestEntrySection binder={binder} onEntryChange={(c) => setEntered(c != null)} />
             </>
-          ) : (
-            <Text style={v2.hint}>Turn on sharing for a link anyone can open. The pictures above work either way.</Text>
-          )}
+          ) : null}
         </ModalShell>
         <InstagramFormatsSheet visible={igOpen} input={igOpen && pictureInput ? pictureInput() : null} link={url} onClose={() => setIgOpen(false)} onToast={onToast} />
         <QrSheet visible={qrOpen} link={url} title={binder.title} onClose={() => setQrOpen(false)} onToast={onToast} />

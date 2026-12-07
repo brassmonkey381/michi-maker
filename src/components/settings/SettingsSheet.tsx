@@ -25,10 +25,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/store/auth';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
 import { Field, SwatchPicker } from '@/components/ui/modal/ModalParts';
-import { flag } from '@/lib/flags';
 
 /** MIC-086 ('dev'): Settings on the one modal shell; the looks as a SwatchPicker of their real tokens. */
-const MODAL_SHELL = flag('modal-shell');
 
 /** Gear entry point for the home header. Owns the sheet's open state. */
 /** `icon`: a bare gear, for the phone home page's one-row header (owner, 2026-11-06). */
@@ -49,7 +47,7 @@ export function SettingsButton({ icon = false }: { icon?: boolean } = {}) {
   );
 }
 
-export function SettingsSheet({ visible, onClose, shell = MODAL_SHELL }: { visible: boolean; onClose: () => void; shell?: boolean }) {
+export function SettingsSheet({ visible, onClose, shell = false /* owner 2026-12-06: keeps today's look; the shell branch stays for the lab */ }: { visible: boolean; onClose: () => void; shell?: boolean }) {
   const theme = useTheme();
   const router = useRouter();
   // Close the sheet first so the modal never sits over the pushed route.

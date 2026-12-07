@@ -16,13 +16,18 @@ import { ArtUploadButton } from '@/components/binder/ArtUploadButton';
 import { ColorField } from '@/components/binder/ColorField';
 import { PresetPictureGrid } from '@/components/binder/PresetPictureGrid';
 import { ThemedText } from '@/components/themed-text';
+import { useInModalShell } from '@/components/ui/modal/ModalShell';
 import { FontSize, Palette, Radius, Weight } from '@/constants/theme';
 import { WEAR_NONE, isImageRef, resolveWear } from '@/data/pageStyle';
 import { flag } from '@/lib/flags';
 
 import { useTheme } from '@/hooks/use-theme';
 
-/** MIC-086 round 3 (?dev=1): group heads at the 13 px floor and 44 px tall (owner review, 2026-12-01). */
+/**
+ * MIC-086 round 3 (?dev=1): group heads at the 13 px floor and 44 px tall (owner review, 2026-12-01).
+ * Round 6 (same flag): the small labels and notes at 13, Seg 44 pt tall inside a ModalShell, 16 between a
+ * section's rows, and a WearRow's label on its own line instead of an 86 px label column.
+ */
 const MODAL_SHELL = flag('modal-shell');
 
 /**
@@ -123,9 +128,13 @@ export function Seg<T extends string>({
   labelOf?: (o: { id: T; label: string; blurb?: string }) => string;
   /** Lets a long row fold onto more lines instead of running out of its panel (the game row). */
   wrap?: boolean;
-  /** A 44 pt touch target with 15 pt text, for a page on a phone (MIC-020). The editor's inspector keeps the snug one. */
+  /** A 44 pt touch target with 15 pt text, for a page on a phone (MIC-020). The editor's inspector keeps the snug one.
+   *  Round 6: defaults to tall inside a ModalShell (only drawn under the modal-shell flag); pass
+   *  `tall={false}` there for the snug one. Outside a shell the default stays snug. */
   tall?: boolean;
 }) {
+  const inShell = useInModalShell();
+  const isTall = tall ?? inShell;
   return (
     <View style={[styles.segGroup, wrap && styles.segGroupWrap]}>
       {options.map((o) => {
@@ -137,8 +146,8 @@ export function Seg<T extends string>({
             accessibilityRole="button"
             accessibilityState={{ selected: active, disabled: !!o.disabled }}
             accessibilityLabel={labelOf ? labelOf(o) : o.blurb ? `${o.label}: ${o.blurb}` : o.label}
-            style={[styles.seg, tall && styles.segTall, active && styles.segActive, o.disabled && styles.segDisabled]}>
-            <Text style={[styles.segText, tall && styles.segTextTall, active && styles.segTextActive]}>{o.label}</Text>
+            style={[styles.seg, isTall && styles.segTall, active && styles.segActive, o.disabled && styles.segDisabled]}>
+            <Text style={[styles.segText, isTall && styles.segTextTall, active && styles.segTextActive]}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -323,13 +332,22 @@ export function WearRow({
   const showLink = pictured || linkOpen;
   return (
     <View style={styles.wearRows}>
-      <Row label={label}>
-        <ColorBox fieldKey={`${fieldKey}-${isNone ? 'none' : pictured ? 'picture' : 'colour'}`} value={pictured ? undefined : (inEffect ?? '#ffffff')} onChange={onChange} />
-      </Row>
+      {MODAL_SHELL ? (
+        <>
+          <Text style={styles.wearLabelV2} testID={testID ? `${testID}-label` : undefined}>
+            {label}
+          </Text>
+          <ColorBox fieldKey={`${fieldKey}-${isNone ? 'none' : pictured ? 'picture' : 'colour'}`} value={pictured ? undefined : (inEffect ?? '#ffffff')} onChange={onChange} />
+        </>
+      ) : (
+        <Row label={label}>
+          <ColorBox fieldKey={`${fieldKey}-${isNone ? 'none' : pictured ? 'picture' : 'colour'}`} value={pictured ? undefined : (inEffect ?? '#ffffff')} onChange={onChange} />
+        </Row>
+      )}
       {/* THE OPTIONS ON ONE LEFT EDGE (MIC-039 p34): wrapped after the colour field, Picture landed
           at the far right and the next option on a line of its own, indented. They now take a row
           of their own, starting under the colour field, evenly spaced. */}
-      <View style={styles.wearOptions}>
+      <View style={[styles.wearOptions, MODAL_SHELL && styles.wearOptionsV2]}>
         <PillButton label="Picture" active={pictured} onPress={() => setLinkOpen((v) => !v)} testID={testID ? `${testID}-picture` : undefined} />
         {none ? <PillButton label="None" active={isNone} onPress={() => onChange(inherit ? WEAR_NONE : null)} testID={testID ? `${testID}-none` : undefined} /> : null}
         {inherit && own ? <PillButton label={inherit} onPress={() => onChange(null)} testID={testID ? `${testID}-inherit` : undefined} /> : null}
@@ -366,8 +384,11 @@ export function LabeledInput({
   style,
   testID,
   onBlur,
+  labelRow,
 }: {
   label: string;
+  /** Round 6: drawn in place of the plain label (NameField's label line with ✨ Ideas on it). */
+  labelRow?: React.ReactNode;
   value: string;
   onChangeText: (text: string) => void;
   onBlur?: () => void;
@@ -379,8 +400,9 @@ export function LabeledInput({
   const theme = useTheme();
   return (
     <View style={style}>
-      <Text style={[styles.fieldMiniLabel, { color: theme.textSecondary }]}>{label}</Text>
+      {labelRow ?? <Text style={[styles.fieldMiniLabel, { color: theme.textSecondary }]}>{label}</Text>}
       <TextInput
+        accessibilityLabel={labelRow ? label : undefined}
         value={value}
         onChangeText={onChangeText}
         onBlur={onBlur}
@@ -400,7 +422,7 @@ export function LabeledInput({
 
 export const styles = StyleSheet.create({
   /** A section: rows down a column, the same gap the modals used. */
-  section: { gap: 10, alignSelf: 'stretch' },
+  section: { gap: MODAL_SHELL ? 16 : 10, alignSelf: 'stretch' },
   /** Groups down a column: each brings its own rule, so nothing sits between them. */
   groups: { alignSelf: 'stretch' },
   /** A group: a rule, its name, then its rows. Groups stack with no extra gap; the rule is the gap. */
@@ -415,12 +437,15 @@ export const styles = StyleSheet.create({
   groupSummary: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1, minWidth: 0 },
   summaryText: { fontSize: FontSize.sm, color: Palette.ink2 },
   swatch: { width: 16, height: 16, borderRadius: 4, borderWidth: 1, borderColor: Palette.hairlineStrong },
-  groupNote: { fontSize: FontSize.xs, color: Palette.muted },
+  groupNote: { fontSize: MODAL_SHELL ? FontSize.label : FontSize.xs, color: Palette.muted },
   inlineRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   /** A fixed column, so every row's first control starts at the same x whatever its name's length. */
   inlineLabel: { minWidth: 76, marginRight: 2 },
   /** Starts where a Row's first control does: the label column plus the row's gap. */
   wearOptions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginLeft: 86 },
+  /** Round 6: the label has its own line, so the options start at the row's left edge. */
+  wearOptionsV2: { marginLeft: 0 },
+  wearLabelV2: { fontSize: FontSize.label, lineHeight: 18, fontWeight: Weight.semibold, color: Palette.muted },
   colorFieldBox: { width: 170 },
   segGroup: { flexDirection: 'row', alignItems: 'center', backgroundColor: Palette.panel, borderRadius: Radius.pill, padding: 2 },
   segGroupWrap: { flexWrap: 'wrap', alignSelf: 'flex-start', borderRadius: Radius.control },
@@ -451,7 +476,7 @@ export const styles = StyleSheet.create({
   pillTextDanger: { color: Palette.dangerAlt },
   pillTextActive: { color: Palette.accent },
   pressed: { opacity: 0.7 },
-  fieldMiniLabel: { fontSize: FontSize.xs, fontWeight: Weight.semibold, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 3 },
+  fieldMiniLabel: { fontSize: MODAL_SHELL ? FontSize.label : FontSize.xs, fontWeight: Weight.semibold, textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 3 },
   fieldInput: { borderWidth: 1, borderRadius: Radius.control, paddingHorizontal: 10, paddingVertical: 6, fontSize: FontSize.control },
   fieldInputMulti: { minHeight: 36, textAlignVertical: 'top' },
   /** A wear row and, under it, its picture link when one is wanted. */
@@ -463,7 +488,7 @@ export const styles = StyleSheet.create({
   linkInput: { flex: 1, minWidth: 0, fontSize: FontSize.label },
   linkPreview: { width: 36, height: 36, borderRadius: Radius.control, overflow: 'hidden', backgroundColor: Palette.panel, borderWidth: 1, borderColor: Palette.hairline },
   linkPreviewImg: { width: 36, height: 36 },
-  linkNote: { fontSize: FontSize.xs, color: Palette.muted, lineHeight: 15 },
+  linkNote: { fontSize: MODAL_SHELL ? FontSize.label : FontSize.xs, color: Palette.muted, lineHeight: MODAL_SHELL ? 18 : 15 },
   linkNoteBad: { color: Palette.dangerAlt },
   linkNoteGood: { color: Palette.ink2 },
 });

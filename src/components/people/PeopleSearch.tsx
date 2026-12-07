@@ -95,8 +95,15 @@ export function PeopleSearch({ visible, onClose, shell = MODAL_SHELL }: { visibl
 
   if (shell) {
     return (
-      <ModalShell visible={visible} title="Find people" subtitle={query.trim() ? undefined : 'Collectors with public binders, most liked first.'} onClose={onClose} testID="people-v2">
-        <SearchField value={query} onChangeText={setQuery} placeholder={placeholder} />
+      // Round 6 (77): one subtitle that holds while typing (the header no longer jumps), and the
+      // search box in the shell's top slot so it stays put while the rows scroll.
+      <ModalShell
+        visible={visible}
+        title="Find people"
+        subtitle="Most liked collectors first. Type to search by name."
+        onClose={onClose}
+        top={<SearchField value={query} onChangeText={setQuery} placeholder={placeholder} />}
+        testID="people-v2">
         {results === null ? (
           <View style={styles.center}>
             <ActivityIndicator />

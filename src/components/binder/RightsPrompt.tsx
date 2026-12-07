@@ -50,7 +50,6 @@ export function RightsPrompt({ binder, surface, shell = MODAL_SHELL }: { binder?
   const auth = useAuth();
   const store = useBinders();
   const [open, setOpen] = useState(false);
-  const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   // Re-check when another prompt hands the turn back. Losing the turn is no longer losing the
   // visit, but a component that lost it has no reason to re-render on its own.
@@ -118,8 +117,9 @@ export function RightsPrompt({ binder, surface, shell = MODAL_SHELL }: { binder?
 
   if (!open) return null;
 
+  // The view only calls this with the box ticked.
   const accept = () => {
-    if (!checked || busy) return;
+    if (busy) return;
     setBusy(true);
     void auth
       .updateProfile({ rights_attested_at: new Date().toISOString() })
@@ -139,6 +139,34 @@ export function RightsPrompt({ binder, surface, shell = MODAL_SHELL }: { binder?
       .finally(() => setBusy(false));
   };
 
+  const includesThis = !!binder && !binder.isPublic && privateArtInBinder(binder).length === 0;
+  return <RightsPromptView shell={shell} includesThis={includesThis} busy={busy} onAccept={accept} onClose={close} />;
+}
+
+/**
+ * The dialog alone, no profile reads or writes: RightsPrompt above decides when it opens and what
+ * accepting writes; the lab (modalLabC 'c-rights') draws it for a phone shot. The tick is its own.
+ */
+export function RightsPromptView({
+  shell,
+  includesThis,
+  busy,
+  onAccept,
+  onClose,
+}: {
+  shell: boolean;
+  /** Accepting also publishes the binder in hand. */
+  includesThis: boolean;
+  busy: boolean;
+  onAccept: () => void;
+  onClose: () => void;
+}) {
+  const [checked, setChecked] = useState(false);
+  const accept = () => {
+    if (checked && !busy) onAccept();
+  };
+  const close = onClose;
+
   if (shell) {
     return (
       <ModalShell
@@ -149,10 +177,8 @@ export function RightsPrompt({ binder, surface, shell = MODAL_SHELL }: { binder?
         secondary={{ label: 'Not now', onPress: close, testID: 'rights-v2-later' }}
         primary={{ label: busy ? 'Turning on…' : 'Turn on sharing', onPress: accept, disabled: !checked, busy, testID: 'rights-v2-go' }}>
         <Lede>
-          michi-maker is better when binders are shared: they can be discovered, liked, and entered in contests. Turn
-          sharing on and new binders start out public
-          {binder && !binder.isPublic && privateArtInBinder(binder).length === 0 ? ', this one included' : ''}. You can
-          make any binder private from Share, any time.
+          Turn sharing on and new binders start out public
+          {includesThis ? ', this one included' : ''}. You can make any binder private from Share.
         </Lede>
         <CheckRows
           testID="rights-v2-attest"
@@ -177,9 +203,7 @@ export function RightsPrompt({ binder, surface, shell = MODAL_SHELL }: { binder?
       <ThemedText type="small" themeColor="textSecondary" style={styles.body}>
         michi-maker is better when binders are shared: they can be discovered, liked, and entered
         in contests. Turn sharing on and new binders start out public
-        {binder && !binder.isPublic && privateArtInBinder(binder).length === 0
-          ? ', this one included'
-          : ''}.
+        {includesThis ? ', this one included' : ''}.
         You can make any binder private from Share, any time.
       </ThemedText>
       <Pressable

@@ -4,14 +4,14 @@
  * as "Someone" (their name is withheld). Public viewers never see this — they only see the count.
  */
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
-import { InlineButton } from '@/components/ui/modal/ModalParts';
+import { PickerList } from '@/components/ui/modal/ModalParts';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
 import { Lede } from '@/components/ui/modal/parts/C';
-import { FontSize, Palette, Spacing, Weight } from '@/constants/theme';
+import { Palette, Spacing } from '@/constants/theme';
 import { fetchLikers, type Liker } from '@/data/binderRepo';
 import { flag } from '@/lib/flags';
 
@@ -48,14 +48,12 @@ export function LikersSheet({
   shell?: boolean;
 }) {
   const [likers, setLikers] = useState<Liker[] | null>(null);
-  const [showAll, setShowAll] = useState(false);
 
   /* eslint-disable react-hooks/set-state-in-effect -- reset to the loading state on open, then resolve */
   useEffect(() => {
     if (!visible) return;
     let active = true;
     setLikers(null);
-    setShowAll(false);
     fetchLikers(binderId)
       .then((rows) => {
         if (active) setLikers(rows);
@@ -70,8 +68,9 @@ export function LikersSheet({
   /* eslint-enable react-hooks/set-state-in-effect */
 
   if (shell) {
-    // fetchLikers orders newest first, so the first rows are the recent ones.
-    const shown = likers && !showAll ? likers.slice(0, FIRST_LIKERS) : likers;
+    // fetchLikers orders newest first, so the first rows are the recent ones. Round 6 (42): read-only
+    // PickerList rows, with its one "Show all (N)" last row. The list remounts on each open (the
+    // spinner replaces it while loading), so it opens cut again.
     return (
       <ModalShell
         visible={visible}
@@ -79,26 +78,18 @@ export function LikersSheet({
         width={400}
         testID="likers-v2"
         title={likers ? `${likers.length} ${likers.length === 1 ? 'like' : 'likes'}` : 'Likes'}>
-        {likers === null || !shown ? (
+        {likers === null ? (
           <View style={styles.center}>
             <ActivityIndicator />
           </View>
         ) : likers.length === 0 ? (
           <Lede>No likes yet. Share your binder to start collecting them.</Lede>
         ) : (
-          <>
-            <View>
-              {shown.map((l) => (
-                <View key={l.userId} style={styles.v2Row}>
-                  <Text numberOfLines={1} style={styles.v2Name}>
-                    {l.username ? `@${l.username}` : 'Someone'}
-                  </Text>
-                  <Text style={styles.v2When}>{timeAgo(l.createdAt)}</Text>
-                </View>
-              ))}
-            </View>
-            {likers.length > shown.length ? <InlineButton label={`Show all (${likers.length})`} onPress={() => setShowAll(true)} testID="likers-v2-all" /> : null}
-          </>
+          <PickerList
+            rows={likers.map((l) => ({ key: l.userId, title: l.username ? `@${l.username}` : 'Someone', detail: timeAgo(l.createdAt) }))}
+            limit={FIRST_LIKERS}
+            testID="likers-v2-list"
+          />
         )}
       </ModalShell>
     );
@@ -150,7 +141,4 @@ const styles = StyleSheet.create({
     borderBottomColor: Palette.hairline,
   },
   name: { flex: 1 },
-  v2Row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, minHeight: 44, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Palette.hairline },
-  v2Name: { flex: 1, fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },
-  v2When: { fontSize: FontSize.label, color: Palette.muted },
 });

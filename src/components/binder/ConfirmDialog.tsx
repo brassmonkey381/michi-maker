@@ -89,8 +89,6 @@ export function ConfirmDialog({ spec, onClose, shell = MODAL_SHELL }: { spec: Co
               value={text}
               onChangeText={setText}
               accessibilityLabel={`Type ${spec.requireText} to confirm`}
-              placeholder={spec.requireText}
-              placeholderTextColor={theme.textSecondary}
               autoCapitalize="none"
               autoCorrect={false}
               autoFocus

@@ -23,6 +23,13 @@ import { FontSize, Palette, Radii, Radius, Spacing, Weight } from '@/constants/t
 import { isSupabaseConfigured } from '@/lib/env';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/store/auth';
+import { flag } from '@/lib/flags';
+
+/**
+ * MIC-086 round 6 ('dev', row 70): a shorter sub line, and an error takes the hint's place under the
+ * input instead of landing under the button.
+ */
+const MODAL_SHELL = flag('modal-shell');
 
 const RULE = /^[a-z0-9_]{3,20}$/;
 
@@ -87,7 +94,9 @@ export function UsernameGate() {
                 ? 'One moment — this is the name you chose when you signed up.'
                 : autoState === 'failed'
                   ? 'The name you chose at sign-up could not be set. Pick another; it is your permanent @handle.'
-                  : 'This is your permanent @handle: how other collectors find you. It can’t be changed later, so choose carefully.'}</ThemedText>
+                  : MODAL_SHELL
+                    ? 'Your permanent @handle. It can’t be changed later.'
+                    : 'This is your permanent @handle: how other collectors find you. It can’t be changed later, so choose carefully.'}</ThemedText>
 
             <View style={[styles.inputRow, { borderColor: theme.backgroundSelected }]}>
               <ThemedText type="smallBold" themeColor="textSecondary" style={styles.at}>
@@ -109,9 +118,15 @@ export function UsernameGate() {
                 onSubmitEditing={submit}
               />
             </View>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
-              3–20 characters: lowercase letters, numbers, or underscores.
-            </ThemedText>
+            {MODAL_SHELL && error ? (
+              <ThemedText type="small" style={styles.error} accessibilityRole="alert">
+                {error}
+              </ThemedText>
+            ) : (
+              <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
+                3–20 characters: lowercase letters, numbers, or underscores.
+              </ThemedText>
+            )}
 
             <Pressable
               onPress={submit}
@@ -128,7 +143,7 @@ export function UsernameGate() {
               )}
             </Pressable>
 
-            {error ? (
+            {error && !MODAL_SHELL ? (
               <ThemedText type="small" style={styles.error}>
                 {error}
               </ThemedText>

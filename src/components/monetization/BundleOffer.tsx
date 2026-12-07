@@ -28,6 +28,10 @@ import { mintHandoffHash, withHandoffHash } from '@/data/handoff';
 import { CHECKOUT_OPEN, CROSS_DISCOUNT_RETIRED, TCGSCAN_PLANS_URL, TCGSCAN_URL } from '@/data/subscriptions';
 import { useTier } from '@/hooks/use-tier';
 import { SHOW_CROSS_APP } from '@/lib/crossApp';
+import { flag } from '@/lib/flags';
+
+/** MIC-086 round 6 (?dev=1): CrossAppCard's button outlined at 44 pt. */
+const MODAL_SHELL = flag('modal-shell');
 
 export { TCGSCAN_URL };
 
@@ -140,8 +144,8 @@ function CrossAppCard({
           onPress={onPress}
           disabled={busy}
           hitSlop={6}
-          style={({ pressed }) => [styles.btn, (pressed || busy) && styles.pressed]}>
-          <ThemedText type="smallBold" style={styles.btnText}>
+          style={({ pressed }) => [styles.btn, MODAL_SHELL && styles.btnV2, (pressed || busy) && styles.pressed]}>
+          <ThemedText type="smallBold" style={[styles.btnText, MODAL_SHELL && styles.btnTextV2]}>
             {busy ? '…' : cta}
           </ThemedText>
         </Pressable>
@@ -247,5 +251,8 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   btnText: { color: Palette.accentText, fontSize: FontSize.label },
+  /** MIC-086 round 6 (?dev=1): an outlined 44 pt button, so it does not compete with a modal's one filled primary. */
+  btnV2: { minHeight: 44, justifyContent: 'center', paddingVertical: 0, backgroundColor: Palette.surface, borderWidth: 1, borderColor: Palette.controlBorder },
+  btnTextV2: { color: Palette.link, fontSize: FontSize.body, lineHeight: 20 },
   pressed: { opacity: 0.7 },
 });

@@ -6,7 +6,11 @@
  */
 import { View } from 'react-native';
 
+import { Fragment, type ReactNode } from 'react';
+
 import { ThemedText } from '@/components/themed-text';
+import { Section } from '@/components/ui/modal/ModalParts';
+import { useInModalShell } from '@/components/ui/modal/ModalShell';
 
 import { Row, Seg, WearRow, styles } from '@/components/binder/inspector/controls';
 import { POCKET_ART_VIEWS, type PocketArtView, resolveArtView } from '@/data/artView';
@@ -59,12 +63,15 @@ export function PocketsWear({ binder, page, slots }: { binder: DemoBinder; page:
   const cards = slots.filter((s) => s.type !== 'artwork');
   const arts = slots.filter((s) => s.type === 'artwork');
   const key = slots.map((s) => s.id).join('.');
+  // MIC-086 ('dev'): with cards AND art pieces picked, inside the modal shell, each kind gets its
+  // own section and the rows say only what they set. Otherwise the rows read as before.
+  const grouped = useInModalShell() && cards.length > 0 && arts.length > 0;
   return (
     <View style={styles.section}>
       {cards.length ? (
-        <>
+        <Group on={grouped} title={`Sleeves \u00b7 ${cards.length} card${cards.length === 1 ? '' : 's'}`}>
           <WearRow
-            label={cards.length === slots.length ? 'Sleeve' : `Sleeve (${cards.length} card${cards.length === 1 ? '' : 's'})`}
+            label={grouped ? 'Colour' : cards.length === slots.length ? 'Sleeve' : `Sleeve (${cards.length} card${cards.length === 1 ? '' : 's'})`}
             fieldKey={`${key}-sleeve`}
             own={common(cards.map((s) => s.sleeve))}
             above={resolveWear(page.sleeve, binder.pageStyle?.sleeve)}
@@ -74,11 +81,12 @@ export function PocketsWear({ binder, page, slots }: { binder: DemoBinder; page:
           />
           {/* In beta (betaFeatures.ts): offered to the testing accounts only. */}
           {canEditArtView(user?.id) ? <PocketArtViewRow binder={binder} page={page} slots={cards} own={common(cards.map((s) => s.artView)) as PocketArtView | null | undefined} testID="slots-art-view" /> : null}
-        </>
+        </Group>
       ) : null}
       {arts.length ? (
+        <Group on={grouped} title={`Backings \u00b7 ${arts.length} art piece${arts.length === 1 ? '' : 's'}`}>
         <WearRow
-          label={arts.length === slots.length ? 'Backing' : `Backing (${arts.length} art piece${arts.length === 1 ? '' : 's'})`}
+          label={grouped ? 'Colour' : arts.length === slots.length ? 'Backing' : `Backing (${arts.length} art piece${arts.length === 1 ? '' : 's'})`}
           fieldKey={`${key}-backing`}
           own={common(arts.map((s) => s.artBacking))}
           above={resolveWear(page.artBacking, binder.pageStyle?.artBacking)}
@@ -86,6 +94,7 @@ export function PocketsWear({ binder, page, slots }: { binder: DemoBinder; page:
           onChange={(artBacking) => store.setSlotsStyle(binder.id, page.id, arts.map((s) => s.id), { artBacking })}
           testID="slots-backing"
         />
+        </Group>
       ) : null}
     </View>
   );
@@ -121,4 +130,10 @@ export function PocketWear({ binder, page, slot }: { binder: DemoBinder; page: D
       )}
     </View>
   );
+}
+
+/** A Section inside the modal shell (MIC-086), a plain fragment elsewhere. Module level, so the
+ *  rows inside keep their identity (and a focused field its focus) across renders. */
+function Group({ on, title, children }: { on: boolean; title: string; children: ReactNode }) {
+  return on ? <Section title={title}>{children}</Section> : <Fragment>{children}</Fragment>;
 }

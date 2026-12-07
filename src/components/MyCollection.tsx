@@ -77,7 +77,8 @@ import { useAuth } from '@/store/auth';
 import { SHOW_CROSS_APP } from '@/lib/crossApp';
 import { useBinders } from '@/store/binders';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { Checklist, InlineButton, PickerList, RowGlyph, type PickerRow } from '@/components/ui/modal/ModalParts';
+import { Checklist, Field, PickerList, RowGlyph, type PickerRow } from '@/components/ui/modal/ModalParts';
+import { TextAction } from '@/components/ui/modal/parts/B';
 import { CardFace, CheckRows, ShortList } from '@/components/ui/modal/parts/D';
 import { sortByRecentEdit } from '@/data/binderTypes';
 import { flag } from '@/lib/flags';
@@ -1325,14 +1326,15 @@ function CollectionStrip({
           ) : buildGroups.length === 0 ? (
             <Checklist items={[{ tone: 'info', text: 'Nothing left to place. Every owned copy is already in a binder.' }]} />
           ) : (
-            <>
-              <InlineButton label={allCollectionsSelected ? 'Clear all' : 'Select all'} onPress={toggleAllCollections} testID="collection-picker-all" />
+            <Field
+              label="Collections"
+              action={<TextAction label={allCollectionsSelected ? 'Clear all' : 'Select all'} onPress={toggleAllCollections} testID="collection-picker-all" />}>
               <CheckRows
                 rows={buildGroups.map((g) => ({ key: g.id, title: g.name, aside: `${g.copies} card${g.copies === 1 ? '' : 's'}`, on: !excludedCollections.has(g.id) }))}
                 onToggle={(id) => toggleCollection(id)}
                 testID="collection-picker-rows"
               />
-            </>
+            </Field>
           )}
         </ModalShell>
       ) : pickerOpen ? (
@@ -1602,7 +1604,7 @@ export function CollectionCardModal({
   onViewSet,
   onReclaim,
   onClose,
-  shell = MODAL_SHELL,
+  shell = false, /* owner 2026-12-06: keeps today's look; the shell branch stays for the lab */
 }: {
   card: UserCard;
   free: number;
@@ -1628,7 +1630,7 @@ export function CollectionCardModal({
     const rows: PickerRow[] = [
       ...(onFindSimilar ? [{ key: 'similar', title: 'Find similar', thumb: <RowGlyph>≈</RowGlyph>, onPress: onFindSimilar, testID: 'collection-card-similar' }] : []),
       ...(onViewSet ? [{ key: 'set', title: 'View set', thumb: <RowGlyph>▤</RowGlyph>, onPress: onViewSet, testID: 'collection-card-set' }] : []),
-      ...(onReclaim ? [{ key: 'reclaim', title: 'Reclaim from a binder', detail: 'Take one copy back out', thumb: <RowGlyph>↩</RowGlyph>, onPress: onReclaim, testID: 'collection-card-reclaim' }] : []),
+      ...(onReclaim ? [{ key: 'reclaim', title: 'Reclaim from a binder', thumb: <RowGlyph>↩</RowGlyph>, onPress: onReclaim, testID: 'collection-card-reclaim' }] : []),
     ];
     return (
       <ModalShell
@@ -1748,21 +1750,24 @@ export function CollectionBulkModal({
   if (shell) {
     const rows: PickerRow[] = [
       ...(onFindSimilar ? [{ key: 'similar', title: 'Find similar', thumb: <RowGlyph>≈</RowGlyph>, onPress: onFindSimilar, testID: 'collection-bulk-similar' }] : []),
-      ...(onReclaim ? [{ key: 'reclaim', title: 'Reclaim from a binder', detail: 'Take one copy back out', thumb: <RowGlyph>↩</RowGlyph>, onPress: onReclaim, testID: 'collection-bulk-reclaim' }] : []),
+      ...(onReclaim ? [{ key: 'reclaim', title: 'Reclaim from a binder', thumb: <RowGlyph>↩</RowGlyph>, onPress: onReclaim, testID: 'collection-bulk-reclaim' }] : []),
     ];
+    // Round 6 (row 59): one row, never wrapping: up to 6 thumbs, or 5 and a "+N" tile past that.
+    const strip = cardIds.length > 6 ? cardIds.slice(0, 5) : cardIds;
+    const more = cardIds.length - strip.length;
     return (
       <ModalShell
         title={`${cardIds.length} card${cardIds.length === 1 ? '' : 's'} selected`}
         onClose={onClose}
         testID="collection-bulk-v2"
         primary={onAdd ? { label: `Add ${placeable} to a binder`, onPress: onAdd, testID: 'collection-bulk-add' } : undefined}>
-        <View style={styles.bulkThumbs}>
-          {shown.map((id) => (
+        <View style={styles.bulkThumbsShell}>
+          {strip.map((id) => (
             <Image key={id} source={{ uri: cardThumbUrl(id, 245) }} style={styles.bulkThumb} contentFit="contain" cachePolicy="memory-disk" transition={80} draggable={false} />
           ))}
-          {extra > 0 ? (
+          {more > 0 ? (
             <View style={[styles.bulkThumb, styles.bulkMore]}>
-              <Text style={[styles.bulkMoreText, { fontSize: FontSize.label }]}>+{extra}</Text>
+              <Text style={[styles.bulkMoreText, { fontSize: FontSize.label }]}>+{more}</Text>
             </View>
           ) : null}
         </View>
@@ -2093,6 +2098,7 @@ const styles = StyleSheet.create({
   cardModalSecondaryText: { color: Palette.accent, fontSize: FontSize.control, fontWeight: Weight.semibold },
   cardModalCancel: { color: Palette.muted, fontSize: FontSize.control, fontWeight: Weight.semibold },
   bulkThumbs: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.two, marginVertical: Spacing.one },
+  bulkThumbsShell: { flexDirection: 'row', flexWrap: 'nowrap', justifyContent: 'flex-start', gap: Spacing.two, overflow: 'hidden' },
   bulkThumb: { width: 44, height: 44 * CARD_ASPECT, borderRadius: Radius.control, backgroundColor: Palette.panel, overflow: 'hidden' },
   bulkMore: { alignItems: 'center', justifyContent: 'center' },
   bulkMoreText: { color: Palette.ink2, fontSize: FontSize.sm, fontWeight: Weight.bold },

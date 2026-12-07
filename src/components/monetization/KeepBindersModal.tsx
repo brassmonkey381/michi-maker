@@ -85,11 +85,8 @@ export function KeepBindersModal({
         subtitle={`Keeping ${keep.size} of ${cap} · locking ${archiveCount}`}
         onClose={onClose}
         testID="keep-binders-v2"
-        primary={{ label: `Keep these ${keep.size} · lock ${archiveCount}`, onPress: () => void confirm(), disabled: !canConfirm && !busy, busy, testID: 'keep-binders-v2-go' }}>
-        <Lede>
-          Free keeps {cap} binder{cap === 1 ? '' : 's'}. Pick the {cap} to keep, the other{' '}
-          {archiveCount === 1 ? 'one' : archiveCount} will be locked (not deleted) and come back if you subscribe.
-        </Lede>
+        primary={{ label: `Keep these ${keep.size}`, onPress: () => void confirm(), disabled: !canConfirm && !busy, busy, testID: 'keep-binders-v2-go' }}>
+        <Lede>Locked binders are not deleted. They come back if you subscribe.</Lede>
         <CheckRows
           testID="keep-binders-v2-list"
           onToggle={toggle}

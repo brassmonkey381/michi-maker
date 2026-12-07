@@ -72,7 +72,13 @@ export function LayersTray({
         accessibilityRole="button"
         accessibilityState={{ expanded: !collapsed }}
         style={[styles.head, MODAL_SHELL && v2.head]}>
-        <ThemedText type="smallBold">Layers</ThemedText>
+        {MODAL_SHELL ? (
+          <Text style={v2.heading} accessibilityRole="header">
+            Layers
+          </Text>
+        ) : (
+          <ThemedText type="smallBold">Layers</ThemedText>
+        )}
         <Text style={[styles.count, MODAL_SHELL && v2.text, count >= MAX_DECORATIONS_PER_SURFACE && styles.countFull]}>
           {count} / {MAX_DECORATIONS_PER_SURFACE}
         </Text>
@@ -87,6 +93,84 @@ export function LayersTray({
             const on = d.id === selected;
             const isTop = index === count - 1;
             const isBottom = index === 0;
+            if (MODAL_SHELL) {
+              // Round 6 (17): the row picks; eye and lock sit at its end; the selected row's
+              // ▲ ▼ ✕ drop to an indented second line. No button inside another.
+              const thumb = (
+                <View style={[styles.thumb, v2.thumb]}>
+                  <LayerThumb d={d} />
+                </View>
+              );
+              return (
+                <View key={d.id} style={[v2.item, on && styles.rowOn, d.hidden && styles.rowHidden]}>
+                  <View style={v2.line}>
+                    {renaming?.id === d.id ? (
+                      <View style={v2.pick}>
+                        {thumb}
+                        <TextInput
+                          autoFocus
+                          value={renaming.draft}
+                          onChangeText={(draft) => setRenaming({ id: d.id, draft })}
+                          onSubmitEditing={() => {
+                            const name = renaming.draft.trim();
+                            commit(patchDecoration(items, d.id, { name: name || undefined }));
+                            setRenaming(null);
+                          }}
+                          onBlur={() => setRenaming(null)}
+                          style={styles.rename}
+                        />
+                      </View>
+                    ) : (
+                      <Pressable
+                        onPress={() => {
+                          if (!on) onSelect(d.id);
+                        }}
+                        onLongPress={() => setRenaming({ id: d.id, draft: d.name ?? '' })}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: on }}
+                        accessibilityLabel={`${defaultName(d, index)}${d.hidden ? ', hidden' : ''}${d.locked ? ', locked' : ''}`}
+                        testID={`cover-layer-${d.id}`}
+                        style={v2.pick}>
+                        {thumb}
+                        <Text numberOfLines={1} style={[styles.name, styles.nameWrap, on && styles.nameOn]}>
+                          {defaultName(d, index)}
+                        </Text>
+                      </Pressable>
+                    )}
+                    <Tiny
+                      label={d.hidden ? '◌' : '◉'}
+                      hint={d.hidden ? 'Show' : 'Hide'}
+                      on={!d.hidden}
+                      onPress={() => commit(patchDecoration(items, d.id, { hidden: !d.hidden }))}
+                      testID={`cover-layer-eye-${d.id}`}
+                    />
+                    <Tiny
+                      label=""
+                      lock={!!d.locked}
+                      hint={d.locked ? 'Unlock' : 'Lock'}
+                      on={!!d.locked}
+                      onPress={() => commit(patchDecoration(items, d.id, { locked: !d.locked }))}
+                    />
+                  </View>
+                  {on ? (
+                    <View style={v2.second}>
+                      <Tiny label="▲" hint="Bring forward" disabled={isTop} onPress={() => commit(moveDecoration(items, d.id, index + 1))} />
+                      <Tiny label="▼" hint="Send backward" disabled={isBottom} onPress={() => commit(moveDecoration(items, d.id, index - 1))} />
+                      <Tiny
+                        label="✕"
+                        hint="Delete"
+                        danger
+                        onPress={() => {
+                          commit(removeDecoration(items, d.id));
+                          onSelect(null);
+                        }}
+                        testID={`cover-layer-delete-${d.id}`}
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              );
+            }
             return (
               <Pressable
                 key={d.id}
@@ -188,6 +272,8 @@ function Tiny({
   disabled = false,
   danger = false,
   dim = false,
+  on,
+  lock,
   testID,
 }: {
   label: string;
@@ -196,8 +282,13 @@ function Tiny({
   disabled?: boolean;
   danger?: boolean;
   dim?: boolean;
+  /** Round 6 (17): an on/off glyph, accent when on and muted when off. */
+  on?: boolean;
+  /** Round 6 (17): draw the lock (closed when true) instead of `label`, in the same one colour. */
+  lock?: boolean;
   testID?: string;
 }) {
+  const tone = on === undefined ? null : on ? Palette.accent : Palette.muted;
   return (
     <Pressable
       onPress={onPress}
@@ -207,10 +298,31 @@ function Tiny({
       accessibilityRole="button"
       accessibilityLabel={hint}
       style={({ pressed }) => [styles.tiny, MODAL_SHELL && v2.tiny, pressed && styles.pressed, disabled && styles.disabled]}>
-      <Text style={[styles.tinyText, MODAL_SHELL && v2.tinyText, danger && styles.tinyDanger, dim && styles.tinyDim]}>{label}</Text>
+      {lock !== undefined && tone ? (
+        <LockGlyph closed={lock} color={tone} />
+      ) : (
+        <Text style={[styles.tinyText, MODAL_SHELL && v2.tinyText, danger && styles.tinyDanger, dim && styles.tinyDim, tone ? { color: tone } : null]}>{label}</Text>
+      )}
     </Pressable>
   );
 }
+
+/** A one-colour padlock, drawn so it matches the eye beside it (an emoji lock brings its own colours). */
+function LockGlyph({ closed, color }: { closed: boolean; color: string }) {
+  return (
+    <View style={lockStyles.wrap} importantForAccessibility="no-hide-descendants">
+      <View style={[lockStyles.shackle, { borderColor: color }, !closed && lockStyles.shackleOpen]} />
+      <View style={[lockStyles.body, { backgroundColor: color }]} />
+    </View>
+  );
+}
+
+const lockStyles = StyleSheet.create({
+  wrap: { width: 14, height: 16, alignItems: 'center', justifyContent: 'flex-end' },
+  shackle: { width: 9, height: 8, borderWidth: 2, borderBottomWidth: 0, borderTopLeftRadius: 5, borderTopRightRadius: 5, marginBottom: -1 },
+  shackleOpen: { transform: [{ translateX: 4 }, { translateY: -2 }] },
+  body: { width: 14, height: 9, borderRadius: 2 },
+});
 
 const styles = StyleSheet.create({
   tray: {
@@ -267,4 +379,10 @@ const v2 = StyleSheet.create({
   thumb: { width: 32, height: 32 },
   tiny: { width: 44, height: 44, borderRadius: Radius.control },
   tinyText: { fontSize: 16 },
+  heading: { fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.muted, letterSpacing: 0.5, textTransform: 'uppercase' },
+  item: { borderLeftWidth: 2, borderLeftColor: 'transparent', paddingHorizontal: 6 },
+  line: { flexDirection: 'row', alignItems: 'center', minHeight: V2_ROW, gap: 2 },
+  pick: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  // Indented to the name's left edge (32 thumb + 8 gap).
+  second: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 40, paddingBottom: 4 },
 });

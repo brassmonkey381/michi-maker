@@ -21,7 +21,7 @@ import { track } from '@/lib/analytics';
 import { useAuth } from '@/store/auth';
 import { useBinders } from '@/store/binders';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
-import { Checklist, PriceLine } from '@/components/ui/modal/ModalParts';
+import { Checklist, Field, PriceLine } from '@/components/ui/modal/ModalParts';
 import { flag } from '@/lib/flags';
 
 /** MIC-086 ('dev'): the pull list on the one modal shell. */
@@ -144,11 +144,15 @@ export function PullListView({
         {plan && !saved ? (
           <>
             <Text style={styles.body}>{pullSummary(plan)}</Text>
-            {(Object.keys(SPOT_LABEL) as (keyof typeof SPOT_LABEL)[])
-              .filter((k) => counts[k] > 0)
-              .map((k) => (
-                <PriceLine key={k} text={SPOT_LABEL[k]} amount={String(counts[k])} />
-              ))}
+            {(Object.keys(SPOT_LABEL) as (keyof typeof SPOT_LABEL)[]).some((k) => counts[k] > 0) ? (
+              <Field label="Where they are" testID="pull-where">
+                {(Object.keys(SPOT_LABEL) as (keyof typeof SPOT_LABEL)[])
+                  .filter((k) => counts[k] > 0)
+                  .map((k) => (
+                    <PriceLine key={k} text={SPOT_LABEL[k]} amount={String(counts[k])} />
+                  ))}
+              </Field>
+            ) : null}
             <Text style={styles.muted}>BiBo lists each card&apos;s spot in walking order. Nothing moves until you tap &quot;Move&quot; there.</Text>
           </>
         ) : null}

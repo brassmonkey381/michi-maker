@@ -1604,7 +1604,7 @@ export function CollectionCardModal({
   onViewSet,
   onReclaim,
   onClose,
-  shell = MODAL_SHELL,
+  shell = false, /* owner 2026-12-06: keeps today's look; the shell branch stays for the lab */
 }: {
   card: UserCard;
   free: number;

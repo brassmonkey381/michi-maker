@@ -21,10 +21,8 @@ import { useTcgscanOpen } from '@/components/monetization/BundleOffer';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
 import { Checklist } from '@/components/ui/modal/ModalParts';
 import { TCGSCAN_URL } from '@/data/subscriptions';
-import { flag } from '@/lib/flags';
 
 /** MIC-086 ('dev'): the prompt on the one modal shell; the heads-up becomes one Checklist line. */
-const MODAL_SHELL = flag('modal-shell');
 
 /** Off until BiBoScan's App Store approval (TCG-015). Do not switch on before the listing is live. */
 const SHOW_APP_INSTALL = false;
@@ -33,7 +31,7 @@ const APP_STORE_URL = '';
 
 const BIBO_MARK = require('@/assets/images/bibo-icon.png');
 
-export function ScanCardsPrompt({ visible, onClose, shell = MODAL_SHELL }: { visible: boolean; onClose: () => void; shell?: boolean }) {
+export function ScanCardsPrompt({ visible, onClose, shell = false /* owner 2026-12-06: keeps today's look; the shell branch stays for the lab */ }: { visible: boolean; onClose: () => void; shell?: boolean }) {
   const { opening, open } = useTcgscanOpen();
   const go = () => {
     open(TCGSCAN_URL, { newTab: true });

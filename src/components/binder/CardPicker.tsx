@@ -16,7 +16,6 @@ import { ThemedText } from '@/components/themed-text';
 import { DropdownSelect } from '@/components/ui/DropdownSelect';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
 import { Checklist, Field, InlineButton, Segmented } from '@/components/ui/modal/ModalParts';
-import { flag } from '@/lib/flags';
 import { THEME_FAMILIES, themeBackgroundDataUri } from '@/data/themeBackgrounds';
 import type { ArtAttribution } from '@/data/artworkLibrary';
 import type { DemoPage, DemoSlot } from '@/data/binderTypes';
@@ -34,7 +33,6 @@ import { pickerPrimaryLabel, pickerSelectedCard, pickerTitle } from '@/data/pick
  * the tabs, 44 pt swatches and a Shape dropdown on Insert). The docked column is a column of the
  * page, not a modal, and stays its own container.
  */
-const MODAL_SHELL = flag('modal-shell');
 
 /** Tasteful tonal inserts for filling a pocket with negative space. */
 const INSERT_TONES: { label: string; color: string }[] = [
@@ -225,7 +223,7 @@ export function CardPicker({
   onToast,
   collapsed = false,
   onToggleCollapsed,
-  shell = MODAL_SHELL,
+  shell = false, /* owner 2026-12-06: keeps today's look; the shell branch stays for the lab */
 }: CardPickerProps & {
   /** MIC-086: draw the narrow sheet on the one modal shell (default: the 'modal-shell' flag). */
   shell?: boolean;

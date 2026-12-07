@@ -14,6 +14,16 @@ node scripts/seo/refresh-set-pages.mjs
 Then commit `scripts/seo/set-pages.json` and `api/_sets.json` and ship as usual. Nothing is printed
 but file sizes and per-set counts; no key is used.
 
+**Hold (MIC-089, 2026-12-06):** prices on every `/sets` page stay as they are for 28 days, so skip
+the refresh until 2027-01-03 unless the owner says otherwise.
+
+**Counts (MIC-089).** TCGplayer's product list is not a checklist: it can miss a card, list cards
+outside the set, keep part of a set in another group, or flag reverse holos wrongly. Those fixes
+live in `scripts/seo/set-corrections.json`; the snapshot applies them on every refresh, and
+`scripts/build-set-pages.mjs` fails the build when a set has a missing number, an unnumbered row, a
+repeated number, or counts that differ from the file's `expect`. A refresh that prints a WARNING
+needs a correction before it can ship.
+
 ## How the pages are served
 
 | URL | Served by | Body |

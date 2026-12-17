@@ -11,12 +11,12 @@
  * Presentational only. The page owns every choice, the result and the build.
  */
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CatalogCard } from 'tcgscan-browse';
 
 import { FontSize, Fonts, Palette, Radius, Spacing, Weight } from '@/constants/theme';
-import type { CollectorKind, CollectorPocket } from '@/data/collectorBinders';
+import { groupPageSlices, type CollectorKind, type CollectorPocket } from '@/data/collectorBinders';
 import { completionOf } from '@/data/completion';
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
 import { formatUsd } from '@/lib/prices';
@@ -123,6 +123,7 @@ export function SetPreviewPanel({
   busy,
   scope = 'binder',
   fill = false,
+  groups = null,
 }: {
   title: string;
   meta: string;
@@ -144,18 +145,21 @@ export function SetPreviewPanel({
   scope?: 'set' | 'binder';
   /** MIC-058: stretch to the column it stands in (the steps' height), the spread centred inside. */
   fill?: boolean;
+  /** MIC-091: section sizes when each name starts a new page; the pages then break between them. */
+  groups?: readonly number[] | null;
 }) {
   const manifestReady = useImageManifest();
   const perPage = shape.rows * shape.cols;
   const list = pockets ?? [];
-  const pageCount = Math.ceil(list.length / perPage);
+  const slices = useMemo(() => groupPageSlices(list.length, perPage, groups), [list.length, perPage, groups]);
+  const pageCount = slices.length;
   const inner = Math.max(200, width - 2 * PANEL_PAD);
   const spreadOf = inner >= 520 ? 2 : 1;
   // A new result starts the spread at page one: the page held is tied to the result it was turned on.
   const [held, setHeld] = useState<{ of: readonly CollectorPocket[] | null; first: number }>({ of: pockets, first: 0 });
   const first = held.of === pockets && held.first < pageCount ? held.first : 0;
   const setFirst = (f: (cur: number) => number) => setHeld({ of: pockets, first: f(first) });
-  const shown = Array.from({ length: Math.min(spreadOf, Math.max(0, pageCount - first)) }, (_, k) => list.slice((first + k) * perPage, (first + k + 1) * perPage));
+  const shown = Array.from({ length: Math.min(spreadOf, Math.max(0, pageCount - first)) }, (_, k) => list.slice(slices[first + k][0], slices[first + k][1]));
 
   // MIC-059: the same count My collection, binder tiles and binder pages use (data/completion).
   const whole = completionOf(list.map((p) => p.cardId), owned);

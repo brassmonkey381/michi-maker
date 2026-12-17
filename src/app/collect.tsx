@@ -36,7 +36,7 @@ import { BottomTabInset, Breakpoints, FontSize, MaxContentWidthDoc, MaxContentWi
 import { type DemoBinder, type DemoPage, type DemoSlot, uuidv4 } from '@/data/binderTypes';
 import {
   COLLECTOR_KINDS, type CollectorFilters, type CollectorKind, type CollectorLanguage, type CollectorPocket, type CollectorResult,
-  type CollectorSort, type CollectorSortKey, completeSet, DEFAULT_DIR, evolutionFamilies, evolutionLineSet, type FacetKey, FACETS, facetOptions, filterPockets, matchSets,
+  type CollectorSort, type CollectorSortKey, completeSet, DEFAULT_DIR, evolutionFamilies, evolutionLineSet, type FacetKey, groupPageSlices, joinGroups, subjectGroups, subjectsTitle, FACETS, facetOptions, filterPockets, matchSets,
   characterIndex, characterSet, facetsFor, hasMichiLayouts, heroOnlyLabel, inLanguage, isPokemonCard, kindsFor, livingCatalogue, livingDex, masterSet, michiPages, naturalSortKey, NO_FILTERS, pagesNeeded, searchCharacters, searchSpecies, sortChangesOrder, sortKeysFor, sortPockets, speciesCounts, speciesSet, withCameos,
 } from '@/data/collectorBinders';
 import { canEditArtView } from '@/data/betaFeatures';
@@ -137,6 +137,8 @@ const REVERSE = [
 
 /** Thumbnails shown before "Show all". Two rows of nine on a wide screen. */
 const PREVIEW = 18;
+/** MIC-091: names one binder can hold. */
+const MAX_SUBJECTS = 12;
 
 /** The language the browser is set to, as this page's starting bound. */
 function startLanguage(): CollectorLanguage {
@@ -196,7 +198,15 @@ export default function CollectScreen() {
   const [kind, setKind] = useState<CollectorKind>('complete');
   const [query, setQuery] = useState('');
   const [set, setSet] = useState<CatalogSet | null>(null);
-  const [species, setSpecies] = useState<string | null>(null);
+  // MIC-091: several Pokémon (or characters) in one binder, as removable chips. The first is
+  // `species`, which every single-subject path still reads; one chip builds exactly as before.
+  const [subjects, setSubjects] = useState<string[]>([]);
+  const species = subjects[0] ?? null;
+  const setSpecies = (s: string | null) => setSubjects(s ? [s] : []);
+  const addSubject = (s: string) => setSubjects((cur) => (cur.includes(s) || cur.length >= MAX_SUBJECTS ? cur : [...cur, s]));
+  const dropSubject = (s: string) => setSubjects((cur) => cur.filter((x) => x !== s));
+  // MIC-091: with several, each starts a new page (on by default: a section per Pokémon).
+  const [newPagePer, setNewPagePer] = useState(true);
   const [dexPick, setDexPick] = useState<'newest' | 'oldest'>('newest');
   const [pageChoice, setPageChoice] = useState<PageChoice>('plain');
   const [shapeId, setShapeId] = useState<ShapeId>('3×3');
@@ -299,41 +309,52 @@ export default function CollectScreen() {
   // CAMEOS come from the data server's cameo tags through the kit's own search (`cameo:<species>`),
   // the same metered path the browser takes: a free plan gets the top few, PRO and VIP get them
   // all, and the note under the result says which happened. Fetched when asked for, into state.
-  const [cameoHits, setCameoHits] = useState<{ species: string; lang: CollectorLanguage; cards: CatalogCard[]; clamped: boolean } | null>(null);
-  const wantCameos = cameos && (kind === 'species' || kind === 'line') && !!species;
+  // MIC-091: one fetch per chosen Pokémon, kept by name, so a cameo rides its own section.
+  const subjectsKey = subjects.join('|');
+  const [cameoHits, setCameoHits] = useState<{ key: string; lang: CollectorLanguage; bySubject: Record<string, CatalogCard[]>; clamped: boolean } | null>(null);
+  const wantCameos = cameos && (kind === 'species' || kind === 'line') && subjects.length > 0;
   useEffect(() => {
-    if (!wantCameos || !species) return;
-    if (cameoHits && cameoHits.species === species && cameoHits.lang === lang) return;
+    if (!wantCameos || !subjectsKey) return;
+    if (cameoHits && cameoHits.key === subjectsKey && cameoHits.lang === lang) return;
     let live = true;
     const languages = lang === 'both' ? undefined : [lang];
-    searchCards(parseQuery(`cameo:${species}`), { limit: 200, languages })
-      .then((page) => {
-        if (live) setCameoHits({ species, lang, cards: page.cards, clamped: page.clamped });
-      })
-      .catch(() => {
-        if (live) setCameoHits({ species, lang, cards: [], clamped: false });
+    const names = subjectsKey.split('|');
+    Promise.all(names.map((n) => searchCards(parseQuery(`cameo:${n}`), { limit: 200, languages }).catch(() => ({ cards: [] as CatalogCard[], clamped: false }))))
+      .then((pages) => {
+        if (live) setCameoHits({ key: subjectsKey, lang, bySubject: Object.fromEntries(names.map((n, i) => [n, pages[i].cards])), clamped: pages.some((pg) => pg.clamped) });
       });
     return () => {
       live = false;
     };
-  }, [wantCameos, species, lang, cameoHits]);
-  const cameoReady = !wantCameos || (cameoHits?.species === species && cameoHits.lang === lang);
+  }, [wantCameos, subjectsKey, lang, cameoHits]);
+  const cameoReady = !wantCameos || (cameoHits?.key === subjectsKey && cameoHits.lang === lang);
+
+  // MIC-091: the subject kinds build per name, in the order picked, a shared card kept once.
+  const subjectKind = kind === 'species' || kind === 'line' || kind === 'character';
+  const groups = useMemo(() => {
+    if (!catalog || !subjectKind || !subjects.length) return null;
+    const one = (s: string): CollectorResult => {
+      const r = kind === 'species' ? speciesSet(allCards, s) : kind === 'line' ? evolutionLineSet(allCards, s) : characterSet(allCards, s, { charactersOnly });
+      const extra = wantCameos && cameoReady ? cameoHits?.bySubject[s] : undefined;
+      return extra ? withCameos(r, extra) : r;
+    };
+    return subjectGroups(subjects, one);
+  }, [catalog, subjectKind, subjects, kind, allCards, charactersOnly, wantCameos, cameoReady, cameoHits]);
+  /** Each name starts a new page: several names and the switch on (curated pages plan across them). */
+  const split = !!groups && groups.length > 1 && newPagePer;
 
   // The result before filters, so the facet chips can name every value the binder has.
   const unfiltered = useMemo<CollectorResult | null>(() => {
     if (!catalog) return null;
+    if (subjectKind) return groups ? joinGroups(groups) : null;
     const setOpts = { secrets, reverse };
     let r: CollectorResult | null = null;
     if (kind === 'complete' && set) r = completeSet(catalog.listCards(set.id), setOpts);
     else if (kind === 'master' && set) r = priced ? masterSet(catalog.listCards(set.id), (id) => !!priced[id]?.variants?.['Reverse Holofoil'], setOpts) : null;
-    else if (kind === 'species' && species) r = speciesSet(allCards, species);
-    else if (kind === 'character' && species) r = characterSet(allCards, species, { charactersOnly });
-    else if (kind === 'line' && species) r = evolutionLineSet(allCards, species);
     else if (kind === 'dex') r = livingDex(allCards, dexPick);
     else if (kind === 'everything') r = livingCatalogue(allCards, dexPick);
-    if (r && wantCameos && cameoReady && cameoHits) r = withCameos(r, cameoHits.cards);
     return r;
-  }, [catalog, allCards, kind, set, species, dexPick, priced, secrets, reverse, wantCameos, cameoReady, cameoHits, charactersOnly]);
+  }, [catalog, allCards, kind, set, dexPick, priced, secrets, reverse, subjectKind, groups]);
   const filterCtx = useMemo(() => ({
     seriesOf: (setId: string) => catalog?.getSet(setId)?.seriesId ?? '',
     ownedIds,
@@ -342,28 +363,54 @@ export default function CollectScreen() {
       facet === 'series' ? catalog?.getSeries(id)?.name ?? id : facet === 'sets' ? catalog?.getSet(id)?.name ?? id : id || 'Unknown',
   }), [catalog, ownedIds, game]);
   const facets = useMemo(() => (unfiltered && catalog ? facetOptions(unfiltered, (id) => catalog.getCard(id), filterCtx) : null), [unfiltered, catalog, filterCtx]);
-  const result = useMemo<CollectorResult | null>(() => {
-    if (!unfiltered || !catalog) return null;
-    let r = filterPockets(unfiltered, (id) => catalog.getCard(id), filters, filterCtx);
+  const { result, groupSizes } = useMemo<{ result: CollectorResult | null; groupSizes: number[] | null }>(() => {
+    if (!unfiltered || !catalog) return { result: null, groupSizes: null };
+    const cardOf = (id: string) => catalog.getCard(id);
+    const valueOf = (id: string) => priced?.[id]?.cur ?? 0;
+    // MIC-091: a section per name, each filtered and sorted on its own.
+    if (split && groups) {
+      const parts = groups.map((g) => sortPockets(filterPockets(g.result, cardOf, filters, filterCtx), cardOf, sort, valueOf));
+      return { result: { pockets: parts.flatMap((p) => p.pockets), missing: [] }, groupSizes: parts.map((p) => p.pockets.length) };
+    }
+    let r = filterPockets(unfiltered, cardOf, filters, filterCtx);
     // A Pokémon or line is always sorted (its result has no order of its own); a set or the dex
     // only when the sort leaves its natural order, so a master set's reverse run stays put.
-    if (kind === 'species' || kind === 'line' || kind === 'character' || sortChangesOrder(kind, sort)) r = sortPockets(r, (id) => catalog.getCard(id), sort, (id) => priced?.[id]?.cur ?? 0);
-    return r;
-  }, [unfiltered, catalog, filters, filterCtx, kind, sort, priced]);
-  const perSpecies = useMemo(() => (result && catalog && kind === 'line' ? speciesCounts(result, (id) => catalog.getCard(id)) : []), [result, catalog, kind]);
+    if (subjectKind || sortChangesOrder(kind, sort)) r = sortPockets(r, cardOf, sort, valueOf);
+    return { result: r, groupSizes: null };
+  }, [unfiltered, catalog, filters, filterCtx, kind, sort, priced, split, groups, subjectKind]);
+  const perSpecies = useMemo(() => (result && catalog && (kind === 'line' || (kind === 'species' && subjects.length > 1)) ? speciesCounts(result, (id) => catalog.getCard(id)) : []), [result, catalog, kind, subjects.length]);
 
   const title = kind === 'dex'
     ? 'Living Pokédex'
     : kind === 'everything' ? `${gameLabel(game)}: one of everything`
     : kind === 'complete' && set ? `${set.name}: complete set`
       : kind === 'master' && set ? `${set.name}: master set`
+        : subjects.length > 1 ? (kind === 'line' ? `${subjectsTitle(subjects)} lines` : subjectsTitle(subjects))
         : (kind === 'species' || kind === 'character') && species ? `Every ${species}`
           : kind === 'line' && species ? `${species} evolution line`
             : '';
   // The michi layouts seat five to seven cards a page, so the count comes from a dry build with
   // the same seed the real build uses.
   const seed = `${title}:${result?.pockets.length ?? 0}`;
-  const pages = !result ? 0 : roomForArt ? michiPages(result.pockets, countingId(), seed, shape).length : pagesNeeded(result.pockets.length, shape.rows * shape.cols);
+  const tailOrder: TailOrder = { kind, sort, subject: title };
+  /**
+   * The pages, in order: plain or michi layouts, each section its own run when split (MIC-091),
+   * every in-order page titled by its span, a section's pages by its name.
+   */
+  const orderedPages = (r: CollectorResult, mkId: () => string, layout: 'room' | 'plain' = roomForArt ? 'room' : 'plain'): DemoPage[] => {
+    const cardOf = (id: string) => catalog?.getCard(id);
+    const lay = (pockets: readonly CollectorPocket[], key: string) => (layout === 'room' ? michiPages(pockets, mkId, key, shape) : pagesForPockets(pockets, shape));
+    if (!split || !groupSizes || !groups) return titleTailPages(lay(r.pockets, seed), cardOf, tailOrder);
+    const out: DemoPage[] = [];
+    let at = 0;
+    groupSizes.forEach((n, i) => {
+      const chunk = r.pockets.slice(at, at + n);
+      at += n;
+      if (chunk.length) out.push(...titleTailPages(lay(chunk, `${seed}:${i}`), cardOf, { ...tailOrder, subject: groups[i].subject }));
+    });
+    return out;
+  };
+  const pages = !result ? 0 : roomForArt ? orderedPages(result, countingId()).length : split && groupSizes ? groupPageSlices(result.pockets.length, shape.rows * shape.cols, groupSizes).length : pagesNeeded(result.pockets.length, shape.rows * shape.cols);
   const cameoCount = result ? result.pockets.filter((p) => p.cameo).length : 0;
   const owned = result && ownedIds ? result.pockets.filter((p) => ownedIds.has(p.cardId)).length : null;
   const overPageCap = LIMITS_ENFORCED && pages > limits.pagesPerBinder;
@@ -377,7 +424,7 @@ export default function CollectScreen() {
     setPrinting(true);
     setNote(null);
     try {
-      const binder: DemoBinder = { id: `collector-${kind}`, title, layoutStyle: 'freeform', isExample: false, pages: pagesForPockets(result.pockets, shape) };
+      const binder: DemoBinder = { id: `collector-${kind}`, title, layoutStyle: 'freeform', isExample: false, pages: split ? orderedPages(result, uuidv4, 'plain') : pagesForPockets(result.pockets, shape) };
       const files = await buildFillSheetPdfs(binder, catalog, { ownedIds });
       if (!files.length) throw new Error('Nothing to print.');
       await saveFillSheetFiles(files, fileStem(title));
@@ -396,7 +443,6 @@ export default function CollectScreen() {
    * on-device colour index, depth words from the depth RPC. The pockets no page took follow on the
    * plain or michi pages, so nothing is dropped.
    */
-  const tailOrder: TailOrder = { kind, sort, subject: title };
   const curatedPages = async (r: CollectorResult): Promise<{ pages: DemoPage[]; curated: number }> => {
     if (!catalog) return { pages: [], curated: 0 };
     const cardOf = (id: string) => catalog.getCard(id);
@@ -499,7 +545,7 @@ export default function CollectScreen() {
         built = planned.pages;
         curated = planned.curated;
       } else {
-        built = titleTailPages(roomForArt ? michiPages(result.pockets, uuidv4, seed, shape) : pagesForPockets(result.pockets, shape), (id) => catalog?.getCard(id), tailOrder);
+        built = orderedPages(result, uuidv4);
       }
     } catch (e) {
       setBuilding(false);
@@ -554,14 +600,18 @@ export default function CollectScreen() {
       setPageChoice((p) => (p === 'curate' ? 'michi' : p));
     }
   };
-  const pickKind = (k: CollectorKind) => { setKind(k); setQuery(''); setSet(null); setSpecies(null); setNote(null); setFilters(NO_FILTERS); setOpenFacet(null); setSort({ key: naturalSortKey(k), dir: DEFAULT_DIR[naturalSortKey(k)] }); };
+  // MIC-091: One Pokémon and Evolution line take the same names, so switching between them keeps
+  // the chips (that switch is the "include evolution lines" choice).
+  const pickKind = (k: CollectorKind) => { const keep = needs === 'pokemon' && COLLECTOR_KINDS.find((x) => x.id === k)?.needs === 'pokemon'; setKind(k); setQuery(''); setSet(null); if (!keep) setSpecies(null); setNote(null); setFilters(NO_FILTERS); setOpenFacet(null); setSort({ key: naturalSortKey(k), dir: DEFAULT_DIR[naturalSortKey(k)] }); };
   // Blocks both layouts share (the M4 steps layout and today's).
   const askInputEl = (
     <TextInput
       value={query}
-      onChangeText={(t) => { setQuery(t); if (needs === 'set') setSet(null); else setSpecies(null); }}
+      onChangeText={(t) => { setQuery(t); if (needs === 'set') setSet(null); }}
       placeholder={
-        needs === 'pokemon'
+        subjects.length && needs !== 'set'
+          ? (subjects.length >= MAX_SUBJECTS ? `${MAX_SUBJECTS} is the most one binder takes` : needs === 'pokemon' ? 'Add another Pokémon' : 'Add another name')
+          : needs === 'pokemon'
           ? 'A Pokémon, like Pikachu'
           : needs === 'character'
             ? (exampleCharacter ? `A name, like ${exampleCharacter}` : 'A name')
@@ -642,6 +692,22 @@ export default function CollectScreen() {
       ) : null}
     </>
   );
+  // MIC-091: the names picked, each a removable chip (44 px taps), above the box that adds more.
+  const subjectChipsEl = needs !== 'set' && needs !== 'none' && subjects.length ? (
+    <View style={styles.subjectChips} testID="collect-subjects">
+      {subjects.map((name) => (
+        <Pressable key={name} onPress={() => { dropSubject(name); setNote(null); }} style={styles.subjectChip} accessibilityRole="button" accessibilityLabel={`${name}. Tap to remove.`} testID={`collect-subject-${name}`}>
+          <ThemedText type="smallBold" style={styles.subjectChipText} numberOfLines={1}>{name}</ThemedText>
+          <ThemedText type="smallBold" style={styles.subjectChipX}>×</ThemedText>
+        </Pressable>
+      ))}
+    </View>
+  ) : null;
+  const newPageEl = subjects.length > 1 && needs !== 'set' ? (
+    <Check on={newPagePer} onPress={() => setNewPagePer((v) => !v)} testID="collect-new-page">
+      {needs === 'pokemon' ? 'Each Pokémon starts a new page' : 'Each name starts a new page'}
+    </Check>
+  ) : null;
   const hitsEl = (
     <>
       {!set && !setHits.length && suggested.length ? (
@@ -657,10 +723,10 @@ export default function CollectScreen() {
           ))}
         </View>
       ) : null}
-      {speciesHits.length && !species ? (
+      {speciesHits.filter((n) => !subjects.includes(n)).length && subjects.length < MAX_SUBJECTS ? (
         <View style={styles.hits}>
-          {speciesHits.map((name) => (
-            <Pressable key={name} onPress={() => { setSpecies(name); setQuery(name); setNote(null); }} style={styles.hit} accessibilityRole="button" testID={`collect-species-${name}`}>
+          {speciesHits.filter((n) => !subjects.includes(n)).map((name) => (
+            <Pressable key={name} onPress={() => { addSubject(name); setQuery(''); setNote(null); }} style={styles.hit} accessibilityRole="button" testID={`collect-species-${name}`}>
               <ThemedText type="smallBold">{name}</ThemedText>
             </Pressable>
           ))}
@@ -924,7 +990,10 @@ export default function CollectScreen() {
                   <ThemedText type="small" themeColor="textSecondary">{`${set.cardCount} cards`}</ThemedText>
                 </Pressable>
               ) : (
-                <View style={styles.askRow}>{askInputEl}</View>
+                <>
+                  {subjectChipsEl}
+                  <View style={styles.askRow}>{askInputEl}</View>
+                </>
               )}
               {noSetMatch && !set ? (
                 <ThemedText type="small" style={styles.note} testID="collect-set-none">
@@ -944,6 +1013,7 @@ export default function CollectScreen() {
               {needs === 'pokemon' ? (
                 <Check on={cameos} onPress={() => setCameos((v) => !v)} testID="collect-cameos">Add cameo cards: this Pokémon inside other cards.</Check>
               ) : null}
+              {newPageEl}
               {sortControlEl}
               {filtersSheetEl}
               {perSpecies.length > 1 ? (
@@ -1000,6 +1070,7 @@ export default function CollectScreen() {
               busy={busy}
               scope={(kind === 'complete' || kind === 'master') && set ? 'set' : 'binder'}
               fill={twoCol}
+              groups={split ? groupSizes : null}
             />
           </View>
         </View>
@@ -1033,6 +1104,7 @@ export default function CollectScreen() {
             <ThemedText type="small" themeColor="textSecondary">{kindOptionsFor(game).find((k) => k.id === kind)?.blurb}</ThemedText>
             {!secondary ? <Seg tall options={LANGS} value={lang} onChange={(l) => { setLang(l); setSet(null); if (needs === 'set') setQuery(''); }} /> : null}
 
+            {subjectChipsEl}
             {needs !== 'none' ? (
               <View style={styles.askRow}>
                 {askInputEl}
@@ -1048,6 +1120,7 @@ export default function CollectScreen() {
             {needs === 'pokemon' ? (
               <Check on={cameos} onPress={() => setCameos((v) => !v)} testID="collect-cameos">Add cameo cards: this Pokémon inside other cards.</Check>
             ) : null}
+            {newPageEl}
             {filtersEl}
             {guestGated ? (
               <ThemedText type="small" style={styles.note}>Create a free account to build. Guests see nothing here.</ThemedText>
@@ -1154,6 +1227,10 @@ const styles = StyleSheet.create({
   input: { flex: 1, borderWidth: 1, borderColor: Palette.hairline, borderRadius: Radius.control, paddingVertical: Spacing.two, paddingHorizontal: Spacing.two, color: Palette.ink, fontSize: FontSize.body },
   loading: { alignSelf: 'flex-start' },
   hits: { gap: Spacing.one },
+  subjectChips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, marginBottom: Spacing.two },
+  subjectChip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingLeft: 14, paddingRight: 12, borderRadius: Radius.pill, backgroundColor: Palette.accentSoft, borderWidth: 1, borderColor: Palette.accent },
+  subjectChipText: { color: Palette.ink, maxWidth: 180 },
+  subjectChipX: { color: Palette.accent, fontSize: 18, lineHeight: 20 },
   hit: { paddingVertical: Spacing.one, paddingHorizontal: Spacing.two, borderRadius: Radius.control, backgroundColor: Palette.panel },
   preview: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one, alignItems: 'center' },
   previewCell: { borderRadius: 6, overflow: 'hidden', backgroundColor: Palette.panel },

@@ -23,8 +23,8 @@ export type CollectorKind = 'complete' | 'master' | 'species' | 'line' | 'dex' |
 export const COLLECTOR_KINDS: readonly { id: CollectorKind; label: string; blurb: string; needs: 'set' | 'pokemon' | 'character' | 'none' }[] = [
   { id: 'complete', label: 'Complete set', blurb: 'Every card in a set, in number order.', needs: 'set' },
   { id: 'master', label: 'Master set', blurb: 'The complete set plus every reverse holo.', needs: 'set' },
-  { id: 'species', label: 'One Pokémon', blurb: 'Every card of one Pokémon, oldest first.', needs: 'pokemon' },
-  { id: 'line', label: 'Evolution line', blurb: 'Every card of a Pokémon and its family.', needs: 'pokemon' },
+  { id: 'species', label: 'Pokémon', blurb: 'Every card of a Pokémon, oldest first. Add more names for one binder of several.', needs: 'pokemon' },
+  { id: 'line', label: 'Evolution line', blurb: 'Every card of a Pokémon and its family. Add more names for several lines.', needs: 'pokemon' },
   { id: 'dex', label: 'Living Pokédex', blurb: 'One card for each of the 1025 Pokémon.', needs: 'none' },
   { id: 'character', label: 'One character', blurb: 'Every card of one character, oldest first.', needs: 'character' },
   { id: 'everything', label: 'One of everything', blurb: 'One card for every name in the game: characters, events, items, locations, in order of debut.', needs: 'none' },
@@ -795,4 +795,54 @@ export function searchSpecies(query: string, limit = 8): string[] {
     if (starts.length >= limit) break;
   }
   return [...starts, ...within].slice(0, limit);
+}
+
+/**
+ * SEVERAL SUBJECTS IN ONE BINDER (MIC-091, owner 2026-12-17: "a master set binder for chimchar,
+ * turtwig, and piplup, all in the same binder"). Each subject builds as it would alone (its own
+ * Pokémon, line or character, cameos included); a card a later subject shares with an earlier one
+ * (two lines that meet, a card of both) stays with the first and is skipped after. One subject
+ * is exactly the single build. A reverse holo is its own pocket, so it counts apart from its card.
+ */
+export interface SubjectGroup { subject: string; result: CollectorResult }
+export function subjectGroups(subjects: readonly string[], build: (subject: string) => CollectorResult): SubjectGroup[] {
+  const seen = new Set<string>();
+  return subjects.map((subject) => {
+    const r = build(subject);
+    const pockets = r.pockets.filter((p) => {
+      const k = `${p.cardId}|${p.finish ?? ''}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    return { subject, result: { pockets, missing: r.missing } };
+  });
+}
+
+/** The groups as one result, in subject order. */
+export function joinGroups(groups: readonly SubjectGroup[]): CollectorResult {
+  return { pockets: groups.flatMap((g) => g.result.pockets), missing: [] };
+}
+
+/** "Chimchar", "Chimchar & Turtwig", "Chimchar, Turtwig & Piplup". */
+export function subjectsTitle(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+}
+
+/**
+ * The pages a run of pockets takes when each group starts a new page: [start, end) index pairs
+ * into the pockets, a group's last page short when it does not fill. Without groups, plain
+ * `perPage` chunks. Empty groups take no page.
+ */
+export function groupPageSlices(total: number, perPage: number, groups?: readonly number[] | null): [number, number][] {
+  const per = Math.max(1, perPage);
+  const sizes = groups && groups.length ? groups : [total];
+  const out: [number, number][] = [];
+  let at = 0;
+  for (const n of sizes) {
+    for (let i = 0; i < n; i += per) out.push([at + i, at + Math.min(n, i + per)]);
+    at += n;
+  }
+  return out;
 }

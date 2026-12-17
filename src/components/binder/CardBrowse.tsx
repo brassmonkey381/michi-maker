@@ -71,6 +71,7 @@ export function CardBrowse({
   onPickCard,
   onPickVUnion,
   onPickCards,
+  onAddAllResults,
   pickCardsActions,
   selectedCardId,
   cardActions,
@@ -106,6 +107,8 @@ export function CardBrowse({
   onPickCards?: (cardIds: string[], cards?: CatalogCard[], action?: number) => void;
   /** Several add buttons in the selection panel (the editor: "Add to hand" | "Add to page"); onPickCards gets the index. */
   pickCardsActions?: readonly string[];
+  /** MIC-091: "Add all N cards to a binder" over a result; every match, in the order shown. */
+  onAddAllResults?: (cardIds: string[], cards: CatalogCard[], total: number) => void;
   selectedCardId?: string;
   /** Per-card tap actions. When set, replaces the default "Place in pocket" sheet — home uses
    *  this to offer "Add to a binder…" instead of a functionless place. */
@@ -535,6 +538,7 @@ export function CardBrowse({
         onPickCard={onPickCard ?? (() => {})}
         onPickVUnion={onPickVUnion}
         onPickCards={onPickCards}
+        onAddAllResults={onAddAllResults}
         // The hand-or-page wording only where there is a hand (the editor); /browse says "Add to a binder" (owner, 2026-11-11).
         pickCardsLabel={pickCardsActions ? ADD_ALL_LABEL : 'Add to a binder'}
         pickCardsActions={onPickCards ? pickCardsActions : undefined}

@@ -10,7 +10,7 @@
  * the pending command lands the moment this page's CatalogBrowser subscribes.
  */
 import { useRouter, type Href } from 'expo-router';
-import { affiliateConfigured, productUrl, type CardAction, type CardActionsFactory } from 'tcgscan-browse';
+import { affiliateConfigured, browseState, productUrl, type CardAction, type CardActionsFactory } from 'tcgscan-browse';
 import { useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
@@ -34,6 +34,7 @@ import { useAvailableCopies, useCopyAssigner, useOwnedCopies } from '@/hooks/use
 import { PageShell } from '@/components/layout/PageShell';
 import { ThemedText } from '@/components/themed-text';
 import { Breakpoints, Fonts, FontSize, MaxContentWidthWide, Palette, Spacing } from '@/constants/theme';
+import { addAllTitle, cardsInBinder, newBinderPages, planAddAll } from '@/data/addAll';
 import { pagesForCards } from '@/data/binderTypes';
 import { binderLimitMessage, binderTrialMessage, limitCta, pageLimitMessage, pageTrialMessage } from '@/data/limitMessages';
 import { useTrial } from '@/hooks/use-trial';
@@ -68,6 +69,13 @@ export default function BrowseScreen() {
 
   // One or many cards headed for a binder (single tap → [id]; multi-select → the whole set).
   const [addCardIds, setAddCardIds] = useState<string[] | null>(null);
+  // MIC-091: the ids came from "Add all N cards" (every match), not a tap or a selection. The
+  // chooser then previews the count and pages, and an existing binder skips what it holds.
+  const [addAll, setAddAll] = useState<{ total: number; title: string } | null>(null);
+  const closeAdd = () => {
+    setAddCardIds(null);
+    setAddAll(null);
+  };
   const [toast, setToast] = useState<ToastSpec | null>(null);
   const toastId = useRef(0);
   const showToast = (message: string) => {
@@ -157,7 +165,16 @@ export default function BrowseScreen() {
   const addToExisting = (binderId: string, entryIds?: (string | undefined)[]) => {
     if (!addCardIds?.length) return;
     const title = store.getBinder(binderId)?.title ?? 'binder';
-    if (!entryIds && addCardIds.length === 1) {
+    // MIC-091: add all skips the cards this binder already holds, and says how many.
+    const plan = addAll ? planAddAll(addCardIds, cardsInBinder(store.getBinder(binderId)?.pages ?? [])) : null;
+    if (plan && !plan.add.length) {
+      closeAdd();
+      showToast(`All ${plan.skipped} are already in ${title}`);
+      return;
+    }
+    const skippedNote = plan?.skipped ? ` · ${plan.skipped} already in it, skipped` : '';
+    const cardIds = plan ? plan.add : addCardIds;
+    if (!entryIds && !plan && cardIds.length === 1) {
       const copies = availableCopies(addCardIds[0]);
       if (copies.length > 0) {
         setCopyChoice({ binderId, cardId: addCardIds[0], copies });
@@ -166,8 +183,8 @@ export default function BrowseScreen() {
     }
     // Claim one of the user's actual cards where they have a free one. Browsing used to place
     // a card you own without it costing anything, so the collection kept calling it free.
-    const resolved = entryIds ?? assignCopies(addCardIds);
-    const { added, unplaced, droppedClaims } = store.addCardsToBinder(binderId, addCardIds, {
+    const resolved = entryIds ?? assignCopies(cardIds);
+    const { added, unplaced, droppedClaims } = store.addCardsToBinder(binderId, cardIds, {
       entryIds: resolved,
     });
     // Owned cards whose free copies ran out land as catalogue-art pockets - named in the toast,
@@ -180,8 +197,8 @@ export default function BrowseScreen() {
       droppedClaims +
       (entryIds
         ? 0
-        : addCardIds.filter((id, i) => resolved[i] === undefined && ownsCard(id)).length);
-    setAddCardIds(null);
+        : cardIds.filter((id, i) => resolved[i] === undefined && ownsCard(id)).length);
+    closeAdd();
     // Anything the binder's page cap left out is named, never dropped in silence.
     if (unplaced > 0) {
       capGate.hit({
@@ -195,21 +212,21 @@ export default function BrowseScreen() {
         used: store.getBinder(binderId)?.pages.length ?? 0,
         cap: store.limits.pagesPerBinder,
       });
-    } else if (added > 0) showAdded(binderId, title, added, catalogArtNote(short, added));
+    } else if (added > 0) showAdded(binderId, title, added, catalogArtNote(short, added) + skippedNote);
   };
   const addToNew = () => {
     if (!addCardIds?.length) return;
     // The browser's multi-select is unbounded, but a new binder only gets the tier's page
     // allowance (pagesForCards lays 9 pockets a page) — trim to what fits and say so, rather
     // than seeding a binder over the cap. Unlimited tiers keep the whole selection.
-    const ids = addCardIds.slice(0, store.limits.pagesPerBinder * 9);
-    const short = addCardIds.length - ids.length;
+    const ids = (addAll ? planAddAll(addCardIds).add : addCardIds).slice(0, store.limits.pagesPerBinder * 9);
+    const short = (addAll ? planAddAll(addCardIds).add.length : addCardIds.length) - ids.length;
     const entryIds = assignCopies(ids);
     const binder = store.createBinder({
-      title: 'New binder',
+      title: addAll?.title ?? 'New binder',
       pages: pagesForCards(ids, entryIds),
     });
-    setAddCardIds(null);
+    closeAdd();
     // The store refuses past the binder cap — say so instead of silently doing nothing.
     if (!binder) {
       capGate.hit({
@@ -319,6 +336,12 @@ export default function BrowseScreen() {
               // start the free PRO trial from it without leaving the search they were running.
               onThemeLocked={() => capGate.hit(themeSearchWall(store.tier, 'browse'))}
               onPickCards={(cardIds) => setAddCardIds(cardIds)}
+              onAddAllResults={(cardIds, _cards, total) => {
+                // Named for what was searched, else the set on screen (MIC-091).
+                const setName = browseState.setId ? catalog?.getSet(browseState.setId)?.name : null;
+                setAddAll({ total, title: addAllTitle(browseState.similarTo ? '' : browseState.cardQuery, setName) });
+                setAddCardIds(cardIds);
+              }}
               // No `languages` pin: the browser reads the SHARED preference itself, which is the
               // same value this page used to thread through. Pinning it would suppress the
               // in-browser toggle (a pinned browser must not show a control that does nothing).
@@ -333,7 +356,21 @@ export default function BrowseScreen() {
           binders={store.userBinders}
           onPick={addToExisting}
           onNew={addToNew}
-          onClose={() => setAddCardIds(null)}
+          onClose={closeAdd}
+          {...(addAll
+            ? {
+                title: `Add ${addCardIds.length} cards to a binder`,
+                accessory: (
+                  <Text style={styles.addAllPreview} testID="add-all-preview">
+                    {`${addCardIds.length}${addAll.total > addCardIds.length ? ` of ${addAll.total}` : ''} cards, in the order shown. A new binder takes ${newBinderPages(addCardIds.length)} ${newBinderPages(addCardIds.length) === 1 ? 'page' : 'pages'} of 9; a binder you pick skips the cards it already has.`}
+                  </Text>
+                ),
+                rowNote: (b) => {
+                  const p = planAddAll(addCardIds, cardsInBinder(b.pages));
+                  return p.skipped ? `adds ${p.add.length}, ${p.skipped} already in it` : `adds ${p.add.length}`;
+                },
+              }
+            : {})}
         />
       ) : null}
       {/* Sits over the binder chooser: the binder is already decided, the copy is not. Closing it
@@ -361,6 +398,7 @@ const styles = StyleSheet.create({
   // MIC-017 piece 5: the menu button at the end of the Browse thumb dock.
   dockMenu: { width: 44, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: Palette.panel, borderWidth: 1, borderColor: Palette.hairline },
   dockMenuText: { fontSize: 20, color: Palette.ink },
+  addAllPreview: { fontSize: FontSize.label, lineHeight: 20, color: Palette.ink, marginBottom: Spacing.two },
   // The shell sets the column's width and padding; the page only fills the height it is given.
   shell: { flex: 1, minHeight: 0 },
   // WRAPS RATHER THAN CLIPS. At 375px the 34pt title took three lines and pushed the row's right

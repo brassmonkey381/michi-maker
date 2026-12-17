@@ -214,6 +214,13 @@ export default function MyBindersScreen() {
     if (binder) openBinder(binder.id);
   };
 
+  /** New binder as a button: above the shelf, and where a search or filter matched nothing. */
+  const newBinderButton = (
+    <Pressable onPress={handleNew} accessibilityRole="button" testID="my-binders-new-shelf" style={({ pressed }) => [styles.shelfNew, pressed && styles.pressed]}>
+      <Text style={styles.newTileText}>+ New binder</Text>
+    </Pressable>
+  );
+
   // Show the filter once there are enough binders that scanning gets tedious.
   const showBinderSearch = store.userBinders.length >= 4;
   // WHO CAN SEE IT is the other axis people sort their own binders by - "what have I actually
@@ -414,8 +421,18 @@ export default function MyBindersScreen() {
                     <Text style={styles.storyBtnText}>Story binder</Text>
                   </Pressable>
                 ) : null}
-                {/* No + New here: the empty shelf has its own button, and a full one ends in a New
-                    binder tile (the cover grid, MIC-017). */}
+                {/* BACK IN THE HEADER (MIC-090, owner 2026-12-17): on screen in Grid and Shelf, on
+                    every page of the grid. Only the empty shelf leaves it out; it has its own. */}
+                {store.userBinders.length > 0 ? (
+                  <Pressable
+                    onPress={handleNew}
+                    accessibilityRole="button"
+                    accessibilityLabel="New binder"
+                    testID="my-binders-new-header"
+                    style={({ pressed }) => [styles.newBtn, pressed && styles.pressed]}>
+                    <Text style={styles.newBtnText} numberOfLines={1}>{winW < 380 ? '+ New' : '+ New binder'}</Text>
+                  </Pressable>
+                ) : null}
               </View>
             }>
             {store.userBinders.length === 0 && SHELF ? (
@@ -517,6 +534,7 @@ export default function MyBindersScreen() {
                   />
                 ) : null}
                 {visibleBinders.length === 0 ? (
+                  <>
                   <ThemedText type="small" themeColor="textSecondary" style={styles.noMatch}>
                     {/* Name the filter that emptied the list, not "no results": with two filters
                         running, the useful thing is knowing which one to undo. */}
@@ -528,11 +546,15 @@ export default function MyBindersScreen() {
                           ? 'Every one of your binders is public.'
                           : 'No binders yet.'}
                   </ThemedText>
+                  {/* Nothing matches, but a new binder is still one tap away (MIC-090). */}
+                  {newBinderButton}
+                  </>
                 ) : (
                   // THE SHELF AS A COVER GRID (MIC-017, 2026-11-08): three across on a phone, up to six
                   // on a desk, every binder visible at once instead of one per screen. Cover and Print
                   // live in each tile's ⋯ menu (BinderActionsMenu), which already offered both; the
-                  // tile keeps the ⋯ and a search hit's page line. New binder is the last tile.
+                  // tile keeps the ⋯ and a search hit's page line. New binder is the first tile
+                  // on page 1, whatever the sort or filter (MIC-090).
                   <>
                   {SHELF ? (
                     <View style={styles.viewSwitch} accessibilityRole="radiogroup" testID="binder-view-switch">
@@ -551,10 +573,8 @@ export default function MyBindersScreen() {
                   ) : null}
                   {SHELF && shelfView === 'shelf' ? (
                     <>
+                      {newBinderButton}
                       <BinderShelf binders={visibleBinders} onOpen={openBinder} accessory={(b) => <MenuButton onPress={() => setMenuId(b.id)} />} testID="my-binders-shelf" />
-                      <Pressable onPress={handleNew} accessibilityRole="button" testID="my-binders-new-shelf" style={({ pressed }) => [styles.shelfNew, pressed && styles.pressed]}>
-                        <Text style={styles.newTileText}>+ New binder</Text>
-                      </Pressable>
                     </>
                   ) : (
                   <BinderCoverGrid
@@ -598,14 +618,16 @@ export default function MyBindersScreen() {
                         </View>
                       );
                     }}
-                    trailing={(w) => (
+                    leading={(w) => (
                       <Pressable
                         onPress={handleNew}
                         accessibilityRole="button"
                         accessibilityLabel="New binder"
                         testID="my-binders-new-tile"
-                        style={({ pressed }) => [styles.newTile, { width: w, height: pageBoxHeight(w, 3, 3) + 44 + (meters ? METER_H : 0) + (values ? VALUE_H : 0) }, pressed && styles.pressed]}>
-                        <Text style={styles.newTilePlus}>+</Text>
+                        style={({ pressed }) => [styles.newTile, { width: w, minHeight: pageBoxHeight(w, 3, 3) + 44 + (meters ? METER_H : 0) + (values ? VALUE_H : 0) }, pressed && styles.pressed]}>
+                        <View style={styles.newTileDisc}>
+                          <Text style={styles.newTilePlus}>+</Text>
+                        </View>
                         <Text style={styles.newTileText}>New binder</Text>
                       </Pressable>
                     )}
@@ -789,7 +811,7 @@ const styles = StyleSheet.create({
   viewOptOn: { backgroundColor: Palette.accent },
   viewOptText: { fontSize: FontSize.sm, fontWeight: '600', color: Palette.ink },
   viewOptTextOn: { color: Palette.accentText },
-  shelfNew: { alignSelf: 'flex-start', marginTop: 16, paddingHorizontal: 16, paddingVertical: 10, borderRadius: Radius.pill, borderWidth: 1, borderColor: Palette.hairlineStrong, borderStyle: 'dashed' },
+  shelfNew: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginBottom: 16, paddingHorizontal: 16, borderRadius: Radius.pill, borderWidth: 1.5, borderColor: Palette.accent, borderStyle: 'dashed' },
   quietEmpty: { alignItems: 'center', gap: 12, paddingVertical: 40 },
   // The old scroll view's bottom room, for the phone's menu button.
   shellTail: { height: BottomTabInset + Spacing.four },
@@ -854,17 +876,20 @@ const styles = StyleSheet.create({
   upgradeRow: { marginBottom: Spacing.three },
   tileActions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   tileActionsWrap: { gap: Spacing.one, alignItems: 'flex-end' },
+  // The first thing on the page, so it carries the accent: an accent outline round a filled +.
   newTile: {
-    borderWidth: 1.5,
+    flexGrow: 1,
+    borderWidth: 2,
     borderStyle: 'dashed',
-    borderColor: Palette.hairlineStrong,
+    borderColor: Palette.accent,
     borderRadius: Radius.panel,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.one,
+    gap: Spacing.two,
   },
-  newTilePlus: { fontSize: 30, lineHeight: 32, color: Palette.ink3 },
-  newTileText: { fontSize: FontSize.body, fontWeight: Weight.bold, color: Palette.ink2 },
+  newTileDisc: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: Palette.accent },
+  newTilePlus: { fontSize: 30, lineHeight: 34, color: Palette.accentText },
+  newTileText: { fontSize: FontSize.body, fontWeight: Weight.bold, color: Palette.accent },
   pageHit: { alignSelf: 'flex-start' },
   pageHitText: { color: Palette.accent, fontSize: FontSize.label, fontWeight: Weight.semibold },
   printBtn: {

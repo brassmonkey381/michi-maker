@@ -9,7 +9,7 @@
  * popover styles one page's, with "Use binder's" to hand the choice back. The panel never knows
  * which: it shows `value` and reports a patch, and the host decides where the patch lands.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image as RNImage, StyleSheet, Text, View } from 'react-native';
 
 import { ArtistShelf } from '@/components/binder/ArtistShelf';
@@ -17,7 +17,7 @@ import { ArtUploadButton } from '@/components/binder/ArtUploadButton';
 import { ColorBox, ImageLinkField, PillButton, Row, Seg, ToggleChip, styles } from '@/components/binder/inspector/controls';
 import { PresetPictureGrid } from '@/components/binder/PresetPictureGrid';
 import { FontSize, Palette } from '@/constants/theme';
-import { DEFAULT_MAT_INK, DEFAULT_MAT_PAPER, MAT_ALIGNS, MAT_FIELDS, MAT_FONTS, MAT_SCRIMS, matFields, spreadFits, spreadMinimum, type MatAlign, type MatName, type MatStyle, type MatStylePatch } from '@/data/matStyle';
+import { DEFAULT_MAT_INK, DEFAULT_MAT_PAPER, MAT_ALIGNS, MAT_FIELDS, MAT_FONTS, MAT_SCRIMS, matFields, spreadFits, spreadMinimum, spreadSoftNote, type MatAlign, type MatName, type MatStyle, type MatStylePatch } from '@/data/matStyle';
 
 const MAT_NAMES: { id: MatName; label: string }[] = [
   { id: 'card', label: 'As printed' },
@@ -62,13 +62,28 @@ export function MatPanel({
   const shown = matFields(value);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [spreadNote, setSpreadNote] = useState<string | null>(null);
+  // MIC-092: a picture smaller than the page's minimum is offered "Stretch to fill" instead of a
+  // refusal, and keeps a soft note while it is stretched. The note is advice, never a block.
+  const [small, setSmall] = useState<string | null>(null);
   const spreading = value?.spread === 'page';
-  // Across the page needs a picture with enough pixels for one slice per pocket. The size is
-  // measured when the pill is pressed, so a picture from any source (preset, shelf, upload, link)
-  // is judged the same way, and a small one is refused with the size it would need.
+  const picture = value?.picture;
+  const rows = grid?.rows ?? 0;
+  const cols = grid?.cols ?? 0;
+  useEffect(() => {
+    if (!spreading || !picture || !rows || !cols) return;
+    let live = true;
+    RNImage.getSize(picture, (w, h) => { if (live) setSmall(spreadSoftNote(w, h, rows, cols)); }, () => {});
+    return () => {
+      live = false;
+    };
+  }, [spreading, picture, rows, cols]);
+  // Across the page: measured when the pill is pressed, so a picture from any source (preset,
+  // shelf, upload, link) is judged the same way. Big enough spreads at once; smaller is offered a
+  // stretch with the size it would want.
   const toggleSpread = () => {
     if (spreading) {
       setSpreadNote(null);
+      setSmall(null);
       onChange({ spread: null });
       return;
     }
@@ -79,13 +94,18 @@ export function MatPanel({
       (w, h) => {
         if (spreadFits(w, h, grid.rows, grid.cols)) {
           setSpreadNote(null);
+          setSmall(null);
           onChange({ spread: 'page' });
         } else {
-          setSpreadNote(`Too small to spread: this picture is ${w}×${h}, and a ${grid.rows}×${grid.cols} page needs at least ${min.w}×${min.h}.`);
+          setSpreadNote(`This picture is ${w}\u00d7${h}. A ${grid.rows}\u00d7${grid.cols} page looks sharpest at ${min.w}\u00d7${min.h} or more.`);
         }
       },
-      () => setSpreadNote(`Could not measure this picture. It needs at least ${min.w}×${min.h} pixels for a ${grid.rows}×${grid.cols} page.`),
+      () => setSpreadNote(`Could not measure this picture. A ${grid.rows}\u00d7${grid.cols} page looks sharpest at ${min.w}\u00d7${min.h} or more.`),
     );
+  };
+  const stretch = () => {
+    setSpreadNote(null);
+    onChange({ spread: 'page' });
   };
   const toggle = (id: (typeof MAT_FIELDS)[number]['id']) => {
     const next = shown.includes(id) ? shown.filter((f) => f !== id) : [...shown, id];
@@ -100,8 +120,17 @@ export function MatPanel({
         {pictured ? <PillButton label="No picture" onPress={() => onChange({ picture: null })} testID={testID ? `${testID}-no-picture` : undefined} /> : null}
         {inherit?.own ? <PillButton label={inherit.label} onPress={inherit.onPress} testID={testID ? `${testID}-inherit` : undefined} /> : null}
       </Row>
-      {spreadNote ? <Text style={local.note} testID={testID ? `${testID}-spread-note` : undefined}>{spreadNote}</Text> : null}
-      {spreading && !spreadNote ? <Text style={local.note}>One picture across the page: each mat shows its slice, and empty pockets fill in with theirs.</Text> : null}
+      {spreadNote && !spreading ? (
+        <View style={local.uploadRow}>
+          <Text style={local.note} testID={testID ? `${testID}-spread-note` : undefined}>{spreadNote}</Text>
+          <PillButton label="Stretch to fill" onPress={stretch} testID={testID ? `${testID}-stretch` : undefined} />
+        </View>
+      ) : null}
+      {spreading ? (
+        <Text style={local.note} testID={testID ? `${testID}-spread-on` : undefined}>
+          {small ?? 'One picture across the page: each mat shows its slice, and empty pockets fill in with theirs.'}
+        </Text>
+      ) : null}
       {showPicker ? <PresetPictureGrid kind="texture" value={value?.picture} onPick={(picture) => onChange({ picture })} testID={testID ? `${testID}-presets` : undefined} /> : null}
       {showPicker ? <ArtistShelf surface="mat" value={value?.picture} onPick={(picture) => onChange({ picture })} testID={testID ? `${testID}-artists` : undefined} /> : null}
       {showPicker ? (

@@ -245,6 +245,18 @@ export function spreadFits(width: number, height: number, rows: number, cols: nu
 }
 
 /**
+ * MIC-092 (owner, 2026-12-19: "can we have the option to stretch to fill instead?"): the minimum is
+ * advice, not a gate. The spread is cover-fitted over the grid at any size, so a small picture is
+ * scaled up and may look soft. This is the note the panel shows, or null when the picture is big
+ * enough (or its size is unknown).
+ */
+export function spreadSoftNote(width: number, height: number, rows: number, cols: number): string | null {
+  if (!(width > 0 && height > 0) || spreadFits(width, height, rows, cols)) return null;
+  const min = spreadMinimum(rows, cols);
+  return `This picture is ${width}\u00d7${height}. A ${rows}\u00d7${cols} page looks sharpest at ${min.w}\u00d7${min.h} or more, so stretched to fill it may look a little soft.`;
+}
+
+/**
  * One pocket's slice of a page-wide picture: the picture is laid over the whole grid (innerW by
  * innerH, gaps included, so it meets itself across every gap) and this pocket shows the part
  * under it. Returned as the picture's box relative to the pocket's own top-left.

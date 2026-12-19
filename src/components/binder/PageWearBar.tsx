@@ -21,7 +21,7 @@ import { MatPanel } from '@/components/binder/inspector/MatPanel';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BinderSurface, FontSize, Palette, Radius, Shadows, Weight } from '@/constants/theme';
-import { ART_VIEWS, PAGE_ART_VIEWS, resolveArtView } from '@/data/artView';
+import { ART_VIEWS, type ArtViewSetting, PAGE_ART_VIEWS, resolveArtView } from '@/data/artView';
 import type { DemoBinder, DemoPage } from '@/data/binderTypes';
 import { withMatStyle } from '@/data/matStyle';
 import { isImageRef, resolveWear } from '@/data/pageStyle';
@@ -106,6 +106,13 @@ export function PageWearBar({
   const background = page.backgroundColor ?? BinderSurface.mat;
   // The page's mat popover (matStyle.ts): folded under the view picker until asked for.
   const [matOpen, setMatOpen] = useState(false);
+  // MIC-092 (owner, 2026-12-19): picking a view that has options (the art window's mats) keeps the
+  // panel open on them, so the next edit is right there. A view with nothing to set closes it.
+  const keepOpenFor = (id: ArtViewSetting | 'inherit') => {
+    const next = resolveArtView(id === 'inherit' ? null : id, binder.pageStyle?.artView) ?? 'card';
+    if (next === 'window') setMatOpen(true);
+    else setOpen(null);
+  };
   const sleeve = resolveWear(page.sleeve, binder.pageStyle?.sleeve);
   const backing = resolveWear(page.artBacking, binder.pageStyle?.artBacking);
 
@@ -268,7 +275,7 @@ export function PageWearBar({
                         return;
                       }
                       store.updatePage(binder.id, page.id, { artView: id === 'inherit' ? null : id });
-                      setOpen(null);
+                      keepOpenFor(id);
                     }}
                     testID="page-art-view"
                   />
@@ -282,7 +289,7 @@ export function PageWearBar({
                       return;
                     }
                     store.updatePage(binder.id, page.id, { artView: id === 'inherit' ? null : id });
-                    setOpen(null);
+                    keepOpenFor(id);
                   }}
                 />
                 )}

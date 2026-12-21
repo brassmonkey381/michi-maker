@@ -39,7 +39,7 @@ import {
   type CollectorSort, type CollectorSortKey, completeSet, DEFAULT_DIR, evolutionFamilies, evolutionLineSet, type FacetKey, groupPageSlices, joinGroups, subjectGroups, subjectsTitle, FACETS, facetOptions, filterPockets, matchSets,
   characterIndex, characterSet, facetsFor, hasMichiLayouts, heroOnlyLabel, inLanguage, isPokemonCard, kindsFor, livingCatalogue, livingDex, masterSet, michiPages, naturalSortKey, NO_FILTERS, pagesNeeded, searchCharacters, searchSpecies, sortChangesOrder, sortKeysFor, sortPockets, speciesCounts, speciesSet, withCameos,
 } from '@/data/collectorBinders';
-import { parseCollectPrefill } from '@/data/collectPrefill';
+import { MAX_SUBJECTS, parseCollectPrefill } from '@/data/collectPrefill';
 import { canEditArtView } from '@/data/betaFeatures';
 import { REAL_PAGE_SIZES } from '@/data/binderPhysics';
 import { collectorPool, curateMaxPages, leftoverPockets, type TailOrder, titleTailPages } from '@/data/collectorCurate';
@@ -138,8 +138,6 @@ const REVERSE = [
 
 /** Thumbnails shown before "Show all". Two rows of nine on a wide screen. */
 const PREVIEW = 18;
-/** MIC-091: names one binder can hold. */
-const MAX_SUBJECTS = 12;
 
 /** The language the browser is set to, as this page's starting bound. */
 function startLanguage(): CollectorLanguage {
@@ -257,8 +255,8 @@ export default function CollectScreen() {
       setGame('pokemon');
       setKind(link.kind);
       setSet(null);
-      setSpecies(link.subjects[0]);
-      setQuery(link.subjects[0]);
+      setSubjects(link.subjects);
+      setQuery('');
       if (link.lang) setLang(link.lang);
       setCameos(link.cameos);
       setFilters(NO_FILTERS);

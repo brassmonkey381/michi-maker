@@ -60,6 +60,7 @@ committed snapshot, rendered to static HTML at build time, served by the CDN.
 | `scripts/seo/pokemon-pages.json` | the snapshot: sets, cards, and each Pokemon's cards and cameos |
 | `api/_pokemon.json` | the sitemap's list: the Pokemon with at least one card |
 | `scripts/seo/pokemonShell.mjs`, `pokemonPage.mjs`, `pokemonIndex.mjs` | the HTML |
+| `scripts/seo/siteFrame.mjs` | the app's own frame as static HTML: menu, footer, colours. `src/data/siteFrame.test.ts` fails when it stops matching `navItems.ts` or `SiteFooter.tsx` |
 | `scripts/build-pokemon-pages.mjs` | the guard, then `dist/pokemon/` |
 | `api/og-pokemon.js`, `api/_pokemonOg.json` | the share picture, and the cards it shows |
 | `src/data/pokemonPages.test.ts` | the checks |

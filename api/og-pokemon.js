@@ -25,9 +25,10 @@ const FETCH_MS = 5000;
 const CACHE = 'public, max-age=86400, s-maxage=2592000, stale-while-revalidate=2592000';
 const CACHE_PARTIAL = 'public, max-age=300, s-maxage=600';
 
-const INK = '#2b2620';
-const SUB = '#6b6154';
-const GROUND = '#faf5ea';
+// The app's own light colours (tcgscan-theme, neutral): text, textSecondary, background.
+const INK = '#000000';
+const SUB = '#60646C';
+const GROUND = '#ffffff';
 
 const h = (type, props, ...children) => ({ type, props: { ...props, children } });
 
@@ -87,7 +88,7 @@ function layout(name, total, langs, cards) {
         height: CARD_H,
         borderRadius: 13,
         transform: `rotate(${off * 4}deg)`,
-        boxShadow: '0 10px 26px rgba(60, 44, 20, 0.30)',
+        boxShadow: '0 10px 26px rgba(0, 0, 0, 0.28)',
       },
     });
   });

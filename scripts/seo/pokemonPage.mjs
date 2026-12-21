@@ -67,12 +67,13 @@ const priceText = (c) => `${usd(c.price)}${c.finish ? ` (${esc(c.finish)})` : ''
 const listOf = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 const PAGE_STYLE = `<style>
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:20px 14px;margin:14px 0 0;padding:0;list-style:none}
-.cards li{min-width:0;font-size:14px;line-height:1.4;color:var(--muted);content-visibility:auto;contain-intrinsic-size:auto 170px auto 330px}
-.cards img{display:block;width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:7px;background:var(--hair);margin-bottom:7px}
-.cards .nopic{display:grid;place-items:center;aspect-ratio:63/88;border-radius:7px;background:var(--mat);border:1px dashed var(--line);margin-bottom:7px;padding:8px;text-align:center}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:12px 0 0;padding:0;list-style:none}
+.cards li{min-width:0;padding:8px 8px 12px;border:1px solid var(--hair-2);border-radius:var(--r-panel);background:var(--surface);font-size:13px;line-height:18px;color:var(--ink-2);content-visibility:auto;contain-intrinsic-size:auto 170px auto 330px}
+.cards img,.cards .nopic{display:block;width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:6px;background:var(--panel);margin-bottom:8px}
+.cards .nopic{display:grid;place-items:center;padding:8px;text-align:center}
 .cards b,.cards i,.cards em,.cards strong{display:block;font-style:normal}
-.cards b,.cards strong{color:var(--ink)}.cards em{color:var(--ink-2)}
+.cards b,.cards strong{font-size:14px;color:var(--ink)}
+.picks{display:contents}
 </style>`;
 
 const SCRIPT = `(function(){
@@ -152,32 +153,36 @@ ${list.map(tile).join('\n')}
     : `We have no ${name} cards in our list yet, in English or Japanese.${cameoLine} When one is released, it will be listed here.`;
 
   const line = (sp.line ?? []).map((s) => bySlug.get(s)?.sp).filter(Boolean);
+  // Where to go in the line: up to three side by side, more in a dropdown (Eevee has nine).
+  const steps = line.map((o) => `<a href="${esc(pokemonUrl(o.slug))}"${o.slug === sp.slug ? ' aria-current="page"' : ''}>${esc(o.name)}</a>`);
   const evolution =
-    line.length > 1
-      ? `<nav aria-labelledby="line"><h2 id="line">Evolution line</h2><ul class="chips">${line
-          .map((o) => `<li><a href="${esc(pokemonUrl(o.slug))}"${o.slug === sp.slug ? ' aria-current="page"' : ''}>${esc(o.name)}</a></li>`)
-          .join('')}</ul></nav>`
-      : '';
+    line.length < 2
+      ? ''
+      : `<nav class="field" aria-labelledby="line"><span id="line">Evolution line</span>${
+          line.length <= 3
+            ? `<div class="seg">${steps.join('')}</div>`
+            : `<details class="dd"><summary aria-label="Evolution line: ${name}">${name}</summary><ul>${steps.map((x) => `<li>${x}</li>`).join('')}</ul></details>`
+        }</nav>`;
 
   const all = [...cards, ...cameos];
   const bothLangs = all.some((c) => c.lang === 'ja') && all.some((c) => c.lang !== 'ja');
   const canPrice = all.some((c) => c.price != null);
   const controls =
     f.total && all.length > 2
-      ? `<div class="controls" id="controls" hidden>
+      ? `<div class="picks" id="controls" hidden>
 ${bothLangs ? `<div class="field"><span id="lang">Language</span><div class="seg" role="group" aria-labelledby="lang"><button type="button" value="all" aria-pressed="true">All</button><button type="button" value="en" aria-pressed="false">English</button><button type="button" value="ja" aria-pressed="false">Japanese</button></div></div>` : ''}
 <label class="field"><span>Sort by</span><select id="sort" autocomplete="off"><option value="old" selected>Oldest</option><option value="new">Newest</option>${canPrice ? '<option value="price">Highest price</option>' : ''}</select></label>
 </div>`
       : '';
+  const row = evolution || controls ? `<div class="controls">${evolution}${controls}</div>` : '';
 
   const at = bySlug.get(sp.slug)?.i ?? -1;
   const prev = at > 0 ? snapshot.species[at - 1] : null;
   const next = at >= 0 ? snapshot.species[at + 1] : null;
-  const pager = `<nav class="pager" aria-label="More Pokémon">${prev ? `<a href="${esc(pokemonUrl(prev.slug))}" rel="prev"><span>Previous</span>${esc(prev.name)}</a>` : ''}${next ? `<a class="next" href="${esc(pokemonUrl(next.slug))}" rel="next"><span>Next</span>${esc(next.name)}</a>` : ''}<a class="all" href="${SITE}/pokemon">All Pokémon</a></nav>`;
+  const pager = `<nav class="pager" aria-label="More Pokémon">${prev ? `<a href="${esc(pokemonUrl(prev.slug))}" rel="prev"><span>Previous</span>${esc(prev.name)}</a>` : ''}${next ? `<a class="next" href="${esc(pokemonUrl(next.slug))}" rel="next"><span>Next</span>${esc(next.name)}</a>` : ''}</nav>`;
 
   const body = `${PAGE_STYLE}
-<nav class="crumbs" aria-label="Breadcrumb"><a href="${SITE}/pokemon">Pokémon</a><span aria-hidden="true">/</span><span aria-current="page">${name}</span></nav>
-<h1>${f.total ? `Every ${name} card` : `${name} cards`}</h1>
+<div class="bar"><a class="back" href="${SITE}/pokemon">‹<span>&nbsp;All Pokémon</span></a><h1>${f.total ? `Every ${name} card` : `${name} cards`}</h1></div>
 <p class="lede">${lede}</p>
 ${f.total ? `<div class="cta"><a href="${esc(collectUrl(sp, f.cameos > 0))}">Make this binder</a></div>
 <div class="facts">
@@ -186,8 +191,7 @@ ${f.total ? `<div class="cta"><a href="${esc(collectUrl(sp, f.cameos > 0))}">Mak
 <div class="fact"><b>${f.ja.toLocaleString('en-US')}</b><span>Japanese</span></div>
 <div class="fact"><b>${f.sets.toLocaleString('en-US')}</b><span>${f.sets === 1 ? 'set' : 'sets'}</span></div>
 </div>` : ''}
-${evolution}
-${controls}
+${row}
 ${canPrice ? `<p class="note">Prices are each card&#39;s latest TCGplayer market price${snapshot.pricesAsOf ? `, up to ${esc(longDate(snapshot.pricesAsOf))}` : ''}. When a card has more than one finish, the highest price is shown with its finish. A card with no price shown has none listed.</p>` : ''}
 ${section('english', `English ${name} cards`, en)}
 ${section('japanese', `Japanese ${name} cards`, ja)}

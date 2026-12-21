@@ -44,24 +44,22 @@ export function representativeCard(snapshot, species) {
 }
 
 const STYLE = `<style>
-.find{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin:22px 0 0;max-width:640px}
-.find label{display:block;font-size:14px;font-weight:600;color:var(--ink-2)}
-.find input,.find select{display:block;width:100%;height:48px;margin-top:6px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--mat);color:var(--ink);font:16px/1.2 var(--sans)}
-.tally{font-size:14px;color:var(--ink-2);margin:14px 0 0;min-height:22px}
+.find{display:grid;gap:16px;margin:20px 0 0;max-width:800px}
+@media (min-width:700px){.find{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.tally{font-size:14px;color:var(--ink-2);margin:12px 0 0;min-height:22px}
 .gen{content-visibility:auto;contain-intrinsic-size:auto calc(var(--n)*42.5px + 44px);margin-top:32px}
 @media (min-width:900px){.gen{contain-intrinsic-size:auto calc(var(--n)*17px + 60px)}}
-.gen h2{margin:0 0 10px}.gen h2 span{font:400 14px/1.4 var(--sans);letter-spacing:0;color:var(--ink-2);white-space:nowrap}
-.dex{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:8px}
-.dex a{display:flex;align-items:center;gap:10px;height:100%;min-height:76px;padding:8px;background:var(--mat);border:1px solid var(--hair-soft);border-radius:12px;color:var(--ink);text-decoration:none}
-.dex a:hover{border-color:var(--accent-ink)}
-.dex img{flex:none;width:42px;height:59px;object-fit:cover;border-radius:3px;background:var(--hair-soft)}
+.gen h2{margin:0 0 12px}.gen h2 span{font:400 14px/1.4 var(--sans);color:var(--ink-2);white-space:nowrap}
+.dex{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:12px}
+.dex a{display:flex;align-items:center;gap:10px;height:100%;min-height:76px;padding:8px;background:var(--surface);border:1px solid var(--hair-2);border-radius:var(--r-panel);color:var(--ink);text-decoration:none}
+.dex a:hover{border-color:var(--accent)}
+.dex img{flex:none;width:42px;height:59px;object-fit:cover;border-radius:4px;background:var(--panel)}
 .dex span{min-width:0;font-size:13px;line-height:1.35;color:var(--ink-2)}
 .dex i{font-style:normal}
 .dex b{display:block;font-size:15px;line-height:1.25;color:var(--ink);overflow-wrap:anywhere}
-.none{margin:28px 0 0;padding:24px 16px;background:var(--mat);border:1px solid var(--hair-soft);border-radius:12px;text-align:center}
-.none p{margin:0 0 12px}.none button{min-height:44px;padding:0 18px;border:0;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);font:600 15px/1 var(--sans);cursor:pointer}
+.none{margin:28px 0 0;padding:24px 16px;background:var(--panel);border-radius:var(--r-panel);text-align:center}
+.none p{margin:0 0 12px}.none button{min-height:44px;padding:0 20px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-text);font:700 15px/1 var(--sans);cursor:pointer}
 .gen[hidden],.dex li[hidden],.none[hidden]{display:none}
-@media (max-width:480px){.find{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:359px){.dex{grid-template-columns:minmax(0,1fr)}}
 </style>
 <noscript><style>.find,.tally{display:none}</style></noscript>`;
@@ -112,12 +110,11 @@ ${items}
     .join('\n');
 
   const body = `${STYLE}
-<nav class="crumbs" aria-label="Breadcrumb"><a href="/">${BRAND}</a><span aria-hidden="true">/</span><span aria-current="page">Pokémon</span></nav>
-<h1>Pokémon cards by Pokémon</h1>
+<div class="bar"><h1>Pokémon cards by Pokémon</h1></div>
 <p class="lede">Pick any of ${n(list.length)} Pokémon to see its cards: ${n(ids.size)} cards from ${n(sets.size)} English and Japanese sets.</p>
 <form class="find" id="find" role="search" action="/pokemon">
-<label>Name or number<input id="q" type="search" placeholder="Eevee or 133" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
-<label>Generation<select id="g"><option value="">All</option>${gens.map((x) => `<option value="${x.gen}">Gen ${x.gen} ${x.region}</option>`).join('')}</select></label>
+<label class="field"><span>Name or number</span><input id="q" type="search" placeholder="Eevee or 133" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
+<label class="field"><span>Generation</span><select id="g"><option value="">All</option>${gens.map((x) => `<option value="${x.gen}">Gen ${x.gen} ${x.region}</option>`).join('')}</select></label>
 </form>
 <p class="tally" id="tally" role="status">${n(list.length)} Pokémon</p>
 <div class="none" id="none" hidden><p>No Pokémon matches that. Check the spelling, or try all generations.</p><button type="button" id="clear">Show every Pokémon</button></div>

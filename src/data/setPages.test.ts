@@ -45,10 +45,15 @@ test('each set page has its own canonical, title, h1, start link and checklist, 
     assert.equal((html.match(/<title>/g) ?? []).length, 1);
     assert.ok(html.includes(`<h1>${esc(s.name)} binder planner</h1>`), `${s.slug} h1`);
     assert.ok(html.includes(`href="https://michi-maker.com/new-binder?kind=set&amp;set=${s.id}"`), `${s.slug} start link opens the wizard on the set`);
-    assert.ok(!html.includes('/collect'), 'no link a guest cannot use');
+    // The page's own links (the shared site menu around it links Set Binders like every page).
+    const main = html.slice(html.indexOf('<main>'), html.indexOf('</main>'));
+    assert.ok(main.length > 1000 && !main.includes('/collect'), 'no link a guest cannot use');
     assert.doesNotMatch(html, /with an account/);
     assert.doesNotMatch(html, /<script/i, 'static: no script, so no difference between a reader and a crawler');
     assert.doesNotMatch(html, /noindex/);
+    // MIC-093 restyle: the app's own frame (menu, footer), and no brown.
+    assert.ok(html.includes('<nav class="rail"') && html.includes('<footer>'), `${s.slug} wears the site frame`);
+    assert.doesNotMatch(html, /#8A5A00|#EFECE4|fonts\.googleapis/i, `${s.slug}: old colours and font host gone`);
     const text = html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
     assert.doesNotMatch(text, /—/, `${s.slug}: no em dashes`);
     assert.doesNotMatch(text, /\bPRO\b|\bVIP\b/, `${s.slug}: no plan names`);

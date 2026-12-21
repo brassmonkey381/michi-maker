@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { addAllDetail, addAllResult, addAllTitle, backOfBinder, cardsInBinder, newBinderPages, planAddAll } from './addAll.ts';
+import { addAllButtonLabel, addAllDetail, addAllResult, addAllTitle, backOfBinder, cardsInBinder, newBinderPages, planAddAll } from './addAll.ts';
 
 test('MIC-091: add all keeps the order, each card once, and skips what the binder holds', () => {
   const held = cardsInBinder([
@@ -38,4 +38,9 @@ test('MIC-091: a destination says what fits, what is left out and what it holds'
   assert.equal(addAllDetail({ add: [], skipped: 21 }, 24, 'a hand holds 24'), 'All 21 are already in it');
   assert.equal(addAllResult(24, 'your hand', 33, 'a hand holds 24', 2), "24 cards added to your hand; 33 didn't fit (a hand holds 24); 2 already in it");
   assert.equal(addAllResult(1, 'this binder', 0, '', 0), '1 card added to this binder');
+});
+
+test('MIC-091: the button says how many, to binder', () => {
+  assert.equal(addAllButtonLabel(21, 21), 'Add all 21 to binder');
+  assert.equal(addAllButtonLabel(1000, 4321), 'Add first 1,000 to binder');
 });

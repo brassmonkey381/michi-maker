@@ -38,6 +38,7 @@ import { PUBLISHED_SECONDARY_GAMES } from '@/lib/otherGameKeys';
 import { subscribeThemeGames, themeGame, themeGamesState } from '@/lib/themeGames';
 import { flag } from '@/lib/flags';
 
+import { addAllButtonLabel } from '@/data/addAll';
 /**
  * Dev/QA override: append `?coldsearch` to the URL (web) to force the COLD path — the kit
  * searches via the server's search_cards RPC as if the catalog weren't loaded yet, so you can
@@ -539,6 +540,9 @@ export function CardBrowse({
         onPickVUnion={onPickVUnion}
         onPickCards={onPickCards}
         onAddAllResults={onAddAllResults}
+        // Kit 0.9.105: in the results row, in place of the count line (owner, 2026-12-21).
+        addAllInRow
+        addAllLabel={addAllButtonLabel}
         // The hand-or-page wording only where there is a hand (the editor); /browse says "Add to a binder" (owner, 2026-11-11).
         pickCardsLabel={pickCardsActions ? ADD_ALL_LABEL : 'Add to a binder'}
         pickCardsActions={onPickCards ? pickCardsActions : undefined}

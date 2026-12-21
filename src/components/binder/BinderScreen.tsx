@@ -24,7 +24,8 @@ import { ComposeAllSheet } from '@/components/binder/ComposeAllSheet';
 import { BinderGrid, type BinderGridHandle } from '@/components/binder/BinderGrid';
 import { CardTray } from '@/components/binder/CardTray';
 import { HAND_RESERVE_DESKTOP, HandCorner, HandTray, useHandTools } from '@/components/binder/HandTray';
-import { HandOrPageSheet, type HandOrPage } from '@/components/binder/HandOrPageSheet';
+import { HandOrPageSheet, type HandOrPage, PlaceSheet } from '@/components/binder/HandOrPageSheet';
+import { addAllDetail, addAllResult, backOfBinder, cardsInBinder, planAddAll } from '@/data/addAll';
 import { HandSelectionSheet } from '@/components/binder/HandSelectionSheet';
 import { flag } from '@/lib/flags';
 
@@ -91,7 +92,7 @@ import { similarityWall } from '@/data/similarityGate';
 import { themeSearchWall } from '@/data/themeGate';
 import { tasteToast, type TasteFeature } from '@/data/tastes';
 import { canEditArtView } from '@/data/betaFeatures';
-import { hasArtViews, hasBinderCovers, hasBinderTracks, hasFindSimilar } from '@/data/tiers';
+import { hasArtViews, hasBinderCovers, hasBinderTracks, hasFindSimilar, LIMITS_ENFORCED } from '@/data/tiers';
 import { TrackPill } from '@/components/binder/TrackPill';
 import { setTrack, stopPlayer } from '@/lib/binderAudio';
 import { CopyPickerSheet } from '@/components/binder/CopyPickerSheet';
@@ -489,6 +490,8 @@ export function BinderScreen({
   const [handNote, setHandNote] = useState<string | null>(null);
   // The browser's multi-select "Add all", waiting for hand-or-page (both browse paths).
   const [multiPick, setMultiPick] = useState<{ ids: string[]; first: HandOrPage } | null>(null);
+  // MIC-091: every match of a search ("Add all N cards"), waiting on hand or binder.
+  const [addAll, setAddAll] = useState<{ ids: string[]; total: number } | null>(null);
   const [handLanguages] = useLanguagePref();
   const [handH, setHandH] = useState(0);
   // A placement waiting on "which copy?" - held whole, because the answer arrives from a sheet
@@ -2788,6 +2791,50 @@ export function BinderScreen({
     if (toHand || lost) showToast(msg, true);
     else quietToast(msg, true);
   };
+  /**
+   * ADD ALL (MIC-091, owner 2026-12-21: "add all to HAND or to BINDER"). Both take the cards in the
+   * order shown and skip what they already hold. The hand takes the first that fit its 24 and the
+   * rest are left out, said before and after: nothing spills into the binder unasked. The binder
+   * takes them at the BACK, as /browse does, so no arranged page moves, up to the plan's pages.
+   */
+  const addAllBack = backOfBinder(binder.pages, LIMITS_ENFORCED ? store.limits.pagesPerBinder : Infinity);
+  const addAllHand = planAddAll(addAll?.ids ?? [], handHeld);
+  const addAllBinder = planAddAll(addAll?.ids ?? [], addAll ? cardsInBinder(binder.pages) : undefined);
+  const pagesLimit = `${store.limits.pagesPerBinder} pages a binder on your plan`;
+  const pickAddAll = (to: 'hand' | 'binder') => {
+    setAddAll(null);
+    if (to === 'hand') {
+      const n = store.addCardsToTray(binder.id, addAllHand.add.slice(0, handRoom));
+      closePicker();
+      showToast(addAllResult(n, 'your hand', addAllHand.add.length - n, 'a hand holds 24', addAllHand.skipped), n > 0);
+      return;
+    }
+    const ids = addAllBinder.add;
+    const entryIds = assignCopies(ids);
+    const { added, unplaced, droppedClaims } = store.addCardsToBinder(binder.id, ids, { entryIds });
+    closePicker();
+    if (added > 0) {
+      setSelectedSlotId(null);
+      setPageIndex(addAllBack.startPage);
+    }
+    const said = addAllResult(added, 'this binder', unplaced, pagesLimit, addAllBinder.skipped);
+    if (unplaced > 0) {
+      capGate.hit({
+        limit: 'pagesPerBinder',
+        surface: 'binder_editor',
+        isGuest: store.tier === 'guest',
+        title: 'This binder is full',
+        message: `${said}. ${pageLimitMessage(store.tier, store.limits)}`,
+        trialMessage: `${said}. ${pageTrialMessage(store.limits)}`,
+        tier: store.tier,
+        used: binder.pages.length,
+        cap: store.limits.pagesPerBinder,
+      });
+      return;
+    }
+    const short = droppedClaims + ids.filter((id, i) => entryIds[i] === undefined && ownsCard(id)).length;
+    showToast(`${said}, from page ${addAllBack.startPage + 1}${catalogArtNote(short, added)}`, added > 0);
+  };
   /** Cards into the binder from this page on; `notFit` cards were left out for want of pockets. */
   const placeCardsInBinder = (cardIds: string[], notFit = 0) => {
     // One batch pass, so the cards never collide on a cell — a per-card loop re-read stale state
@@ -4133,6 +4180,7 @@ export function BinderScreen({
           onPickCard={handlePickCard}
           onPickVUnion={handlePickVUnion}
           onPickCards={handlePickCards}
+          onAddAllResults={HAND && editing && canEdit ? (ids, _cards, total) => setAddAll({ ids, total }) : undefined}
           // TWO BUTTONS, NOT A QUESTION (owner, 2026-11-11: "(Add to hand) | (Add to Page)").
           pickCardsActions={HAND && editing && canEdit ? HAND_PICK_ACTIONS : undefined}
           onPickArtwork={handlePickArtwork}
@@ -4323,6 +4371,18 @@ export function BinderScreen({
             first={multiPick.first}
             onPick={pickHandOrPage}
             onClose={() => setMultiPick(null)}
+          />
+        ) : null}
+        {HAND && addAll ? (
+          <PlaceSheet
+            title={addAll.total > addAll.ids.length ? `Add the first ${addAll.ids.length.toLocaleString('en-US')} of ${addAll.total.toLocaleString('en-US')} cards` : `Add all ${addAll.ids.length} cards`}
+            count={addAll.ids.length}
+            options={[
+              { key: 'hand' as const, title: 'Add to hand', detail: handRoom <= 0 ? 'Your hand is full (24 cards)' : addAllDetail(addAllHand, handRoom, 'a hand holds 24'), room: addAllHand.add.length ? handRoom : 0 },
+              { key: 'binder' as const, title: 'Add to binder', detail: `${addAllDetail(addAllBinder, addAllBack.room, pagesLimit)}${addAllBinder.add.length && addAllBack.room > 0 ? `, from page ${addAllBack.startPage + 1}` : ''}`, room: addAllBinder.add.length ? addAllBack.room : 0 },
+            ].sort((a) => (a.key === (pickToHand ? 'hand' : 'binder') ? -1 : 1))}
+            onPick={pickAddAll}
+            onClose={() => setAddAll(null)}
           />
         ) : null}
         {HAND ? (

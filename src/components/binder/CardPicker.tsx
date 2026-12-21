@@ -88,6 +88,8 @@ interface CardPickerProps {
   onPickVUnion: (pieces: readonly string[]) => void;
   /** Batch-add the multi-selected cards to the binder ("Add all to a binder"). */
   onPickCards?: (cardIds: string[], cards?: CatalogCard[], action?: number) => void;
+  /** "Add all N cards" over a result (MIC-091); omit to hide it. */
+  onAddAllResults?: (cardIds: string[], cards: CatalogCard[], total: number) => void;
   /** The selection panel's add buttons (CardBrowse.pickCardsActions). */
   pickCardsActions?: readonly string[];
   /** Place a custom artwork image (a themed background) at the chosen shape. */
@@ -187,6 +189,7 @@ export function CardPicker({
   onPickCard,
   onPickVUnion,
   onPickCards,
+  onAddAllResults,
   pickCardsActions,
   onPickArtwork,
   onSaveSlices,
@@ -459,6 +462,7 @@ export function CardPicker({
       onPickCard={onPickCard}
       onPickVUnion={onPickVUnion}
       onPickCards={onPickCards}
+      onAddAllResults={onAddAllResults}
       pickCardsActions={pickCardsActions}
       dense={dense}
       quickAction={quickPlace}

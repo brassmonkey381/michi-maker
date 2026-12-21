@@ -4,7 +4,7 @@
  * the order shown; this decides what lands: each card once, minus the ones the chosen binder
  * already holds (counted, so the toast can say how many were skipped).
  */
-import type { DemoPage } from './binderTypes.ts';
+import { type DemoPage, occupiedCells } from './binderTypes.ts';
 
 /** Cards a binder's pockets already hold. */
 export function cardsInBinder(pages: readonly DemoPage[]): Set<string> {
@@ -25,6 +25,38 @@ export function planAddAll(ids: readonly string[], already: ReadonlySet<string> 
     else add.push(id);
   }
   return { add, skipped };
+}
+
+/**
+ * Where a batch lands at the back of a binder, and how many cards fit there: the store's own rule
+ * (addCardsToBinder without a start page). It starts on the first of the empty pages at the end,
+ * else on a page added for it, one card a pocket, up to `maxPages`.
+ */
+export function backOfBinder(pages: readonly DemoPage[], maxPages: number): { startPage: number; room: number } {
+  let start = pages.length;
+  while (start > 0 && pages[start - 1].slots.length === 0) start -= 1;
+  const last = pages[pages.length - 1];
+  const perPage = last ? last.rows * last.cols : 9;
+  // The store fills the FIRST empty page at the back, then adds pages; it does not go on to a second empty one.
+  const onEmpty = start < pages.length ? pages[start].rows * pages[start].cols - occupiedCells(pages[start]).size : 0;
+  return { startPage: start < pages.length ? start : pages.length, room: onEmpty + Math.max(0, maxPages - pages.length) * perPage };
+}
+
+/** What one destination of the editor's "Add all" would do, said before it is picked. */
+export function addAllDetail(plan: { add: readonly string[]; skipped: number }, room: number, limit: string): string {
+  const n = plan.add.length;
+  const parts = !n ? [] : n <= room ? [`Adds ${n}`] : [`Adds the first ${Math.max(0, room)}`, `${n - Math.max(0, room)} left out (${limit})`];
+  if (plan.skipped) parts.push(n ? `${plan.skipped} already in it` : `All ${plan.skipped} are already in it`);
+  return parts.join(' · ');
+}
+
+/** What it did: "18 cards added to your hand; 7 didn't fit (a hand holds 24); 3 already in it". */
+export function addAllResult(added: number, where: string, leftOut: number, limit: string, skipped: number): string {
+  return (
+    `${added} card${added === 1 ? '' : 's'} added to ${where}` +
+    (leftOut > 0 ? `; ${leftOut} didn't fit (${limit})` : '') +
+    (skipped > 0 ? `; ${skipped} already in it` : '')
+  );
 }
 
 /** Pages a new binder takes for `n` cards, nine pockets a page (pagesForCards). */

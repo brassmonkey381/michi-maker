@@ -19,6 +19,9 @@ const MODAL_SHELL = flag('modal-shell');
 
 export type HandOrPage = 'hand' | 'page';
 
+/** One place the cards could go; `room` 0 greys it. */
+export type PlaceOption<K extends string> = { key: K; title: string; detail: string; room: number };
+
 const fits = (n: number, room: number, full: string) =>
   room <= 0 ? full : n <= room ? `All ${n} fit` : `${room} of ${n} fit`;
 
@@ -44,11 +47,31 @@ export function HandOrPageSheet({
   onPick: (to: HandOrPage) => void;
   onClose: () => void;
 }) {
-  const options: { key: HandOrPage; title: string; detail: string; room: number }[] = [
+  const options: PlaceOption<HandOrPage>[] = [
     { key: 'hand', title: 'Add to hand', detail: fits(count, handRoom, 'Your hand is full (24 cards)'), room: handRoom },
     { key: 'page', title: 'Add to this page', detail: fits(count, pageRoom, 'This page has no empty pockets'), room: pageRoom },
   ];
   if (first === 'page') options.reverse();
+  return <PlaceSheet title={`Add ${count} card${count === 1 ? '' : 's'}`} count={count} options={options} onPick={onPick} onClose={onClose} shell={shell} />;
+}
+
+/** The chooser itself: two places, the first one leading. "Add all" (MIC-091) opens it with hand and binder. */
+export function PlaceSheet<K extends string>({
+  title,
+  count,
+  options: asked,
+  onPick,
+  onClose,
+  shell = MODAL_SHELL,
+}: {
+  title: string;
+  count: number;
+  options: readonly PlaceOption<K>[];
+  onPick: (to: K) => void;
+  onClose: () => void;
+  shell?: boolean;
+}) {
+  const options = [...asked];
   // A choice with no room never leads: the other one does, and the full one says why below it.
   if (options[0].room <= 0 && options[1].room > 0) options.reverse();
   if (shell) {
@@ -57,7 +80,7 @@ export function HandOrPageSheet({
     const [lead, other] = options;
     return (
       <ModalShell
-        title={`Add ${count} card${count === 1 ? '' : 's'}`}
+        title={title}
         onClose={onClose}
         width={420}
         testID="hand-or-page"
@@ -67,14 +90,14 @@ export function HandOrPageSheet({
           items={options.map((o) => ({
             key: o.key,
             tone: o.room <= 0 ? ('warn' as const) : count <= o.room ? ('ok' as const) : ('info' as const),
-            text: `${o.key === 'hand' ? 'Hand' : 'This page'}: ${o.detail}`,
+            text: `${o.key === 'hand' ? 'Hand' : o.key === 'page' ? 'This page' : 'Binder'}: ${o.detail}`,
           }))}
         />
       </ModalShell>
     );
   }
   return (
-    <DialogCard title={`Add ${count} card${count === 1 ? '' : 's'}`} onClose={onClose} maxWidth={420}>
+    <DialogCard title={title} onClose={onClose} maxWidth={420}>
       <View style={styles.list} testID="hand-or-page">
         {options.map((o, i) => (
           <Pressable

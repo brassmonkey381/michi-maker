@@ -18,11 +18,12 @@ import type { DemoPage, DemoSlot } from './binderTypes.ts';
 import pokedex from './pokedex.json' with { type: 'json' };
 import { seededRandom } from './seededRandom.ts';
 
-export type CollectorKind = 'complete' | 'master' | 'species' | 'line' | 'dex' | 'character' | 'everything';
+export type CollectorKind = 'complete' | 'master' | 'series' | 'species' | 'line' | 'dex' | 'character' | 'everything';
 
-export const COLLECTOR_KINDS: readonly { id: CollectorKind; label: string; blurb: string; needs: 'set' | 'pokemon' | 'character' | 'none' }[] = [
+export const COLLECTOR_KINDS: readonly { id: CollectorKind; label: string; blurb: string; needs: 'set' | 'series' | 'pokemon' | 'character' | 'none' }[] = [
   { id: 'complete', label: 'Complete set', blurb: 'Every card in a set, in number order.', needs: 'set' },
   { id: 'master', label: 'Master set', blurb: 'The complete set plus every reverse holo.', needs: 'set' },
+  { id: 'series', label: 'A series', blurb: 'Every set in one series, oldest set first.', needs: 'series' },
   { id: 'species', label: 'Pokémon', blurb: 'Every card of a Pokémon, oldest first. Add more names for one binder of several.', needs: 'pokemon' },
   { id: 'line', label: 'Evolution line', blurb: 'Every card of a Pokémon and its family. Add more names for several lines.', needs: 'pokemon' },
   { id: 'dex', label: 'Living Pokédex', blurb: 'One card for each of the 1025 Pokémon.', needs: 'none' },
@@ -45,7 +46,7 @@ const EVERYTHING_GAMES = new Set(['onepiece', 'lorcana', 'digimon', 'riftbound',
 
 export function kindsFor(game: string): typeof COLLECTOR_KINDS {
   // One of everything is for the games without a dex (owner, 2026-10-29): Pokémon has the living dex.
-  if (game === 'pokemon') return COLLECTOR_KINDS.filter((k) => k.id !== 'character' && k.id !== 'everything');
+  if (game === 'pokemon') return COLLECTOR_KINDS.filter((k) => k.id !== 'character' && k.id !== 'everything' && k.id !== 'series');
   const label = game === 'digimon' ? 'One Digimon' : game === 'magic' ? 'One card, every printing' : 'One character';
   const blurb = game === 'magic' ? 'Every printing of one card, oldest first.' : game === 'digimon' ? 'Every card of one Digimon, oldest first.' : 'Every card of one character, oldest first.';
   return COLLECTOR_KINDS.filter((k) => k.id === 'complete' || k.id === 'character' || (k.id === 'everything' && EVERYTHING_GAMES.has(game))).map((k) => (k.id === 'character' ? { ...k, label, blurb } : k));
@@ -240,12 +241,13 @@ export const DEFAULT_DIR: Record<CollectorSortKey, SortDir> = { number: 'asc', d
  * shape: Number only for a set, Dex only for the living dex.
  */
 export function naturalSortKey(kind: CollectorKind): CollectorSortKey {
-  return kind === 'complete' || kind === 'master' ? 'number' : kind === 'dex' ? 'dex' : 'release';
+  // A series reads like its sets (MIC-095): set by set, oldest first, each in number order.
+  return kind === 'complete' || kind === 'master' || kind === 'series' ? 'number' : kind === 'dex' ? 'dex' : 'release';
 }
 
 export function sortKeysFor(kind: CollectorKind, game = 'pokemon'): typeof COLLECTOR_SORT_KEYS {
   return COLLECTOR_SORT_KEYS.filter((k) =>
-    k.id === 'number' ? kind === 'complete' || kind === 'master'
+    k.id === 'number' ? kind === 'complete' || kind === 'master' || kind === 'series'
       : k.id === 'dex' ? kind === 'dex'
         : k.id === 'release' ? kind !== 'complete' && kind !== 'master'
           : k.id === 'artist' ? game === 'pokemon'
@@ -277,7 +279,8 @@ export function rarityRank(rarity: string): number {
 /** One pocket of the result: the card, and the finish the pocket shows when it is not Normal. */
 export interface CollectorPocket {
   cardId: string;
-  finish?: 'Reverse Holofoil';
+  /** The print this pocket wants ('Reverse Holofoil', '1st Edition', ...); none = the card itself. */
+  finish?: string;
   /** The Pokémon appears in this card's art but is not the card's subject. */
   cameo?: true;
 }
@@ -893,4 +896,88 @@ export function groupPageSlices(total: number, perPage: number, groups?: readonl
     at += n;
   }
   return out;
+}
+
+/**
+ * MIC-095 (owner, 2026-12-21: "flexibility and clarity"): the one row of five kinds becomes two
+ * choices. WHAT TO COLLECT is the subject; HOW COMPLETE is the depth, and it applies to every
+ * subject but the living Pokédex. The words follow the common collector meaning (help.dextcg.com,
+ * cardrake.com/guides/master-set, cardlines.com/pokemon-master-set-guide): a complete set is one of
+ * every numbered card, secret rares included; a master set adds every print of it (reverse holo,
+ * holo and non-holo, 1st Edition and Unlimited, the Poké Ball and Master Ball patterns). Language is
+ * not part of either, so it stays its own switch. "Grand master" (promos and stamped prints) is not
+ * offered: the catalogue does not tie a stamp or a promo to the set it belongs with.
+ */
+export type CollectWhat = 'set' | 'series' | 'species' | 'line' | 'dex';
+export type CollectLevel = 'complete' | 'master';
+
+export const COLLECT_WHAT: readonly { id: CollectWhat; label: string; blurb: string }[] = [
+  { id: 'set', label: 'A set', blurb: 'Every card in one set, in number order.' },
+  { id: 'series', label: 'A series', blurb: 'Every set in one series, oldest set first.' },
+  { id: 'species', label: 'Pokémon', blurb: 'Every card of one or more Pokémon, oldest first.' },
+  { id: 'line', label: 'Evolution line', blurb: 'Every card of a Pokémon and its family, era by era.' },
+  { id: 'dex', label: 'Living Pokédex', blurb: 'One card for each of the 1025 Pokémon.' },
+];
+
+export const COLLECT_LEVELS: readonly { id: CollectLevel; label: string; blurb: string }[] = [
+  { id: 'complete', label: 'Complete', blurb: 'One of each card, secret rares included.' },
+  { id: 'master', label: 'Master', blurb: 'Every print of each card: reverse holo, holo and non-holo, 1st Edition and Unlimited, Poké Ball and Master Ball patterns.' },
+];
+
+/** The living Pokédex is one card per Pokémon already: there is nothing more to complete. */
+export const levelApplies = (what: CollectWhat): boolean => what !== 'dex';
+export const whatOf = (kind: CollectorKind): CollectWhat =>
+  kind === 'complete' || kind === 'master' ? 'set' : kind === 'series' || kind === 'species' || kind === 'line' ? kind : 'dex';
+export const kindOf = (what: CollectWhat, level: CollectLevel): CollectorKind => (what === 'set' ? (level === 'master' ? 'master' : 'complete') : what);
+
+/** A Poké Ball or Master Ball pattern print: its own catalogue entry, a print of another card. */
+export const isPatternPrint = (name: string): boolean => /\((Pok[eé]|Master) Ball Pattern\)/i.test(name);
+
+/** The order a card's prints take, the plain print first and the reverse holo last. */
+export const VARIANT_ORDER: readonly string[] = ['Normal', 'Holofoil', '1st Edition', '1st Edition Holofoil', 'Unlimited', 'Unlimited Holofoil', 'Reverse Holofoil'];
+const SHORT: Record<string, string> = {
+  Normal: 'Non-holo', Holofoil: 'Holo', 'Reverse Holofoil': 'Reverse', '1st Edition': '1st Ed.', Unlimited: 'Unlimited',
+  '1st Edition Holofoil': '1st Ed. holo', 'Unlimited Holofoil': 'Unl. holo',
+};
+/** What a pocket's print reads on a small pocket. */
+export const variantShort = (finish: string): string => SHORT[finish] ?? finish;
+
+export const sortedVariants = (vs: Iterable<string> | undefined): string[] =>
+  [...new Set(vs ?? [])].sort((a, b) => (VARIANT_ORDER.indexOf(a) + 99) % 99 - (VARIANT_ORDER.indexOf(b) + 99) % 99 || a.localeCompare(b));
+
+/**
+ * A result at a depth. COMPLETE drops the pattern prints (a print of another card, so a master-set
+ * pocket). MASTER gives each print of a card its own pocket, the card's prints in VARIANT_ORDER, a
+ * card printed one way keeps one pocket with no print named; `after` keeps the numbered run whole
+ * and puts every extra print (and the pattern cards) after it, `beside` keeps each print by its card.
+ * Cameo pockets keep their place, beside. Run it after sorting and filtering: it never reorders cards.
+ */
+export function atLevel(
+  result: CollectorResult,
+  level: CollectLevel,
+  opts: { isPattern: (cardId: string) => boolean; variantsOf: (cardId: string) => Iterable<string> | undefined; order?: 'after' | 'beside' },
+): CollectorResult {
+  if (level === 'complete') return { ...result, pockets: result.pockets.filter((p) => p.cameo || !opts.isPattern(p.cardId)) };
+  const after = opts.order === 'after';
+  const head: CollectorPocket[] = [];
+  const tail: CollectorPocket[] = [];
+  for (const p of result.pockets) {
+    const vs = sortedVariants(opts.variantsOf(p.cardId));
+    const prints = vs.length < 2 ? [p] : vs.map((v) => ({ ...p, finish: v }));
+    if (after && !p.cameo && opts.isPattern(p.cardId)) { tail.push(...prints); continue; }
+    head.push(prints[0]);
+    (after && !p.cameo ? tail : head).push(...prints.slice(1));
+  }
+  return { ...result, pockets: [...head, ...tail] };
+}
+
+/** The pockets a result would take at each depth, for the counts beside the choice. */
+export function levelCounts(result: CollectorResult, opts: Parameters<typeof atLevel>[2]): Record<CollectLevel, number> {
+  return { complete: atLevel(result, 'complete', opts).pockets.length, master: atLevel(result, 'master', opts).pockets.length };
+}
+
+/** A series: each of its sets' complete run, oldest set first (a set with no date last). */
+export function seriesSet(sets: readonly { releaseDate: string; cards: readonly CollectorCard[] }[], opts: SetOptions = {}): CollectorResult {
+  const ordered = sets.slice().sort((a, b) => (a.releaseDate || '9999').localeCompare(b.releaseDate || '9999'));
+  return { pockets: ordered.flatMap((s) => completeSet(s.cards, opts).pockets), missing: [] };
 }

@@ -13,7 +13,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CatalogCard } from 'tcgscan-browse';
 
 import { FontSize, Palette, Radius, Weight } from '@/constants/theme';
-import type { CollectorPocket } from '@/data/collectorBinders';
+import { type CollectorPocket, variantShort } from '@/data/collectorBinders';
 import { cardThumbUrl } from '@/lib/catalogConfig';
 import { formatUsd } from '@/lib/prices';
 
@@ -31,13 +31,13 @@ export function SetBuildView({
   /** The signed-in collector's cards; null when nobody is signed in (everything reads missing). */
   owned: ReadonlySet<string> | null;
   /** Market price in dollars, or undefined when unknown. */
-  priceOf: (id: string) => number | undefined;
+  priceOf: (id: string, finish?: string) => number | undefined;
   width: number;
 }) {
   const [allPages, setAllPages] = useState(false);
   const have = owned ? pockets.filter((p) => owned.has(p.cardId)).length : 0;
   const missing = pockets.filter((p) => !owned?.has(p.cardId));
-  const priced = missing.map((p) => priceOf(p.cardId)).filter((v): v is number => typeof v === 'number' && v > 0);
+  const priced = missing.map((p) => priceOf(p.cardId, p.finish)).filter((v): v is number => typeof v === 'number' && v > 0);
   const toFinish = priced.reduce((a, b) => a + b, 0);
   const pct = pockets.length ? Math.round((have / pockets.length) * 100) : 0;
 
@@ -68,7 +68,7 @@ export function SetBuildView({
                   {pg.slice(r * 3, r * 3 + 3).map((p, k) => {
                     const c = cardOf(p.cardId);
                     const own = !!owned?.has(p.cardId);
-                    const price = priceOf(p.cardId);
+                    const price = priceOf(p.cardId, p.finish);
                     return (
                       <View key={`${p.cardId}-${k}`} style={[styles.pocket, { width: cell, height: Math.round(cell * 1.396) }, !own && styles.pocketMissing]}>
                         {own ? (
@@ -78,7 +78,7 @@ export function SetBuildView({
                             <Text style={styles.num}>#{c?.number?.split('/')[0] || '?'}</Text>
                             <Text style={styles.name} numberOfLines={2}>
                               {c?.name ?? 'Card'}
-                              {p.finish ? ' (reverse)' : ''}
+                              {p.finish ? ` (${variantShort(p.finish)})` : ''}
                             </Text>
                             {typeof price === 'number' && price > 0 ? <Text style={styles.price}>{formatUsd(price)}</Text> : null}
                           </View>

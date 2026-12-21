@@ -30,11 +30,14 @@ test('a cameo search is one slug, as the tags are', () => {
 
 test('the page button link reads as kind, name, language and cameos', () => {
   assert.deepEqual(parseCollectPrefill({ kind: 'species', pokemon: 'pikachu', lang: 'both', cameos: '1' }), {
-    kind: 'species', subjects: ['Pikachu'], lang: 'both', cameos: true,
+    kind: 'species', subjects: ['Pikachu'], lang: 'both', cameos: true, level: 'complete',
   });
   assert.deepEqual(parseCollectPrefill({ kind: 'line', pokemon: 'chimchar,turtwig', lang: 'ja' }), {
-    kind: 'line', subjects: ['Chimchar', 'Turtwig'], lang: 'ja', cameos: false,
+    kind: 'line', subjects: ['Chimchar', 'Turtwig'], lang: 'ja', cameos: false, level: 'complete',
   });
+  // MIC-095: `level=master` asks for every print; the links already out there read as complete.
+  assert.equal(parseCollectPrefill({ kind: 'species', pokemon: 'turtwig', level: 'master' })?.level, 'master');
+  assert.equal(parseCollectPrefill({ kind: 'species', pokemon: 'turtwig', level: 'grand' })?.level, 'complete');
 });
 
 test('unknown names and repeats drop out, order is kept, and twelve is the most', () => {
@@ -52,7 +55,7 @@ test('nothing usable leaves the page as it opens today', () => {
 });
 
 test('a kind with no Pokémon opens that kind, ready for a name', () => {
-  assert.deepEqual(parseCollectPrefill({ kind: 'species' }), { kind: 'species', subjects: [], lang: null, cameos: false });
+  assert.deepEqual(parseCollectPrefill({ kind: 'species' }), { kind: 'species', subjects: [], lang: null, cameos: false, level: 'complete' });
 });
 
 test('an unreadable language or cameo flag keeps the default', () => {

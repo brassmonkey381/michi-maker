@@ -16,10 +16,12 @@ export type CollectPrefill = {
   /** null when the link names no language: the page keeps its own default. */
   lang: CollectorLanguage | null;
   cameos: boolean;
+  /** MIC-095: `level=master` asks for every print; anything else is complete, as links always were. */
+  level: 'complete' | 'master';
 };
 
 type Param = string | string[] | undefined;
-export type CollectParams = { kind?: Param; pokemon?: Param; lang?: Param; cameos?: Param };
+export type CollectParams = { kind?: Param; pokemon?: Param; lang?: Param; cameos?: Param; level?: Param };
 
 /** The slug a species has in /pokemon/<slug>: lowercase ascii kebab, the Nidorans by -f and -m. */
 export function pokemonSlug(name: string): string {
@@ -50,5 +52,5 @@ export function parseCollectPrefill(params: CollectParams): CollectPrefill | nul
   const subjects = [...new Set(names)].slice(0, MAX_SUBJECTS);
   if (!subjects.length && slugs.some((s) => s.trim())) return null;
   const lang = first(params.lang).trim().toLowerCase();
-  return { kind, subjects, lang: lang === 'en' || lang === 'ja' || lang === 'both' ? lang : null, cameos: first(params.cameos) === '1' };
+  return { kind, subjects, lang: lang === 'en' || lang === 'ja' || lang === 'both' ? lang : null, cameos: first(params.cameos) === '1', level: first(params.level).trim().toLowerCase() === 'master' ? 'master' : 'complete' };
 }

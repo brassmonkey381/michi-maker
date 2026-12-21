@@ -36,6 +36,7 @@ import { ThemedText } from '@/components/themed-text';
 import { BottomTabInset, Breakpoints, FontSize, MaxContentWidthDoc, MaxContentWidthWide, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { type DemoBinder, type DemoPage, type DemoSlot, uuidv4 } from '@/data/binderTypes';
 import {
+  atLevel, COLLECT_LEVELS, COLLECT_WHAT, type CollectLevel, isPatternPrint, kindOf, levelApplies, levelCounts, seriesSet, whatOf,
   COLLECTOR_KINDS, type CollectorFilters, type CollectorKind, type CollectorLanguage, type CollectorPocket, type CollectorResult,
   type CollectorSort, type CollectorSortKey, completeSet, DEFAULT_DIR, evolutionFamilies, evolutionLineSet, type FacetKey, groupPageSlices, joinGroups, subjectGroups, subjectsTitle, FACETS, facetOptions, filterPockets, matchSets,
   characterIndex, characterSet, facetsFor, hasMichiLayouts, heroOnlyLabel, inLanguage, isPokemonCard, kindsFor, livingCatalogue, livingDex, masterSet, michiPages, naturalSortKey, NO_FILTERS, pagesNeeded, searchCharacters, searchSpecies, sortChangesOrder, sortKeysFor, sortPockets, speciesCounts, speciesSet, withCameos,
@@ -134,8 +135,8 @@ const LANGS = [
   { id: 'both', label: 'EN + JP', blurb: 'Both languages.' },
 ] as const;
 const REVERSE = [
-  { id: 'after', label: 'Reverse holos after', blurb: 'The run first, then every reverse holo.' },
-  { id: 'beside', label: 'Reverse holos beside', blurb: 'Each reverse holo next to its card.' },
+  { id: 'after', label: 'Extra prints after', blurb: 'The run first, then every extra print.' },
+  { id: 'beside', label: 'Extra prints beside', blurb: 'Each print next to its card.' },
 ] as const;
 
 /** Thumbnails shown before "Show all". Two rows of nine on a wide screen. */
@@ -197,6 +198,9 @@ export default function CollectScreen() {
   const catalog = secondary ? otherGameCatalog(game) : pokemonCatalog;
 
   const [kind, setKind] = useState<CollectorKind>('complete');
+  // MIC-095: how complete, apart from what to collect. Applies to every Pokémon subject but the dex.
+  const [level, setLevel] = useState<CollectLevel>('complete');
+  const [seriesId, setSeriesId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [set, setSet] = useState<CatalogSet | null>(null);
   // MIC-091: several Pokémon (or characters) in one binder, as removable chips. The first is
@@ -248,8 +252,8 @@ export default function CollectScreen() {
   // MIC-093: `/collect?kind=species&pokemon=<slug>&lang=both&cameos=1` (the button on each
   // /pokemon/<slug> page) opens already filled in. Applied once per link, whenever the params
   // turn up (they can be empty on the first render), so nothing tapped afterwards is undone. No link: no change.
-  const params = useLocalSearchParams<{ kind?: string; pokemon?: string; lang?: string; cameos?: string }>();
-  const linkKey = params.pokemon || params.kind ? [params.kind, params.pokemon, params.lang, params.cameos].join('|') : '';
+  const params = useLocalSearchParams<{ kind?: string; pokemon?: string; lang?: string; cameos?: string; level?: string }>();
+  const linkKey = params.pokemon || params.kind ? [params.kind, params.pokemon, params.lang, params.cameos, params.level].join('|') : '';
   const [linkApplied, setLinkApplied] = useState('');
   if (linkKey && linkKey !== linkApplied) {
     setLinkApplied(linkKey);
@@ -262,6 +266,7 @@ export default function CollectScreen() {
       setSubjects(link.subjects);
       if (link.lang) setLang(link.lang);
       setCameos(link.cameos);
+      setLevel(link.level);
       setFilters(NO_FILTERS);
       setSort({ key: naturalSortKey(link.kind), dir: DEFAULT_DIR[naturalSortKey(link.kind)] });
     }
@@ -292,11 +297,21 @@ export default function CollectScreen() {
 
   // The sets this game offers in this language, newest first. The matcher, the newest-sets
   // suggestions and the placeholder all read it.
-  const setsHere = useMemo(() => (catalog && needs === 'set' ? inLanguage(catalog.allSets(), lang) : []), [catalog, needs, lang]);
+  const setsHere = useMemo(() => (catalog && (needs === 'set' || needs === 'series') ? inLanguage(catalog.allSets(), lang) : []), [catalog, needs, lang]);
+  // MIC-095: the series this language has, newest first (the order the sets come in).
+  const seriesHere = useMemo(() => {
+    if (needs !== 'series' || !catalog) return [];
+    const seen = new Map<string, { id: string; label: string }>();
+    for (const s of setsHere) if (s.seriesId && !seen.has(s.seriesId)) seen.set(s.seriesId, { id: s.seriesId, label: catalog.getSeries(s.seriesId)?.name ?? s.seriesId });
+    // The promo bucket is every promo ever printed (8,050 cards), not a series to start on: it goes last.
+    const all = [...seen.values()];
+    return [...all.filter((x) => !/promo/i.test(x.label)), ...all.filter((x) => /promo/i.test(x.label))];
+  }, [needs, catalog, setsHere]);
+  const seriesPick = seriesId && seriesHere.some((x) => x.id === seriesId) ? seriesId : seriesHere[0]?.id ?? null;
   const setHits = useMemo(() => matchSets(setsHere, query), [setsHere, query]);
   // With nothing typed yet, the newest sets are the help: a reader who does not know the codes
   // sees what is here and taps one.
-  const suggested = useMemo(() => (query.trim().length < 2 ? setsHere.slice(0, 6) : []), [setsHere, query]);
+  const suggested = useMemo(() => (needs === 'set' && query.trim().length < 2 ? setsHere.slice(0, 6) : []), [needs, setsHere, query]);
   const noSetMatch = needs === 'set' && !!catalog && query.trim().length >= 2 && setHits.length === 0;
   const exampleSet = setsHere[0];
   // Characters for the other games come from the loaded catalogue itself, most-printed first.
@@ -310,7 +325,9 @@ export default function CollectScreen() {
   // when first asked for, into state from the promise's callback; everything else is the
   // catalogue alone and is derived below.
   const [priced, setPriced] = useState<PriceSummary | null>(null);
-  const wantPrices = kind === 'master' || sort.key === 'value' || (SET_BUILD && kind === 'complete' && !!set)
+  // MIC-095: a Pokémon binder's level reads the prints from the price summary.
+  const levelOn = game === 'pokemon' && levelApplies(whatOf(kind));
+  const wantPrices = kind === 'master' || (levelOn && level === 'master') || sort.key === 'value' || (SET_BUILD && kind === 'complete' && !!set)
     // The M4 preview prices every pocket it draws, once something is picked (Pokémon prices only).
     || (SET_PREVIEW && game === 'pokemon' && (kind === 'complete' ? !!set : kind === 'dex' || !!species));
   useEffect(() => {
@@ -374,12 +391,14 @@ export default function CollectScreen() {
     if (subjectKind) return groups ? joinGroups(groups) : null;
     const setOpts = { secrets, reverse };
     let r: CollectorResult | null = null;
+    // A master set is the complete run here; atLevel adds every print once it is sorted (MIC-095).
     if (kind === 'complete' && set) r = completeSet(catalog.listCards(set.id), setOpts);
-    else if (kind === 'master' && set) r = priced ? masterSet(catalog.listCards(set.id), (id) => !!priced[id]?.variants?.['Reverse Holofoil'], setOpts) : null;
+    else if (kind === 'master' && set) r = game === 'pokemon' ? completeSet(catalog.listCards(set.id), setOpts) : priced ? masterSet(catalog.listCards(set.id), (id) => !!priced[id]?.variants?.['Reverse Holofoil'], setOpts) : null;
+    else if (kind === 'series' && seriesPick) r = seriesSet(setsHere.filter((x) => x.seriesId === seriesPick).map((x) => ({ releaseDate: x.releaseDate, cards: catalog.listCards(x.id) })), setOpts);
     else if (kind === 'dex') r = livingDex(allCards, dexPick);
     else if (kind === 'everything') r = livingCatalogue(allCards, dexPick);
     return r;
-  }, [catalog, allCards, kind, set, dexPick, priced, secrets, reverse, subjectKind, groups]);
+  }, [catalog, allCards, kind, set, dexPick, priced, secrets, reverse, subjectKind, groups, game, seriesPick, setsHere]);
   const filterCtx = useMemo(() => ({
     seriesOf: (setId: string) => catalog?.getSet(setId)?.seriesId ?? '',
     ownedIds,
@@ -388,32 +407,44 @@ export default function CollectScreen() {
       facet === 'series' ? catalog?.getSeries(id)?.name ?? id : facet === 'sets' ? catalog?.getSet(id)?.name ?? id : id || 'Unknown',
   }), [catalog, ownedIds, game]);
   const facets = useMemo(() => (unfiltered && catalog ? facetOptions(unfiltered, (id) => catalog.getCard(id), filterCtx) : null), [unfiltered, catalog, filterCtx]);
-  const { result, groupSizes } = useMemo<{ result: CollectorResult | null; groupSizes: number[] | null }>(() => {
-    if (!unfiltered || !catalog) return { result: null, groupSizes: null };
+  const { result, groupSizes, counts } = useMemo<{ result: CollectorResult | null; groupSizes: number[] | null; counts: Record<CollectLevel, number> | null }>(() => {
+    if (!unfiltered || !catalog) return { result: null, groupSizes: null, counts: null };
     const cardOf = (id: string) => catalog.getCard(id);
     const valueOf = (id: string) => priced?.[id]?.cur ?? 0;
+    // MIC-095: the depth goes on last, after filters and the sort, so each print stays by its card
+    // (or the extra prints follow the run). Master waits for the price summary, which knows the prints.
+    const lvOpts = { isPattern: (id: string) => isPatternPrint(cardOf(id)?.name ?? ''), variantsOf: (id: string) => Object.keys(priced?.[id]?.variants ?? {}), order: reverse };
+    const masterWaits = levelOn && level === 'master' && !priced;
+    const lv = (r: CollectorResult) => (levelOn ? atLevel(r, level, lvOpts) : r);
+    const countOf = (rs: CollectorResult[]) => (levelOn && priced ? rs.map((r) => levelCounts(r, lvOpts)).reduce((a, b) => ({ complete: a.complete + b.complete, master: a.master + b.master })) : null);
     // MIC-091: a section per name, each filtered and sorted on its own.
     if (split && groups) {
-      const parts = groups.map((g) => sortPockets(filterPockets(g.result, cardOf, filters, filterCtx), cardOf, sort, valueOf));
-      return { result: { pockets: parts.flatMap((p) => p.pockets), missing: [] }, groupSizes: parts.map((p) => p.pockets.length) };
+      const sorted = groups.map((g) => sortPockets(filterPockets(g.result, cardOf, filters, filterCtx), cardOf, sort, valueOf));
+      if (masterWaits) return { result: null, groupSizes: null, counts: null };
+      const parts = sorted.map(lv);
+      return { result: { pockets: parts.flatMap((p) => p.pockets), missing: [] }, groupSizes: parts.map((p) => p.pockets.length), counts: countOf(sorted) };
     }
     let r = filterPockets(unfiltered, cardOf, filters, filterCtx);
     // A Pokémon or line is always sorted (its result has no order of its own); a set or the dex
     // only when the sort leaves its natural order, so a master set's reverse run stays put.
     if (subjectKind || sortChangesOrder(kind, sort)) r = sortPockets(r, cardOf, sort, valueOf);
-    return { result: r, groupSizes: null };
-  }, [unfiltered, catalog, filters, filterCtx, kind, sort, priced, split, groups, subjectKind]);
+    if (masterWaits) return { result: null, groupSizes: null, counts: null };
+    return { result: lv(r), groupSizes: null, counts: countOf([r]) };
+  }, [unfiltered, catalog, filters, filterCtx, kind, sort, priced, split, groups, subjectKind, levelOn, level, reverse]);
   const perSpecies = useMemo(() => (result && catalog && (kind === 'line' || (kind === 'species' && subjects.length > 1)) ? speciesCounts(result, (id) => catalog.getCard(id)) : []), [result, catalog, kind, subjects.length]);
 
-  const title = kind === 'dex'
+  const baseTitle = kind === 'dex'
     ? 'Living Pokédex'
     : kind === 'everything' ? `${gameLabel(game)}: one of everything`
     : kind === 'complete' && set ? `${set.name}: complete set`
       : kind === 'master' && set ? `${set.name}: master set`
+      : kind === 'series' && seriesPick ? `${catalog?.getSeries(seriesPick)?.name ?? seriesPick} series${levelOn && level === 'master' ? ': master set' : ''}`
         : subjects.length > 1 ? (kind === 'line' ? `${subjectsTitle(subjects)} lines` : subjectsTitle(subjects))
         : (kind === 'species' || kind === 'character') && species ? `Every ${species}`
           : kind === 'line' && species ? `${species} evolution line`
             : '';
+  // MIC-095: a Pokémon binder says when it holds every print.
+  const title = subjectKind && baseTitle && levelOn && level === 'master' ? `${baseTitle}, every print` : baseTitle;
   // The michi layouts seat five to seven cards a page, so the count comes from a dry build with
   // the same seed the real build uses.
   const seed = `${title}:${result?.pockets.length ?? 0}`;
@@ -627,6 +658,11 @@ export default function CollectScreen() {
   };
   // MIC-091: One Pokémon and Evolution line take the same names, so switching between them keeps
   // the chips (that switch is the "include evolution lines" choice).
+  const pickLevel = (l: CollectLevel) => {
+    setLevel(l);
+    // A set keeps its pick: only its depth changes.
+    if (kind === 'complete' || kind === 'master') setKind(kindOf('set', l));
+  };
   const pickKind = (k: CollectorKind) => { const keep = needs === 'pokemon' && COLLECTOR_KINDS.find((x) => x.id === k)?.needs === 'pokemon'; setKind(k); setQuery(''); setSet(null); if (!keep) setSpecies(null); setNote(null); setFilters(NO_FILTERS); setOpenFacet(null); setSort({ key: naturalSortKey(k), dir: DEFAULT_DIR[naturalSortKey(k)] }); };
   // Blocks both layouts share (the M4 steps layout and today's).
   const askInputEl = (
@@ -962,6 +998,9 @@ export default function CollectScreen() {
     // (under the steps on a narrow screen). Every handler, gate and build is today's.
     const twoCol = width >= 1000;
     const kindOpts = kindOptionsFor(game);
+    // MIC-095: on Pokémon the first choice is the subject alone; the set's depth moved to its own step.
+    const whatOpts = game === 'pokemon' ? COLLECT_WHAT.map((w) => ({ id: kindOf(w.id, level), label: w.label, blurb: w.blurb })) : kindOpts;
+    const levelOpts = COLLECT_LEVELS.map((l) => ({ id: l.id, label: counts ? `${l.label} · ${counts[l.id].toLocaleString('en-US')}` : l.label }));
     const kindLabel = kindOpts.find((k) => k.id === kind)?.label ?? '';
     const perRow = leftW >= 440 ? 5 : 3;
     const tileWidth = leftW ? Math.max(80, Math.floor((leftW - Spacing.two * (perRow - 1)) / perRow)) : 88;
@@ -977,7 +1016,7 @@ export default function CollectScreen() {
       : result
         ? 'Nothing matched. Try another name.'
         : needs === 'set' ? 'Pick a set and its pockets fill in here.' : 'Pick a name and its pockets fill in here.';
-    const stepThree = needs === 'set' ? 'Set' : needs === 'pokemon' ? 'Pokémon' : needs === 'character' ? kindLabel.replace(/^One /, '') : 'Which print';
+    const stepThree = needs === 'set' ? 'Set' : needs === 'series' ? 'Series' : needs === 'pokemon' ? 'Pokémon' : needs === 'character' ? kindLabel.replace(/^One /, '') : 'Which print';
     // THE GATE, ON THE BUTTON: a guest whose catalogue never loads gets today's note when they
     // press it; everyone else goes through makeBinder's own gates unchanged.
     const pressBuild = () => {
@@ -1012,15 +1051,19 @@ export default function CollectScreen() {
             ) : null}
 
             <View>
-              <StepHead n={step(2)}>What kind of binder</StepHead>
-              <KindTiles options={kindOpts} value={kind} onChange={pickKind} tileWidth={tileWidth} />
-              <ThemedText type="small" themeColor="textSecondary" style={styles.m4Hint}>{kindOpts.find((k) => k.id === kind)?.blurb}</ThemedText>
+              <StepHead n={step(2)}>{game === 'pokemon' ? 'What to collect' : 'What kind of binder'}</StepHead>
+              <KindTiles options={whatOpts} value={kind} onChange={pickKind} tileWidth={tileWidth} />
+              <ThemedText type="small" themeColor="textSecondary" style={styles.m4Hint} testID="collect-what-blurb">{whatOpts.find((k) => k.id === kind)?.blurb}</ThemedText>
             </View>
 
             <View style={styles.m4Step}>
               <StepHead n={step(3)}>{stepThree}</StepHead>
               {needs === 'none' ? (
                 <Seg tall options={DEX_PICKS} value={dexPick} onChange={setDexPick} />
+              ) : needs === 'series' ? (
+                seriesHere.length && seriesPick ? (
+                  <DropdownSelect label="Series" caption={false} value={seriesPick} options={seriesHere} onChange={setSeriesId} testID="collect-series" minWidth={240} />
+                ) : null
               ) : needs === 'set' && set ? (
                 <Pressable onPress={() => { setSet(null); setQuery(''); setNote(null); }} style={styles.m4Field} accessibilityRole="button" accessibilityLabel={`${set.name}, ${set.cardCount} cards. Tap to pick another set.`} testID="collect-set-picked">
                   <View style={styles.m4Pill}><ThemedText type="smallBold" style={styles.m4PillText} numberOfLines={1}>{`${set.name} · ${set.code}`}</ThemedText></View>
@@ -1041,13 +1084,13 @@ export default function CollectScreen() {
               {pokemonPagesEl}
               <View style={styles.m4Options}>
                 {!secondary ? <Seg tall options={LANGS} value={lang} onChange={(l) => { setLang(l); setSet(null); if (needs === 'set') setQuery(''); }} /> : null}
-                {needs === 'set' && !secondary ? (
+                {(needs === 'set' || needs === 'series') && !secondary ? (
                   <View style={styles.m4Check}>
                     <Check on={secrets} onPress={() => setSecrets((v) => !v)} testID="collect-secrets">Secret rares</Check>
                   </View>
                 ) : null}
               </View>
-              {kind === 'master' ? <Seg tall options={REVERSE} value={reverse} onChange={setReverse} /> : null}
+              {kind === 'master' && game !== 'pokemon' ? <Seg tall options={REVERSE} value={reverse} onChange={setReverse} /> : null}
               {needs === 'pokemon' ? (
                 <Check on={cameos} onPress={() => setCameos((v) => !v)} testID="collect-cameos">Add cameo cards: this Pokémon inside other cards.</Check>
               ) : null}
@@ -1064,9 +1107,18 @@ export default function CollectScreen() {
               {busy ? <ActivityIndicator style={styles.loading} /> : null}
             </View>
 
+            {levelOn ? (
+              <View style={styles.m4Step} testID="collect-level">
+                <StepHead n={step(4)}>How complete</StepHead>
+                <Seg tall options={levelOpts} value={level} onChange={pickLevel} />
+                <ThemedText type="small" themeColor="textSecondary" testID="collect-level-blurb">{COLLECT_LEVELS.find((l) => l.id === level)?.blurb}</ThemedText>
+                {level === 'master' ? <Seg tall options={REVERSE} value={reverse} onChange={setReverse} /> : null}
+              </View>
+            ) : null}
+
             {result && result.pockets.length ? (
               <View style={styles.m4Step}>
-                <StepHead n={step(4)}>Pages</StepHead>
+                <StepHead n={step(levelOn ? 5 : 4)}>Pages</StepHead>
                 {pagesControlEl}
               </View>
             ) : null}
@@ -1102,7 +1154,7 @@ export default function CollectScreen() {
               shape={shape}
               cardOf={(id) => catalog?.getCard(id)}
               owned={isSignedIn ? ownedIds ?? null : null}
-              priceOf={(id) => priced?.[id]?.cur}
+              priceOf={(id, finish) => (finish ? priced?.[id]?.variants?.[finish] : undefined) ?? priced?.[id]?.cur}
               width={previewW || Math.min(width, 640)}
               empty={previewEmpty}
               busy={busy}
@@ -1188,7 +1240,7 @@ export default function CollectScreen() {
                   pockets={result.pockets}
                   cardOf={(id) => catalog.getCard(id)}
                   owned={ownedIds ?? null}
-                  priceOf={(id) => priced?.[id]?.cur}
+                  priceOf={(id, finish) => (finish ? priced?.[id]?.variants?.[finish] : undefined) ?? priced?.[id]?.cur}
                   width={Math.max(260, Math.min(width, 900) - 64)}
                 />
               ) : null}

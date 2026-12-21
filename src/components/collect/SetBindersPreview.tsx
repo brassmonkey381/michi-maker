@@ -16,7 +16,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CatalogCard } from 'tcgscan-browse';
 
 import { FontSize, Fonts, Palette, Radius, Spacing, Weight } from '@/constants/theme';
-import { groupPageSlices, type CollectorKind, type CollectorPocket } from '@/data/collectorBinders';
+import { groupPageSlices, type CollectorKind, type CollectorPocket, variantShort } from '@/data/collectorBinders';
 import { completionOf } from '@/data/completion';
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
 import { formatUsd } from '@/lib/prices';
@@ -52,6 +52,7 @@ const TILE_COLORS = { f: '#7aa6f7', g: '#f2c94c', r: '#e58aa0' } as const;
 const TILE_PATTERNS: Record<CollectorKind, string> = {
   complete: 'fffffffff',
   master: 'fgfgfgfgf',
+  series: 'ffffffggg',
   species: 'gggggg...',
   line: 'rrr......',
   dex: 'frgfrgfrg',
@@ -134,7 +135,8 @@ export function SetPreviewPanel({
   /** The signed-in collector's cards; null when nobody is signed in (everything reads missing). */
   owned: ReadonlySet<string> | null;
   /** Market price in dollars, or undefined when unknown. */
-  priceOf: (id: string) => number | undefined;
+  /** A pocket naming a print is priced as that print (MIC-095), else at the card's market price. */
+  priceOf: (id: string, finish?: string) => number | undefined;
   /** The panel's own width, measured by the page. */
   width: number;
   /** What the panel says while there is nothing to draw. */
@@ -166,7 +168,7 @@ export function SetPreviewPanel({
   const have = whole.have;
   const missing = list.filter((p) => !owned?.has(p.cardId));
   const toFinish = missing.reduce((sum, p) => {
-    const v = priceOf(p.cardId);
+    const v = priceOf(p.cardId, p.finish);
     return typeof v === 'number' && v > 0 ? sum + v : sum;
   }, 0);
   const pct = whole.pct;
@@ -207,12 +209,12 @@ export function SetPreviewPanel({
                 {pg.map((p, i) => {
                   const c = cardOf(p.cardId);
                   const own = !!owned?.has(p.cardId);
-                  const price = priceOf(p.cardId);
+                  const price = priceOf(p.cardId, p.finish);
                   return (
                     <View
                       key={`${p.cardId}-${i}`}
                       style={[styles.pocket, { width: cell, height: cellH }]}
-                      accessibilityLabel={`${pocketNumber(c)} ${c?.name ?? 'Card'}${p.finish ? ' (reverse)' : ''}, ${own ? 'owned' : 'not collected yet'}`}
+                      accessibilityLabel={`${pocketNumber(c)} ${c?.name ?? 'Card'}${p.finish ? ` (${variantShort(p.finish)})` : ''}, ${own ? 'owned' : 'not collected yet'}`}
                       testID={own ? 'collect-pocket-owned' : 'collect-pocket-missing'}>
                       {manifestReady ? (
                         <Image source={{ uri: cardThumbUrl(p.cardId, 245) }} style={StyleSheet.absoluteFill} contentFit="cover" />
@@ -227,7 +229,7 @@ export function SetPreviewPanel({
                           <View style={styles.fade} />
                           <View style={styles.missingText}>
                             <Text style={[styles.num, cell < 70 && styles.numSmall]} numberOfLines={1}>{pocketNumber(c)}</Text>
-                            {p.finish ? <Text style={styles.finish} numberOfLines={1}>Reverse</Text> : null}
+                            {p.finish ? <Text style={styles.finish} numberOfLines={1}>{variantShort(p.finish)}</Text> : null}
                           </View>
                           {typeof price === 'number' && price > 0 ? (
                             <View style={styles.pricePill}>

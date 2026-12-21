@@ -46,7 +46,10 @@ export function AddToBinderSheet({
   subtitle,
   sendAs,
   shell = MODAL_SHELL,
+  rowNote,
 }: {
+  /** MIC-091: a line added under each binder's own (e.g. "Adds 40, 2 already in it"). */
+  rowNote?: (binder: DemoBinder) => string;
   /**
    * Round 6 (32): sending a page. On the shell this draws a "Send as" Segmented (A copy / Move it)
    * in place of `accessory`; the old sheet keeps drawing `accessory`.
@@ -107,7 +110,7 @@ export function AddToBinderSheet({
               return {
                 key: b.id,
                 title: b.title,
-                detail: `${binderMetaLine(b.pages, b.pageCount)}${b.updatedAt ? ` · edited ${editedAgo(b.updatedAt)}` : ''}`,
+                detail: `${binderMetaLine(b.pages, b.pageCount)}${b.updatedAt ? ` · edited ${editedAgo(b.updatedAt)}` : ''}${rowNote ? ` · ${rowNote(b)}` : ''}`,
                 thumb: face ? (
                   <View style={styles.thumb}>
                     <BinderGrid page={face} width={34} pageStyle={b.pageStyle} outerEdge="right" />
@@ -163,6 +166,11 @@ export function AddToBinderSheet({
                 <ThemedText type="small" themeColor="textSecondary">
                   {binderMetaLine(binder.pages)}
                 </ThemedText>
+                {rowNote ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {rowNote(binder)}
+                  </ThemedText>
+                ) : null}
               </Pressable>
             ))}
             {binders.length === 0 ? (

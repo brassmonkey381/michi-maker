@@ -23,8 +23,8 @@ export type CollectorKind = 'complete' | 'master' | 'species' | 'line' | 'dex' |
 export const COLLECTOR_KINDS: readonly { id: CollectorKind; label: string; blurb: string; needs: 'set' | 'pokemon' | 'character' | 'none' }[] = [
   { id: 'complete', label: 'Complete set', blurb: 'Every card in a set, in number order.', needs: 'set' },
   { id: 'master', label: 'Master set', blurb: 'The complete set plus every reverse holo.', needs: 'set' },
-  { id: 'species', label: 'One Pokémon', blurb: 'Every card of one Pokémon, oldest first.', needs: 'pokemon' },
-  { id: 'line', label: 'Evolution line', blurb: 'Every card of a Pokémon and its family.', needs: 'pokemon' },
+  { id: 'species', label: 'Pokémon', blurb: 'Every card of a Pokémon, oldest first. Add more names for one binder of several.', needs: 'pokemon' },
+  { id: 'line', label: 'Evolution line', blurb: 'Every card of a Pokémon and its family. Add more names for several lines.', needs: 'pokemon' },
   { id: 'dex', label: 'Living Pokédex', blurb: 'One card for each of the 1025 Pokémon.', needs: 'none' },
   { id: 'character', label: 'One character', blurb: 'Every card of one character, oldest first.', needs: 'character' },
   { id: 'everything', label: 'One of everything', blurb: 'One card for every name in the game: characters, events, items, locations, in order of debut.', needs: 'none' },
@@ -370,7 +370,25 @@ const SUFFIXES = /(?:\s*(?:-?gx|-?ex|v-union|vmax|vstar|v|lv\.?\s*x|break|prism 
  * dex does not know, which is what keeps a "Pikachu" species binder free of Lt. Surge.
  */
 export function speciesOf(cardName: string): string {
-  let n = cardName.split(/\s*&\s*/)[0].trim();
+  return speciesOfPart(cardName.split(/\s*&\s*/)[0]);
+}
+
+/**
+ * EVERY species a card is a card of (MIC-091, owner 2026-12-17): a tag team ("Blastoise & Piplup
+ * GX", "Pikachu & Zekrom-GX") belongs to each Pokémon it names, in the order printed. A card of one
+ * Pokémon gives one; a trainer gives none. The first entry is always `speciesOf`.
+ */
+export function speciesAllOf(cardName: string): string[] {
+  const out: string[] = [];
+  for (const part of cardName.split(/\s*&\s*/)) {
+    const sp = speciesOfPart(part);
+    if (sp && !out.includes(sp)) out.push(sp);
+  }
+  return out;
+}
+
+function speciesOfPart(part: string): string {
+  let n = part.trim();
   n = n.replace(PREFIXES, '');
   // Peel suffixes until the name stops changing: "Charizard VMAX" → "Charizard"; "Pikachu V" → "Pikachu".
   for (let i = 0; i < 4; i += 1) {
@@ -449,9 +467,14 @@ export function sortPockets(
 /** How many pockets each species takes in a result, in first-seen order ("62 Charmander"). */
 export function speciesCounts(result: CollectorResult, cardOf: (id: string) => CollectorCard | undefined): { species: string; count: number }[] {
   const counts = new Map<string, number>();
-  for (const p of result.pockets) {
-    const c = cardOf(p.cardId);
-    const sp = c ? speciesOf(c.name) || 'Other' : 'Other';
+  // A tag team counts under the first species it names that some single card in the result is
+  // of, so "Blastoise & Piplup GX" in a Piplup binder reads as Piplup, not a stray "1 Blastoise".
+  const cards = result.pockets.map((p) => cardOf(p.cardId));
+  const present = new Set<string>();
+  for (const c of cards) { const all = c ? speciesAllOf(c.name) : []; if (all.length === 1) present.add(all[0]); }
+  for (const c of cards) {
+    const all = c ? speciesAllOf(c.name) : [];
+    const sp = all.find((x) => present.has(x)) ?? all[0] ?? 'Other';
     counts.set(sp, (counts.get(sp) ?? 0) + 1);
   }
   return [...counts.entries()].map(([species, count]) => ({ species, count }));
@@ -592,7 +615,7 @@ export function livingCatalogue(cards: Iterable<CollectorCard>, pick: 'newest' |
 export function speciesSet(cards: Iterable<CollectorCard>, species: string): CollectorResult {
   const want = speciesKey(species);
   const hits: CollectorCard[] = [];
-  for (const c of cards) if (standard(c) && speciesKey(speciesOf(c.name)) === want) hits.push(c);
+  for (const c of cards) if (standard(c) && speciesAllOf(c.name).some((sp) => speciesKey(sp) === want)) hits.push(c);
   hits.sort(byRelease);
   return { pockets: hits.map((c) => ({ cardId: c.id })), missing: [] };
 }
@@ -613,7 +636,12 @@ export function evolutionLineSet(cards: Iterable<CollectorCard>, species: string
     if (speciesKey(speciesOf(c.name)) === want && c.evolutionLine.length > line.length) line = c.evolutionLine;
   }
   const family = (line.length ? line.map(speciesKey) : familyFromEvolvesFrom(all, want));
-  const stageOf = (c: CollectorCard) => family.indexOf(speciesKey(speciesOf(c.name)));
+  // A tag team sits at the stage of the first family member it names ("Blastoise & Piplup GX"
+  // is in both the Squirtle and the Piplup line).
+  const stageOf = (c: CollectorCard) => {
+    for (const sp of speciesAllOf(c.name)) { const i = family.indexOf(speciesKey(sp)); if (i >= 0) return i; }
+    return -1;
+  };
   const hits = all.filter((c) => standard(c) && stageOf(c) >= 0);
   hits.sort((a, b) =>
     (a.releaseDate || '9999').localeCompare(b.releaseDate || '9999') || a.setId.localeCompare(b.setId) || stageOf(a) - stageOf(b) || byNumber(a, b));
@@ -795,4 +823,54 @@ export function searchSpecies(query: string, limit = 8): string[] {
     if (starts.length >= limit) break;
   }
   return [...starts, ...within].slice(0, limit);
+}
+
+/**
+ * SEVERAL SUBJECTS IN ONE BINDER (MIC-091, owner 2026-12-17: "a master set binder for chimchar,
+ * turtwig, and piplup, all in the same binder"). Each subject builds as it would alone (its own
+ * Pokémon, line or character, cameos included); a card a later subject shares with an earlier one
+ * (two lines that meet, a card of both) stays with the first and is skipped after. One subject
+ * is exactly the single build. A reverse holo is its own pocket, so it counts apart from its card.
+ */
+export interface SubjectGroup { subject: string; result: CollectorResult }
+export function subjectGroups(subjects: readonly string[], build: (subject: string) => CollectorResult): SubjectGroup[] {
+  const seen = new Set<string>();
+  return subjects.map((subject) => {
+    const r = build(subject);
+    const pockets = r.pockets.filter((p) => {
+      const k = `${p.cardId}|${p.finish ?? ''}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    return { subject, result: { pockets, missing: r.missing } };
+  });
+}
+
+/** The groups as one result, in subject order. */
+export function joinGroups(groups: readonly SubjectGroup[]): CollectorResult {
+  return { pockets: groups.flatMap((g) => g.result.pockets), missing: [] };
+}
+
+/** "Chimchar", "Chimchar & Turtwig", "Chimchar, Turtwig & Piplup". */
+export function subjectsTitle(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+}
+
+/**
+ * The pages a run of pockets takes when each group starts a new page: [start, end) index pairs
+ * into the pockets, a group's last page short when it does not fill. Without groups, plain
+ * `perPage` chunks. Empty groups take no page.
+ */
+export function groupPageSlices(total: number, perPage: number, groups?: readonly number[] | null): [number, number][] {
+  const per = Math.max(1, perPage);
+  const sizes = groups && groups.length ? groups : [total];
+  const out: [number, number][] = [];
+  let at = 0;
+  for (const n of sizes) {
+    for (let i = 0; i < n; i += per) out.push([at + i, at + Math.min(n, i + per)]);
+    at += n;
+  }
+  return out;
 }

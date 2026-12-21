@@ -1,5 +1,5 @@
 {
-  "buildCommand": "EXPO_PUBLIC_CHECKOUT_OPEN=1 EXPO_PUBLIC_TRIALS_OPEN=0 EXPO_PUBLIC_LIMITS_ENFORCED=1 expo export -p web && node scripts/inject-meta.mjs && node scripts/build-seo-data.mjs && node scripts/build-home.mjs && node scripts/build-set-pages.mjs",
+  "buildCommand": "EXPO_PUBLIC_CHECKOUT_OPEN=1 EXPO_PUBLIC_TRIALS_OPEN=0 EXPO_PUBLIC_LIMITS_ENFORCED=1 npm run build:web",
   "outputDirectory": "dist",
   "devCommand": "expo",
   "cleanUrls": true,
@@ -18,15 +18,14 @@
     "api/og-image-quick.js": {
       "maxDuration": 30
     },
+    "api/og-pokemon.js": {
+      "maxDuration": 30
+    },
     "api/page-binder.js": {
       "maxDuration": 15,
       "includeFiles": "dist/*.html"
     },
     "api/page-static.js": {
-      "maxDuration": 15,
-      "includeFiles": "dist/*.html"
-    },
-    "api/pokemon-preview.js": {
       "maxDuration": 15,
       "includeFiles": "dist/*.html"
     },
@@ -348,11 +347,7 @@
     },
     {
       "source": "/pokemon",
-      "destination": "/api/pokemon-preview"
-    },
-    {
-      "source": "/pokemon/:slug",
-      "destination": "/api/pokemon-preview?slug=:slug"
+      "destination": "/pokemon/index.html"
     },
     {
       "source": "/:path*",

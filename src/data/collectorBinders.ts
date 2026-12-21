@@ -359,10 +359,18 @@ export function dexNumber(species: string): number {
   return DEX_BY_KEY.get(speciesKey(species)) ?? 0;
 }
 
-// What a card name wears around the species: regional and form prefixes, owner prefixes
-// ("Team Rocket's", "Misty's"), and the mechanic suffixes. Stripped before the species lookup.
-const PREFIXES = /^(?:(?:alolan|galarian|hisuian|paldean|mega|m|dark|light|shining|radiant|shadow|crystal|origin forme|origin form|altered forme|single strike|rapid strike|fusion strike|ancient|future|terastal|tera|detective|surfing|flying|birthday|erika's|misty's|brock's|lt\. surge's|sabrina's|koga's|blaine's|giovanni's|rocket's|team rocket's|team magma's|team aqua's|team plasma's|team galactic's|n's|iono's|lillie's|hop's|marnie's|ethan's|lance's|cynthia's|steven's|arven's|lady's|[a-z]+'s)\s+)+/i;
-const SUFFIXES = /(?:\s*(?:-?gx|-?ex|v-union|vmax|vstar|v|lv\.?\s*x|break|prism star|◇|★|δ|star|legend|[a-z]+ forme?|\(.*?\)))+$/i;
+/** Items named after a Pokémon: the word right after the species says the card is not a card of it. */
+const ITEM_AFTER = /^(?:spirit link|doll|dex|phone|bike|cap|energy|fossil|tool|spray|candy|belt|team battle|of the seafoam)(?: |$)/;
+/** And the words before it: "Helix Fossil Omanyte" and "Old Amber Aerodactyl" are the fossils; "Drone Rotom" and "Ange Floette" are trainers. */
+const ITEM_BEFORE = /(?:^| )(?:fossil|old amber|drone|ange)$/;
+
+/** Spellings the catalogues carry that the dex does not know. */
+const MISSPELLED: Readonly<Record<string, string>> = { drowsee: 'Drowzee', exeggcutor: 'Exeggutor' };
+
+/** The longest species name is two words ("Iron Thorns"); three covers a split "Type : Null". */
+const MAX_WORDS = 3;
+
+const speciesMemo = new Map<string, readonly string[]>();
 
 /**
  * The species a card is a card OF: "Mega Charizard X ex" is Charizard, "Pikachu & Zekrom-GX" is
@@ -370,7 +378,7 @@ const SUFFIXES = /(?:\s*(?:-?gx|-?ex|v-union|vmax|vstar|v|lv\.?\s*x|break|prism 
  * dex does not know, which is what keeps a "Pikachu" species binder free of Lt. Surge.
  */
 export function speciesOf(cardName: string): string {
-  return speciesOfPart(cardName.split(/\s*&\s*/)[0]);
+  return speciesFound(cardName)[0] ?? '';
 }
 
 /**
@@ -379,38 +387,50 @@ export function speciesOf(cardName: string): string {
  * Pokémon gives one; a trainer gives none. The first entry is always `speciesOf`.
  */
 export function speciesAllOf(cardName: string): string[] {
+  return speciesFound(cardName).slice();
+}
+
+/**
+ * Whole words only (MIC-093). The old rule peeled known prefixes and suffixes off the name, which
+ * ate the end of real names (Toxap-ex, Oma-star, Smoli-v) and missed every form it had no word for
+ * (Teal Mask Ogerpon). Looking for the species among the name's own words needs neither list, and
+ * "Hypnotoxic Laser" is not Hypno.
+ */
+function speciesFound(cardName: string): readonly string[] {
+  const known = speciesMemo.get(cardName);
+  if (known) return known;
   const out: string[] = [];
-  for (const part of cardName.split(/\s*&\s*/)) {
+  const name = cardName
+    .replace(/nidoran[\s([-]*(?:♀|f(?:emale)?(?![a-z]))/gi, 'Nidoran♀ ')
+    .replace(/nidoran[\s([-]*(?:♂|m(?:ale)?(?![a-z]))/gi, 'Nidoran♂ ')
+    .replace(/[([].*?(?:[)\]]|$)/g, ' ') // "(Full Art)", "[Staff]", and a bracket never closed
+    .replace(/\s-\s.*$/, ''); // "Cyclizar - Darkrai Deck"
+  for (const part of name.split(/&|,|\/|\+|\sand\s/i)) {
     const sp = speciesOfPart(part);
     if (sp && !out.includes(sp)) out.push(sp);
   }
+  speciesMemo.set(cardName, out);
   return out;
 }
 
+/** The last species named in one part: "Pretend Gyarados Pikachu" is a Pikachu. */
 function speciesOfPart(part: string): string {
-  let n = part.trim();
-  n = n.replace(PREFIXES, '');
-  // Peel suffixes until the name stops changing: "Charizard VMAX" → "Charizard"; "Pikachu V" → "Pikachu".
-  for (let i = 0; i < 4; i += 1) {
-    const next = n.replace(SUFFIXES, '').trim();
-    if (next === n) break;
-    n = next;
+  // The apostrophe goes first, so an owner's or a Pokémon's possessive ("Pikachu's") is its own word.
+  const words = part.replace(/['’]/g, '').split(/[\s:_-]+/).map(speciesKey).filter(Boolean);
+  let found = '';
+  for (let i = 0; i < words.length; i += 1) {
+    for (let n = Math.min(MAX_WORDS, words.length - i); n > 0; n -= 1) {
+      const key = words.slice(i, i + n).join('');
+      const dex = DEX_BY_KEY.get(key);
+      const sp = dex ? POKEDEX[dex - 1] : MISSPELLED[key];
+      if (!sp) continue;
+      if (ITEM_AFTER.test(words.slice(i + n).join(' ')) || ITEM_BEFORE.test(words.slice(0, i).join(' '))) return '';
+      found = sp;
+      i += n - 1;
+      break;
+    }
   }
-  // "Charizard X" (a Mega form) and "Zygarde 10%": drop a trailing form token once.
-  const candidates = [n, n.replace(/\s+(?:x|y|z|\d+%|complete|10% forme|50% forme)$/i, '').trim()];
-  for (const c of candidates) {
-    const k = speciesKey(c);
-    if (DEX_BY_KEY.has(k)) return POKEDEX[DEX_BY_KEY.get(k)! - 1];
-  }
-  // Last resort: the longest species name the card name starts with ("Pikachu on the Ball").
-  const k = speciesKey(n);
-  let best = '';
-  for (const [key, dex] of DEX_BY_KEY) {
-    if (k.startsWith(key) && key.length > speciesKey(best).length) best = POKEDEX[dex - 1];
-  }
-  // A one-letter or two-letter "species" ("Mew" is fine, "Mu" would be a prefix accident): need
-  // the match to be the whole first word's worth.
-  return best && speciesKey(best).length >= 3 ? best : '';
+  return found;
 }
 
 /** Collector number as a sortable value: "065/102" → 65, "TG12/TG30" → 1000012, "" → last. */

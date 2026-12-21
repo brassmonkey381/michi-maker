@@ -427,3 +427,23 @@ export function withAlphaHex(hex: string, alpha: number): string {
   const a = Math.round(Math.min(1, Math.max(0, alpha)) * 255);
   return `${HEX.test(hex) ? hex : '#000000'}${a.toString(16).padStart(2, '0')}`;
 }
+
+/**
+ * WHAT A CLOSED GROUP SAYS (MIC-092: the panel is three one-line groups). `picture` is the preset's
+ * name when the picture is one of ours; any other picture is "Your picture".
+ */
+export function paperSummary(mat: MatStyle | undefined, picture?: string): string {
+  if (!mat?.picture) return mat?.paper ? mat.paper.toUpperCase() : 'Black';
+  return `${picture ?? 'Your picture'}, ${mat.spread === 'page' ? 'whole page' : 'each card'}`;
+}
+
+export function textSummary(mat: MatStyle | undefined): string {
+  const font = MAT_FONTS.find((f) => f.id === (mat?.font ?? 'serif'))!.label;
+  const name = mat?.name === 'clean' ? 'species only' : mat?.name === 'none' ? 'no name' : 'as printed';
+  return `${font}, ${name}`;
+}
+
+export function linesSummary(mat: MatStyle | undefined): string {
+  const moved = !!mat?.align?.rows || !!mat?.align?.dex;
+  return `${matFields(mat).length} of ${ALL_MAT_FIELDS.length}, ${moved ? 'own layout' : 'stock layout'}`;
+}

@@ -72,17 +72,23 @@ try {
   // The page bar's Art view popover: the page's own mat panel behind its pill.
   await page.locator('[data-testid="page-bar-artView"]').first().dispatchEvent('click');
   await wait(1500);
-  const toggle = page.locator('[data-testid="page-mat-toggle"]').first();
-  check('the Art view popover offers Mats on this page', (await toggle.count()) === 1);
-  await toggle.click({ timeout: 5000 }).catch(() => {});
-  await wait(1500);
-  check('the page mat panel opens with Paper, Ink, Name, Font and Lines', (await page.locator('[data-testid="page-mat"]').count()) === 1 && (await page.locator('[data-testid="page-mat-name"]').count()) === 1 && (await page.locator('[data-testid="page-mat-font"]').count()) === 1 && (await page.locator('[data-testid="page-mat-fields"]').count()) === 1);
+  // Three folding groups (MIC-092): Paper, Text and Lines, one open at a time.
+  const count = (id) => page.locator(`[data-testid="${id}"]`).count();
+  const tap = (id) => page.locator(`[data-testid="${id}"]`).first().click({ timeout: 5000 }).catch(() => {});
+  check('the Art view popover offers Paper, Text and Lines', (await count('page-mat-group-paper')) === 1 && (await count('page-mat-group-text')) === 1 && (await count('page-mat-group-lines')) === 1);
+  await tap('page-mat-group-text');
+  await wait(500);
+  check('Text opens on Ink, Name and Font', (await count('page-mat-ink')) === 1 && (await count('page-mat-name')) === 1 && (await count('page-mat-font')) === 1);
+  await tap('page-mat-group-lines');
+  await wait(500);
   const panelText = await page.locator('[data-testid="page-mat-fields"]').first().innerText().catch(() => '');
-  check('the Lines chips offer HP and Rarity and not No. and type', /\bHP\b/.test(panelText) && /Rarity/.test(panelText) && !/No\. and type/.test(panelText));
-  await page.locator('[data-testid="page-mat-picture"]').first().click({ timeout: 5000 }).catch(() => {});
+  check('Lines offers HP and Rarity and not No. and type', /\bHP\b/.test(panelText) && /Rarity/.test(panelText) && !/No\. and type/.test(panelText));
+  await tap('page-mat-group-paper');
+  await wait(500);
+  check('Fit is set to the whole page', /Whole page/.test(await page.locator('[data-testid="page-mat-spread"]').first().innerText().catch(() => '')));
+  await tap('page-mat-picture');
   await wait(1500);
-  check('the mat picture picker shows the artists shelf', (await page.locator('[data-testid="page-mat-artists"]').count()) >= 1);
-  check('the mat panel offers Across the page, and it is on', (await page.locator('[data-testid="page-mat-spread"]').count()) === 1 && /Across the page/.test(await page.locator('[data-testid="page-mat"]').first().innerText()));
+  check('the mat picture picker offers the artists shelf', (await count('page-mat-artists-open')) === 1);
   await page.screenshot({ path: `${OUT}/02-page-mat.png`, timeout: 120000, animations: 'disabled' });
   await page.keyboard.press('Escape');
   await wait(800);

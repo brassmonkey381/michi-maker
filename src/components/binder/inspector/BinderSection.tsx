@@ -26,7 +26,7 @@ import { askNameIdeas } from '@/lib/nameIdeas';
 
 /** MIC-034 auto names ('dev'): the fields lock on the first edit or Keep, and save debounced. */
 const AUTO_NAMES = flag('auto-names');
-import { MatPanel } from '@/components/binder/inspector/MatPanel';
+import { MAT_HELP, MatPanel } from '@/components/binder/inspector/MatPanel';
 import { REAL_PAGE_SIZES } from '@/data/binderPhysics';
 import type { BinderTrack, DemoBinder, DemoPage } from '@/data/binderTypes';
 import { BINDER_PRESETS, binderPreset } from '@/data/binderPresets';
@@ -347,6 +347,7 @@ export function BinderLook({
               testID="binder-mat"
             />
           </View>
+          <Text style={local.matHelp}>{MAT_HELP}</Text>
         </Group>
       ) : null}
       {/* ONE TRACK PER BINDER (owner, 2026-10-14). It plays from the first page to the last. */}
@@ -367,6 +368,7 @@ export function BinderLook({
 }
 
 const local = StyleSheet.create({
+  matHelp: { fontSize: 13, lineHeight: 18, color: Palette.muted },
   /** A PRO control seen from Free: all there, and visibly not yours yet. */
   locked: { opacity: 0.45 },
   presetChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 6 },

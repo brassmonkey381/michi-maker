@@ -38,6 +38,7 @@ export function ArtistShelf({
   value,
   onPick,
   title = 'From artists',
+  large = false,
   testID,
 }: {
   surface: ArtistSurface;
@@ -45,8 +46,11 @@ export function ArtistShelf({
   value?: string | null;
   onPick: (url: string, attribution: ArtAttribution, piece: ShelfPiece) => void;
   title?: string;
+  /** Labels and credit at the 13 px floor, as in the modal shell. */
+  large?: boolean;
   testID?: string;
 }) {
+  const big = MODAL_SHELL || large;
   const pieces = useArtistShelf(surface);
   const chosen = shelfPieceFor(pieces, value);
   const [width, setWidth] = useState(0);
@@ -66,10 +70,10 @@ export function ArtistShelf({
         testID={testID ? `${testID}-${p.id}` : undefined}
         style={[styles.tile, on && styles.tileOn]}>
         <Image source={{ uri: p.url }} style={styles.thumb} contentFit="cover" cachePolicy="memory-disk" transition={0} />
-        <Text style={[styles.label, MODAL_SHELL && styles.text13, on && styles.labelOn]} numberOfLines={1}>
+        <Text style={[styles.label, big && styles.text13, on && styles.labelOn]} numberOfLines={1}>
           {p.title}
         </Text>
-        <Text style={[styles.by, MODAL_SHELL && styles.text13]} numberOfLines={1}>
+        <Text style={[styles.by, big && styles.text13]} numberOfLines={1}>
           {artistLabel(p)}
         </Text>
       </Pressable>
@@ -78,7 +82,7 @@ export function ArtistShelf({
 
   return (
     <View style={styles.box} testID={testID} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-      <Text style={[styles.title, MODAL_SHELL && styles.titleV2]}>{title}</Text>
+      <Text style={[styles.title, big && styles.titleV2]}>{title}</Text>
       {width > 0 ? (
         <PagedCarousel
           key={pages.length}
@@ -94,7 +98,7 @@ export function ArtistShelf({
         />
       ) : null}
       {chosen ? (
-        <Text style={[styles.credit, MODAL_SHELL && styles.text13]} testID={testID ? `${testID}-credit` : undefined}>
+        <Text style={[styles.credit, big && styles.text13]} testID={testID ? `${testID}-credit` : undefined}>
           {chosen.title}, by {artistLabel(chosen)}
           {chosen.artistLink ? (
             <>

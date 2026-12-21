@@ -16,8 +16,8 @@ import { Image } from 'expo-image';
 import { useRef, useState, type Ref } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type View as ViewType } from 'react-native';
 
-import { PillButton, Seg, WearRow } from '@/components/binder/inspector/controls';
-import { MatPanel } from '@/components/binder/inspector/MatPanel';
+import { PillButton, WearRow } from '@/components/binder/inspector/controls';
+import { MAT_HELP, MatPanel } from '@/components/binder/inspector/MatPanel';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BinderSurface, FontSize, Palette, Radius, Shadows, Weight } from '@/constants/theme';
@@ -27,16 +27,19 @@ import { withMatStyle } from '@/data/matStyle';
 import { isImageRef, resolveWear } from '@/data/pageStyle';
 import { SELECT_GLYPH, SELECT_ON, SELECT_ON_TEXT, SELECT_WORD } from '@/constants/selectButton';
 import { useBinders } from '@/store/binders';
-import { Segmented } from '@/components/ui/modal/ModalParts';
+import { DropdownSelect, type DropdownOption } from '@/components/ui/DropdownSelect';
+import { InfoButton } from '@/components/ui/modal/ModalParts';
 import { ActionRows } from '@/components/ui/modal/parts/B';
 import { flag } from '@/lib/flags';
 
 /**
  * MIC-086 ('dev'): a bar of chips and a popover card, so it keeps its own container. The chips
- * grow to a 44 pt target (32 drawn plus the 6 pt hit slop each side) with 13 pt words, and the
- * art view picker is the shared Segmented.
+ * grow to a 44 pt target (32 drawn plus the 6 pt hit slop each side) with 13 pt words.
  */
 const MODAL_SHELL = flag('modal-shell');
+
+/** The dropdown's own list: the views, plus handing this page's mats back to the binder. */
+type ArtChoice = ArtViewSetting | 'inherit' | 'binder-mat';
 
 type Kind = 'background' | 'sleeve' | 'artBacking' | 'artView';
 
@@ -104,14 +107,27 @@ export function PageWearBar({
   const artViewLabel = ART_VIEWS.find((v) => v.id === shownView)?.label ?? 'Full card';
 
   const background = page.backgroundColor ?? BinderSurface.mat;
-  // The page's mat popover (matStyle.ts): folded under the view picker until asked for.
-  const [matOpen, setMatOpen] = useState(false);
-  // MIC-092 (owner, 2026-12-19): picking a view that has options (the art window's mats) keeps the
-  // panel open on them, so the next edit is right there. A view with nothing to set closes it.
-  const keepOpenFor = (id: ArtViewSetting | 'inherit') => {
-    const next = resolveArtView(id === 'inherit' ? null : id, binder.pageStyle?.artView) ?? 'card';
-    if (next === 'window') setMatOpen(true);
-    else setOpen(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  // One list: how the cards show, then, on a page with mats of its own, handing them back.
+  const artChoices: DropdownOption<ArtChoice>[] = PAGE_ART_VIEWS.map((v) => ({
+    id: v.id,
+    label: v.label,
+    hint: v.id === 'inherit' ? `${ART_VIEWS.find((o) => o.id === (binder.pageStyle?.artView ?? 'card'))?.label ?? 'Full card'}, set for every page` : undefined,
+  }));
+  if (shownView === 'window' && page.mat) artChoices.push({ id: 'binder-mat', label: 'Use binder\u2019s mats', hint: 'Drops this page\u2019s own paper, text and lines.' });
+  const pickArtView = (id: ArtChoice) => {
+    if (artViews?.locked) {
+      artViews.onLocked();
+      return;
+    }
+    if (id === 'binder-mat') {
+      store.updatePage(binder.id, page.id, { mat: null });
+      return;
+    }
+    store.updatePage(binder.id, page.id, { artView: id === 'inherit' ? null : id });
+    // MIC-092 (owner, 2026-12-19): picking a view that has options (the art window's mats) keeps
+    // the panel open on them, so the next edit is right there. A view with nothing to set closes it.
+    if ((resolveArtView(id === 'inherit' ? null : id, binder.pageStyle?.artView) ?? 'card') !== 'window') setOpen(null);
   };
   const sleeve = resolveWear(page.sleeve, binder.pageStyle?.sleeve);
   const backing = resolveWear(page.artBacking, binder.pageStyle?.artBacking);
@@ -220,17 +236,11 @@ export function PageWearBar({
             onLayout={(e) => setCardH(e.nativeEvent.layout.height)}
             testID="page-bar-card"
             style={[styles.card, { top: cardTop, left: cardLeft, width: cardW }]}>
-            <ThemedText type="smallBold" style={styles.cardTitle}>
-              {open.kind === 'background'
-                ? 'Background of this page'
-                : open.kind === 'sleeve'
-                  ? 'Sleeves on this page'
-                  : open.kind === 'artBacking'
-                    ? 'Art backing on this page'
-                    : artViews?.locked
-                      ? 'How this page shows its cards · PRO'
-                      : 'How this page shows its cards'}
-            </ThemedText>
+            {open.kind === 'artView' ? null : (
+              <ThemedText type="smallBold" style={styles.cardTitle}>
+                {open.kind === 'background' ? 'Background of this page' : open.kind === 'sleeve' ? 'Sleeves on this page' : 'Art backing on this page'}
+              </ThemedText>
+            )}
             {open.kind === 'background' ? (
               // THIS PAGE'S OWN BACKGROUND. The binder's Background in Settings paints every page
               // at once; this paints one, and "All pages" spreads it. A colour or a picture
@@ -263,85 +273,54 @@ export function PageWearBar({
               />
             ) : open.kind === 'artView' ? (
               // THE ART VIEW (data/artView.ts): the full card, the art window on a stock card, or
-              // the art edge to edge. The same picker as the page fields, where it also lives.
-              <View style={artViews?.locked ? styles.locked : undefined}>
-                {MODAL_SHELL ? (
-                  <Segmented
-                    options={PAGE_ART_VIEWS.map((v) => ({ value: v.id, label: v.label }))}
-                    value={artView}
-                    onChange={(id) => {
-                      if (artViews?.locked) {
-                        artViews.onLocked();
-                        return;
-                      }
-                      store.updatePage(binder.id, page.id, { artView: id === 'inherit' ? null : id });
-                      keepOpenFor(id);
-                    }}
-                    testID="page-art-view"
-                  />
-                ) : (
-                <Seg
-                  options={PAGE_ART_VIEWS}
-                  value={artView}
-                  onChange={(id) => {
-                    if (artViews?.locked) {
-                      artViews.onLocked();
-                      return;
-                    }
-                    store.updatePage(binder.id, page.id, { artView: id === 'inherit' ? null : id });
-                    keepOpenFor(id);
-                  }}
-                />
-                )}
-                <ThemedText type="small" themeColor="textSecondary" style={styles.blurb}>
-                  {artView === 'inherit'
-                    ? MODAL_SHELL
-                      ? `Binder\u2019s: ${artViewLabel.toLowerCase()}.`
-                      : `Use binder\u2019s: ${artViewLabel.toLowerCase()} here. Set it for the whole binder behind the gear.`
-                    : PAGE_ART_VIEWS.find((v) => v.id === artView)?.blurb}
-                </ThemedText>
-                {/* THIS PAGE'S MATS (owner, 2026-11-03; matStyle.ts): behind one pill, because the
-                    customizer is five rows and most pages take the binder's. The first change
-                    copies the binder's mat and edits that, so a page never starts from a blank
-                    stock card the binder does not show. */}
-                {shownView === 'window' ? (
-                  <View style={styles.matWrap}>
-                    {MODAL_SHELL ? (
-                      // MIC-086 ('dev'): a disclosure row: the name, an Own tag when the page has its own, and a chevron.
-                      <Pressable
-                        onPress={() => setMatOpen((v) => !v)}
-                        accessibilityRole="button"
-                        accessibilityState={{ expanded: matOpen }}
-                        testID="page-mat-toggle"
-                        style={({ pressed }) => [v2.disclose, pressed && styles.pressed]}>
-                        <Text style={v2.discloseLabel}>Mats on this page</Text>
-                        {page.mat ? (
-                          <View style={v2.tag}>
-                            <Text style={v2.tagText}>Own</Text>
-                          </View>
-                        ) : null}
-                        <Text style={[v2.chevron, matOpen && v2.chevronOpen]}>›</Text>
-                      </Pressable>
-                    ) : (
-                      <PillButton label={matOpen ? 'Hide mats' : page.mat ? 'Mats on this page (own)' : 'Mats on this page'} active={!!page.mat} onPress={() => setMatOpen((v) => !v)} testID="page-mat-toggle" />
-                    )}
-                    {matOpen ? (
-                      <MatPanel
-                        value={page.mat ?? binder.pageStyle?.mat}
-                        fieldKey={`${page.id}-mat`}
-                        onChange={(patch) => {
-                          if (artViews?.locked) {
-                            artViews.onLocked();
-                            return;
-                          }
-                          store.updatePage(binder.id, page.id, { mat: withMatStyle(page.mat ?? binder.pageStyle?.mat, patch) ?? null });
-                        }}
-                        inherit={{ label: "Use binder's", own: !!page.mat, onPress: () => store.updatePage(binder.id, page.id, { mat: null }) }}
-                        grid={{ rows: page.rows, cols: page.cols }}
-                        testID="page-mat"
-                      />
-                    ) : null}
+              // the art edge to edge, as one dropdown. THIS PAGE'S MATS sit right under it (owner,
+              // 2026-11-03; matStyle.ts): the first change copies the binder's mat and edits that,
+              // so a page never starts from a blank stock card the binder does not show.
+              <View style={[styles.artView, artViews?.locked && styles.locked]}>
+                <View style={styles.artHead}>
+                  <Text style={styles.artTitle}>{artViews?.locked ? 'Cards show as \u00b7 PRO' : 'Cards show as'}</Text>
+                  <View style={styles.artPick}>
+                    <DropdownSelect<ArtChoice>
+                      label="Cards show as"
+                      caption={false}
+                      minWidth={0}
+                      value={artView}
+                      display={artViewLabel}
+                      options={artChoices}
+                      onChange={pickArtView}
+                      testID="page-art-view"
+                      trigger={(show, expanded, said) => (
+                        <Pressable onPress={show} accessibilityRole="button" accessibilityLabel={said} aria-expanded={expanded} style={({ pressed }) => [styles.artField, pressed && styles.pressed]}>
+                          <Text style={styles.artFieldText} numberOfLines={1}>{artViewLabel}</Text>
+                          <Text style={styles.artChevron}>▾</Text>
+                        </Pressable>
+                      )}
+                    />
                   </View>
+                  <InfoButton on={helpOpen} onPress={() => setHelpOpen((v) => !v)} label="About these settings" testID="page-art-view-help" />
+                </View>
+                {helpOpen ? (
+                  <Text style={styles.artHelp}>
+                    {ART_VIEWS.find((v) => v.id === shownView)?.blurb}
+                    {shownView === 'window' ? ` ${MAT_HELP}` : ''}
+                  </Text>
+                ) : null}
+                {shownView === 'window' ? (
+                  <ScrollView style={[styles.artScroll, { maxHeight: winH - 96 }]}>
+                    <MatPanel
+                      value={page.mat ?? binder.pageStyle?.mat}
+                      fieldKey={`${page.id}-mat`}
+                      onChange={(patch) => {
+                        if (artViews?.locked) {
+                          artViews.onLocked();
+                          return;
+                        }
+                        store.updatePage(binder.id, page.id, { mat: withMatStyle(page.mat ?? binder.pageStyle?.mat, patch) ?? null });
+                      }}
+                      grid={{ rows: page.rows, cols: page.cols }}
+                      testID="page-mat"
+                    />
+                  </ScrollView>
                 ) : null}
               </View>
             ) : (
@@ -363,7 +342,15 @@ export function PageWearBar({
 }
 
 const styles = StyleSheet.create({
-  matWrap: { gap: 8, marginTop: 8, alignSelf: 'stretch' },
+  artView: { gap: 8, alignSelf: 'stretch' },
+  artHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  artTitle: { fontSize: FontSize.body, fontWeight: Weight.bold, color: Palette.ink },
+  artPick: { flex: 1, minWidth: 0 },
+  artField: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, borderRadius: Radius.control, borderWidth: 1, borderColor: Palette.hairlineStrong, backgroundColor: Palette.surface },
+  artFieldText: { flex: 1, minWidth: 0, fontSize: FontSize.control, fontWeight: Weight.semibold, color: Palette.ink },
+  artChevron: { fontSize: FontSize.label, color: Palette.muted },
+  artHelp: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
+  artScroll: { flexGrow: 0 },
   /** Over the page's bottom edge, centred: attached to the page, not a row of its own. */
   /** The ring a one-time hint draws round the whole row of chips. */
   hintRing: {
@@ -425,7 +412,6 @@ const styles = StyleSheet.create({
   },
   cardTitle: { marginBottom: 2 },
   locked: { opacity: 0.45 },
-  blurb: { marginTop: 8 },
   pressed: { opacity: 0.7 },
 });
 
@@ -436,11 +422,4 @@ const v2 = StyleSheet.create({
   chipText: { fontSize: FontSize.label },
   count: { minWidth: 20, height: 20, borderRadius: 10 },
   countText: { fontSize: FontSize.label },
-  /** The Mats disclosure row: 48 tall, the name on the left edge, tag and chevron trailing. */
-  disclose: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 12, borderWidth: 1, borderColor: Palette.hairline, borderRadius: Radius.lg },
-  discloseLabel: { flex: 1, fontSize: FontSize.body, color: Palette.ink },
-  tag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radius.pill, backgroundColor: Palette.selectionSoft },
-  tagText: { fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.ink2 },
-  chevron: { fontSize: 20, lineHeight: 22, color: Palette.muted },
-  chevronOpen: { transform: [{ rotate: '90deg' }] },
 });

@@ -6,18 +6,27 @@
  * follows the picture (owner, 2026-11-03: "ship them all as options for the user to pick from").
  *
  * One panel at two levels: the binder's settings style every mat, and the page bar's Art view
- * popover styles one page's, with "Use binder's" to hand the choice back. The panel never knows
+ * popover styles one page's, whose dropdown hands the choice back. The panel never knows
  * which: it shows `value` and reports a patch, and the host decides where the patch lands.
+ *
+ * THE LAYOUT (MIC-092, owner 2026-12-20: "a mix between F and G"): three one-line groups, Paper,
+ * Text and Lines, each saying what it is set to. One opens at a time, in place, onto a ruled table:
+ * a setting's name and value on one line, two to a row (MatCells). It fits a phone with no scrolling.
  */
-import { useEffect, useState } from 'react';
-import { Image as RNImage, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Image as RNImage, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ArtistShelf } from '@/components/binder/ArtistShelf';
+import { ArtistShelf, useArtistShelf } from '@/components/binder/ArtistShelf';
 import { ArtUploadButton } from '@/components/binder/ArtUploadButton';
-import { ColorBox, ImageLinkField, PillButton, Row, Seg, ToggleChip, styles } from '@/components/binder/inspector/controls';
-import { PresetPictureGrid } from '@/components/binder/PresetPictureGrid';
-import { FontSize, Palette } from '@/constants/theme';
-import { DEFAULT_MAT_INK, DEFAULT_MAT_PAPER, MAT_ALIGNS, MAT_FIELDS, MAT_FONTS, MAT_SCRIMS, matFields, spreadFits, spreadMinimum, spreadSoftNote, type MatAlign, type MatName, type MatStyle, type MatStylePatch } from '@/data/matStyle';
+import { ImageLinkField } from '@/components/binder/inspector/controls';
+import { CellFace, CellRow, CellSwatch, CheckCell, SelectCell, cellStyles } from '@/components/binder/inspector/MatCells';
+import { MatColorCell } from '@/components/binder/inspector/MatColorCell';
+import { Palette, Radius } from '@/constants/theme';
+import { DEFAULT_MAT_INK, DEFAULT_MAT_PAPER, MAT_ALIGNS, MAT_FIELDS, MAT_FONTS, MAT_SCRIMS, linesSummary, matFields, paperSummary, spreadFits, spreadMinimum, spreadSoftNote, textSummary, type MatAlign, type MatName, type MatStyle, type MatStylePatch } from '@/data/matStyle';
+import { presetFor, presetsOf } from '@/data/presetBackdrops';
+
+type Group = 'paper' | 'text' | 'lines';
 
 const MAT_NAMES: { id: MatName; label: string }[] = [
   { id: 'card', label: 'As printed' },
@@ -25,20 +34,28 @@ const MAT_NAMES: { id: MatName; label: string }[] = [
   { id: 'none', label: 'None' },
 ];
 
-const MAT_HALOS: { id: 'off' | 'thin' | 'wide'; label: string; blurb: string }[] = [
-  { id: 'off', label: 'Off', blurb: 'No outline.' },
-  { id: 'thin', label: 'Thin', blurb: 'A thin outline round every line, in the paper colour.' },
-  { id: 'wide', label: 'Wide', blurb: 'A wider outline, and the small lines in the full ink.' },
+const MAT_HALOS: { id: 'off' | 'thin' | 'wide'; label: string }[] = [
+  { id: 'off', label: 'Off' },
+  { id: 'thin', label: 'Thin' },
+  { id: 'wide', label: 'Wide' },
+];
+
+const FITS: { id: 'card' | 'page'; label: string; hint: string }[] = [
+  { id: 'card', label: 'Each card', hint: 'Every mat shows the whole picture.' },
+  { id: 'page', label: 'Whole page', hint: 'One picture across the page, empty pockets too.' },
 ];
 
 /** The stock layout, then the three sides (matStyle.ts MatAlign). */
 const SECTION_ALIGNS: { id: 'stock' | MatAlign; label: string }[] = [{ id: 'stock', label: 'Stock' }, ...MAT_ALIGNS];
 
+/** What the settings mean; the page's panel keeps it behind its (i). */
+export const MAT_HELP =
+  'Species only cleans the name to the Pokémon it is a card of. Outline and Scrim keep the text readable over a busy picture. Stock is the card as it shipped: name left with HP and Rarity in the corner, each row\u2019s value at the far edge. Lines that do not fit a small pocket are left off.';
+
 export function MatPanel({
   value,
   onChange,
   fieldKey,
-  inherit,
   grid,
   testID,
 }: {
@@ -47,8 +64,6 @@ export function MatPanel({
   onChange: (patch: MatStylePatch) => void;
   /** Re-keys the colour fields when the thing being styled changes. */
   fieldKey: string;
-  /** At the page level: the pill that hands the mat back to the binder, shown when the page has its own. */
-  inherit?: { label: string; own: boolean; onPress: () => void };
   /**
    * The pocket grid the picture would spread across: the page's own, or at the binder level the
    * largest page's. Decides the picture's minimum size (matStyle.ts spreadMinimum).
@@ -57,8 +72,11 @@ export function MatPanel({
   testID?: string;
 }) {
   const pictured = !!value?.picture;
+  const [group, setGroup] = useState<Group | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const showPicker = pictured || pickerOpen;
+  const [source, setSource] = useState<'artists' | 'link' | null>(null);
+  const artists = useArtistShelf('mat');
+  const preset = presetFor(value?.picture);
   const shown = matFields(value);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [spreadNote, setSpreadNote] = useState<string | null>(null);
@@ -111,98 +129,188 @@ export function MatPanel({
     const next = shown.includes(id) ? shown.filter((f) => f !== id) : [...shown, id];
     onChange({ fields: next });
   };
-  return (
-    <View style={styles.wearRows} testID={testID}>
-      <Row label="Paper">
-        <ColorBox fieldKey={`${fieldKey}-paper`} value={value?.paper ?? DEFAULT_MAT_PAPER} onChange={(paper) => onChange({ paper })} />
-        <PillButton label="Picture" active={pictured} onPress={() => setPickerOpen((v) => !v)} testID={testID ? `${testID}-picture` : undefined} />
-        {pictured && grid ? <PillButton label="Across the page" active={spreading} onPress={toggleSpread} testID={testID ? `${testID}-spread` : undefined} /> : null}
-        {pictured ? <PillButton label="No picture" onPress={() => onChange({ picture: null })} testID={testID ? `${testID}-no-picture` : undefined} /> : null}
-        {inherit?.own ? <PillButton label={inherit.label} onPress={inherit.onPress} testID={testID ? `${testID}-inherit` : undefined} /> : null}
-      </Row>
-      {spreadNote && !spreading ? (
-        <View style={local.uploadRow}>
-          <Text style={local.note} testID={testID ? `${testID}-spread-note` : undefined}>{spreadNote}</Text>
-          <PillButton label="Stretch to fill" onPress={stretch} testID={testID ? `${testID}-stretch` : undefined} />
-        </View>
-      ) : null}
-      {spreading ? (
-        <Text style={local.note} testID={testID ? `${testID}-spread-on` : undefined}>
-          {small ?? 'One picture across the page: each mat shows its slice, and empty pockets fill in with theirs.'}
+  const id = (part: string) => (testID ? `${testID}-${part}` : undefined);
+  const align = (section: 'name' | 'rows' | 'dex', side: 'stock' | MatAlign) =>
+    onChange({ align: { [section]: side === 'stock' || (section === 'dex' && side === 'right') ? null : side } });
+  const pick = (next: string) => {
+    setUploadError(null);
+    setSpreadNote(null);
+    onChange({ picture: next });
+  };
+  const sourceButton = (label: string, on: boolean, onPress: () => void, part: string) => (
+    <Pressable onPress={onPress} accessibilityRole="button" aria-selected={on} testID={id(part)} style={({ pressed }) => [local.source, on && local.sourceOn, pressed && cellStyles.pressed]}>
+      <Text style={local.sourceText}>{label}</Text>
+    </Pressable>
+  );
+  const pictureSays = pictured ? (preset?.label ?? 'Yours') : 'None';
+
+  const picker = (
+    <View style={local.picker} testID={id('picker')}>
+      <View style={local.presets} testID={id('presets')}>
+        {presetsOf('texture').map((p) => {
+          const on = preset?.id === p.id;
+          return (
+            <Pressable key={p.id} onPress={() => pick(p.url)} accessibilityRole="button" accessibilityLabel={`${p.label}, by ${p.author}`} aria-selected={on} testID={id(`presets-${p.id}`)} style={[local.preset, on && local.presetOn]}>
+              <Image source={{ uri: p.thumb }} style={local.presetImage} contentFit="cover" cachePolicy="memory-disk" transition={0} />
+            </Pressable>
+          );
+        })}
+      </View>
+      {preset ? (
+        <Text style={local.note} numberOfLines={1}>
+          {preset.label}, by{' '}
+          <Text style={local.link} onPress={() => Linking.openURL(preset.page).catch(() => {})}>
+            {preset.author}
+          </Text>{' '}
+          on {preset.provider === 'pexels' ? 'Pexels' : 'Pixabay'}
         </Text>
       ) : null}
-      {showPicker ? <PresetPictureGrid kind="texture" value={value?.picture} onPick={(picture) => onChange({ picture })} testID={testID ? `${testID}-presets` : undefined} /> : null}
-      {showPicker ? <ArtistShelf surface="mat" value={value?.picture} onPick={(picture) => onChange({ picture })} testID={testID ? `${testID}-artists` : undefined} /> : null}
-      {showPicker ? (
-        <View style={local.uploadRow}>
-          <ArtUploadButton
-            onUploaded={(picture) => {
-              setUploadError(null);
-              onChange({ picture });
-            }}
-            onError={setUploadError}
-          />
-          <Text style={local.note}>{uploadError ?? 'A picture of your own, over the paper.'}</Text>
+      <View style={local.sources}>
+        {artists.length ? sourceButton('Artists', source === 'artists', () => setSource((s) => (s === 'artists' ? null : 'artists')), 'artists-open') : null}
+        {Platform.OS === 'web' ? (
+          <View style={local.upload} testID={id('upload')}>
+            <ArtUploadButton outlined onUploaded={pick} onError={setUploadError} />
+          </View>
+        ) : null}
+        {sourceButton('Link', source === 'link', () => setSource((s) => (s === 'link' ? null : 'link')), 'link-open')}
+        {pictured ? sourceButton('None', false, () => onChange({ picture: null }), 'no-picture') : null}
+      </View>
+      {uploadError ? <Text style={local.note}>{uploadError}</Text> : null}
+      {source === 'artists' ? <ArtistShelf surface="mat" large value={picture} onPick={pick} testID={id('artists')} /> : null}
+      {source === 'link' ? <ImageLinkField large value={picture} onChange={pick} testID={id('link')} /> : null}
+    </View>
+  );
+
+  const fitted = pictured && !!grid;
+  const paperCell = (left: boolean) => (
+    <MatColorCell key={`${fieldKey}-paper`} label="Paper" left={left} value={value?.paper ?? DEFAULT_MAT_PAPER} onChange={(paper) => onChange({ paper })} testID={id('paper')} />
+  );
+  const paperGroup = (
+    <>
+      <CellRow>
+        <Pressable onPress={() => setPickerOpen((v) => !v)} accessibilityRole="button" aria-expanded={pickerOpen} accessibilityLabel={`Picture: ${pictureSays}`} testID={id('picture')} style={({ pressed }) => [cellStyles.half, cellStyles.cell, pickerOpen && cellStyles.on, pressed && cellStyles.pressed]}>
+          <CellFace label="Picture" value={pictureSays} picture={preset?.thumb ?? picture} up={pickerOpen} />
+        </Pressable>
+        {fitted ? <SelectCell label="Fit" left value={spreading ? 'page' : 'card'} options={FITS} onChange={toggleSpread} testID={id('spread')} /> : paperCell(true)}
+      </CellRow>
+      {pickerOpen ? picker : null}
+      {spreadNote && !spreading ? (
+        <View style={local.stretch}>
+          <Text style={[local.note, local.grow]} testID={id('spread-note')}>{spreadNote}</Text>
+          <Pressable onPress={stretch} accessibilityRole="button" testID={id('stretch')} style={({ pressed }) => [local.stretchButton, pressed && cellStyles.pressed]}>
+            <Text style={local.stretchText}>Stretch to fill</Text>
+          </Pressable>
         </View>
       ) : null}
-      {showPicker ? <ImageLinkField value={value?.picture} onChange={(picture) => onChange({ picture })} testID={testID ? `${testID}-link` : undefined} /> : null}
-      <Row label="Ink">
-        <ColorBox fieldKey={`${fieldKey}-ink`} value={value?.ink ?? DEFAULT_MAT_INK} onChange={(ink) => onChange({ ink })} />
-        {pictured ? <ToggleChip label="Follows the picture" on={!!value?.autoInk} onPress={() => onChange({ autoInk: value?.autoInk ? null : true })} accessibilityLabel="Ink follows the picture: dark ink where the picture is light under the text, light ink where it is dark, mat by mat" /> : null}
-      </Row>
-      <Row label="Outline" testID={testID ? `${testID}-halo` : undefined}>
-        <Seg options={MAT_HALOS} value={value?.halo ?? 'off'} onChange={(halo) => onChange({ halo: halo === 'off' ? null : halo })} />
-      </Row>
+      {spreading && small ? (
+        <View style={local.stretch}>
+          <Text style={[local.note, local.grow]} testID={id('spread-on')}>{small}</Text>
+        </View>
+      ) : null}
       {pictured ? (
-        <Row label="Scrim" testID={testID ? `${testID}-scrim` : undefined}>
-          <Seg
-            options={MAT_SCRIMS}
+        <CellRow>
+          {fitted ? paperCell(false) : null}
+          <SelectCell
+            label="Scrim"
+            left={fitted}
             value={(MAT_SCRIMS.find((o) => o.value === (value?.scrim ?? 0)) ?? MAT_SCRIMS[value?.scrim ? 2 : 0]).id}
-            onChange={(id) => {
-              const found = MAT_SCRIMS.find((o) => o.id === id);
+            options={MAT_SCRIMS}
+            onChange={(next) => {
+              const found = MAT_SCRIMS.find((o) => o.id === next);
               onChange({ scrim: found && found.value > 0 ? found.value : null });
             }}
+            testID={id('scrim')}
           />
-          <Text style={local.note}>Tints the picture toward the paper under the text.</Text>
-        </Row>
+        </CellRow>
       ) : null}
-      <Row label="Name" testID={testID ? `${testID}-name` : undefined}>
-        <Seg options={MAT_NAMES} value={value?.name ?? 'card'} onChange={(name) => onChange({ name: name === 'card' ? null : name })} />
-      </Row>
-      <Row label="Font" testID={testID ? `${testID}-font` : undefined}>
-        <Seg options={MAT_FONTS} value={value?.font ?? 'serif'} onChange={(font) => onChange({ font: font === 'serif' ? null : font })} />
-      </Row>
-      <Row label="Lines" testID={testID ? `${testID}-fields` : undefined}>
-        <View style={local.chips}>
-          {MAT_FIELDS.map((f) => (
-            <ToggleChip key={f.id} label={f.label} on={shown.includes(f.id)} onPress={() => toggle(f.id)} accessibilityLabel={`${f.label}: ${f.blurb}`} />
+    </>
+  );
+
+  const autoInk = pictured && !!value?.autoInk;
+  const textGroup = (
+    <>
+      <CellRow>
+        {/* Picking a colour is choosing it over the picture's, so it takes the ink back. */}
+        <MatColorCell key={`${fieldKey}-ink`} label="Ink" value={value?.ink ?? DEFAULT_MAT_INK} display={autoInk ? 'Auto' : undefined} onChange={(ink) => onChange({ ink, autoInk: null })} testID={id('ink')} />
+        <SelectCell label="Font" left value={value?.font ?? 'serif'} options={MAT_FONTS} onChange={(font) => onChange({ font: font === 'serif' ? null : font })} testID={id('font')} />
+      </CellRow>
+      <CellRow>
+        <SelectCell label="Name" value={value?.name ?? 'card'} options={MAT_NAMES} onChange={(name) => onChange({ name: name === 'card' ? null : name })} testID={id('name')} />
+        <SelectCell label="Name side" left value={value?.align?.name ?? 'stock'} options={SECTION_ALIGNS} onChange={(side) => align('name', side)} testID={id('align-name')} />
+      </CellRow>
+      <CellRow>
+        <SelectCell label="Outline" value={value?.halo ?? 'off'} options={MAT_HALOS} onChange={(halo) => onChange({ halo: halo === 'off' ? null : halo })} testID={id('halo')} />
+        {pictured ? (
+          <CheckCell label="Ink from picture" left on={autoInk} onPress={() => onChange({ autoInk: autoInk ? null : true })} accessibilityLabel="Ink from picture: dark ink where the picture is light under the text, light ink where it is dark, mat by mat" testID={id('auto-ink')} />
+        ) : null}
+      </CellRow>
+    </>
+  );
+
+  const linesGroup = (
+    <View testID={id('fields')}>
+      {[0, 2, 4, 6].map((i) => (
+        <CellRow key={i}>
+          {MAT_FIELDS.slice(i, i + 2).map((f, k) => (
+            <CheckCell key={f.id} label={f.label} left={k === 1} on={shown.includes(f.id)} onPress={() => toggle(f.id)} accessibilityLabel={`${f.label}: ${f.blurb}`} testID={id(`field-${f.id}`)} />
           ))}
-        </View>
-      </Row>
-      <Row label="Align" testID={testID ? `${testID}-align` : undefined}>
-        <View style={local.alignRows}>
-          {(['name', 'rows', 'dex'] as const).map((section) => (
-            <View key={section} style={local.alignRow}>
-              <Text style={local.alignLabel}>{section === 'name' ? 'Name line' : section === 'rows' ? 'Rows' : 'Dex'}</Text>
-              <Seg
-                options={section === 'dex' ? MAT_ALIGNS : SECTION_ALIGNS}
-                value={value?.align?.[section] ?? (section === 'dex' ? 'right' : 'stock')}
-                onChange={(side) => onChange({ align: { [section]: side === 'stock' || (section === 'dex' && side === 'right') ? null : side } })}
-              />
-            </View>
-          ))}
-        </View>
-      </Row>
-      <Text style={local.note}>Species only cleans the name to the Pokémon it is a card of; None leaves it off. HP and Rarity sit beside the name. Stock is the card as it shipped: name left with HP and Rarity in the corner, the value of each row at the far edge. Lines that do not fit a small pocket are left off, as before.</Text>
+        </CellRow>
+      ))}
+      <CellRow>
+        <SelectCell label="Rows side" value={value?.align?.rows ?? 'stock'} options={SECTION_ALIGNS} onChange={(side) => align('rows', side)} testID={id('align-rows')} />
+        <SelectCell label="Dex side" left value={value?.align?.dex ?? 'right'} options={MAT_ALIGNS} onChange={(side) => align('dex', side)} testID={id('align-dex')} />
+      </CellRow>
+    </View>
+  );
+
+  const groups: { key: Group; title: string; says: string; mark?: ReactNode; body: ReactNode }[] = [
+    { key: 'paper', title: 'Paper', says: paperSummary(value, preset?.label), mark: <CellSwatch colour={value?.paper ?? DEFAULT_MAT_PAPER} picture={preset?.thumb ?? picture} />, body: paperGroup },
+    { key: 'text', title: 'Text', says: textSummary(value), mark: <CellSwatch colour={value?.ink ?? DEFAULT_MAT_INK} />, body: textGroup },
+    { key: 'lines', title: 'Lines', says: linesSummary(value), body: linesGroup },
+  ];
+
+  return (
+    <View style={local.table} testID={testID}>
+      {groups.map((g, i) => {
+        const on = group === g.key;
+        return (
+          <View key={g.key} style={i > 0 && local.rule}>
+            <Pressable onPress={() => setGroup(on ? null : g.key)} accessibilityRole="button" aria-expanded={on} accessibilityLabel={`${g.title}: ${g.says}`} testID={id(`group-${g.key}`)} style={({ pressed }) => [local.fold, on && local.foldOn, pressed && cellStyles.pressed]}>
+              <Text style={local.foldTitle}>{g.title}</Text>
+              {g.mark}
+              <Text style={local.foldSays} numberOfLines={1}>{g.says}</Text>
+              <Text style={cellStyles.chevron}>{on ? '▴' : '▾'}</Text>
+            </Pressable>
+            {on ? g.body : null}
+          </View>
+        );
+      })}
     </View>
   );
 }
 
 const local = StyleSheet.create({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, flexShrink: 1 },
-  alignRows: { gap: 6, flexShrink: 1 },
-  alignRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  alignLabel: { fontSize: FontSize.xs, color: Palette.muted, minWidth: 64 },
-  uploadRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  note: { flex: 1, fontSize: FontSize.xs, color: Palette.muted, lineHeight: 15 },
+  table: { alignSelf: 'stretch', borderRadius: 12, borderWidth: 1, borderColor: Palette.hairlineStrong, backgroundColor: Palette.surface, overflow: 'hidden' },
+  rule: { borderTopWidth: 1, borderTopColor: Palette.hairlineStrong },
+  fold: { height: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 },
+  foldOn: { backgroundColor: Palette.panel },
+  foldTitle: { width: 48, fontSize: 15, fontWeight: '700', color: Palette.ink },
+  foldSays: { flex: 1, minWidth: 0, fontSize: 14, color: Palette.muted },
+  picker: { gap: 8, padding: 8, borderTopWidth: 1, borderTopColor: Palette.hairline, backgroundColor: Palette.panel },
+  /** Ten textures, five to a row, all on screen. */
+  presets: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 4 },
+  preset: { width: '20%', height: 46, borderRadius: Radius.control, borderWidth: 2, borderColor: 'transparent', padding: 2 },
+  presetOn: { borderColor: Palette.accent },
+  presetImage: { flex: 1, borderRadius: Radius.control - 2, backgroundColor: Palette.surface },
+  sources: { flexDirection: 'row', gap: 8 },
+  upload: { flex: 1.3, minWidth: 0 },
+  source: { flex: 1, minWidth: 0, minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: Palette.controlBorder, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center' },
+  sourceOn: { borderColor: Palette.accent, backgroundColor: Palette.accentSoft },
+  sourceText: { fontSize: 14, fontWeight: '600', color: Palette.ink },
+  stretch: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, paddingHorizontal: 10, borderTopWidth: 1, borderTopColor: Palette.hairline, backgroundColor: Palette.panel },
+  stretchButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: Radius.control, backgroundColor: Palette.accent },
+  stretchText: { fontSize: 14, fontWeight: '600', color: Palette.accentText },
+  grow: { flex: 1, minWidth: 0 },
+  note: { fontSize: 13, lineHeight: 18, color: Palette.muted },
+  link: { textDecorationLine: 'underline' },
 });

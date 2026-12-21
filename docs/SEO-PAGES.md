@@ -35,6 +35,7 @@ needs a correction before it can ship.
 | `/michi-method`, `/learn`, `/learn/<slug>` | `api/page-static.js` | the page's text, composed onto the shell |
 | `/binder/<id>` | `api/page-binder.js` | title, pages, card list; noindex unless `api/_index.js` says indexable |
 | `/sets`, `/sets/<slug>` | static files from `scripts/build-set-pages.mjs` | the set planner (no app bundle) |
+| `/pokemon`, `/pokemon/<slug>` | static files from `scripts/build-pokemon-pages.mjs` | every card of one Pokemon (no app bundle) |
 | every other app route | `dist/app.html` | the app shell (loading splash) |
 | anything else, `/llms.txt` included | `api/page-static.js?route=404` | the app shell with status 404 and noindex |
 
@@ -48,6 +49,42 @@ AI crawler.
 Evolution and Scarlet & Violet eras, plus Base Set, Jungle, Fossil, Evolving Skies and Crown Zenith.
 No more until Search Console has read these. Each page's "Start a <set> binder" opens
 `/new-binder?kind=set&set=<id>`, the guest-friendly wizard, with the set picked.
+
+## The Pokemon pages (MIC-093)
+
+One page for each of the 1,025 Pokemon, plus the index at `/pokemon`. Same shape as `/sets`: a
+committed snapshot, rendered to static HTML at build time, served by the CDN.
+
+| File | What it is |
+|---|---|
+| `scripts/seo/pokemon-pages.json` | the snapshot: sets, cards, and each Pokemon's cards and cameos |
+| `api/_pokemon.json` | the sitemap's list: the Pokemon with at least one card |
+| `scripts/seo/pokemonShell.mjs`, `pokemonPage.mjs`, `pokemonIndex.mjs` | the HTML |
+| `scripts/build-pokemon-pages.mjs` | the guard, then `dist/pokemon/` |
+| `api/og-pokemon.js`, `api/_pokemonOg.json` | the share picture, and the cards it shows |
+| `src/data/pokemonPages.test.ts` | the checks |
+
+To refresh the cards and prices:
+
+1. Download, take the snapshot and update the share pictures' list: `node scripts/seo/refresh-pokemon-pages.mjs`
+2. Check it: `node scripts/build-pokemon-pages.mjs`, then `node --test src/data/pokemonPages.test.ts`
+3. Commit `pokemon-pages.json`, `api/_pokemon.json` and `api/_pokemonOg.json` together, and ship as usual.
+
+The build fails, and writes no Pokemon page, on: a repeated slug, a count other than 1,025, fewer
+than 1,000 Pokemon with cards, a card or set the snapshot does not hold, a card listed twice on one
+page, a blank name, an impossible price or date, totals under the floors in `FLOORS` (a cut-off source
+file), or an `api/_pokemon.json` or `api/_pokemonOg.json` that does not match the snapshot. Fix the
+snapshot, not the check.
+
+A card's optional eighth value is the finish its price belongs to: the price is the dearest finish,
+so the page prints it as "$1,574.99 (reverse holofoil)".
+
+A tag team card is on the page of every Pokemon it names. A Pokemon with no card yet has a page, but
+it is noindex and is not in the sitemap. The share picture and the "Collect" link use the same slug,
+so a slug never changes once it has shipped.
+
+`vercel.json`'s `buildCommand` calls `npm run build:web`, because Vercel refuses a command over 256
+characters. Add a build step to `build:web` in `package.json`, not to `vercel.json`.
 
 ## The front door (`/`)
 

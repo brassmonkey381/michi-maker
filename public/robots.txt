@@ -6,5 +6,7 @@ Disallow: /my-binders
 Disallow: /purchases
 Disallow: /account
 Disallow: /api/
+# The share pictures of the /pokemon pages (the longer rule wins).
+Allow: /api/og-pokemon
 
 Sitemap: https://michi-maker.com/sitemap.xml

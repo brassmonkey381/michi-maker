@@ -19,7 +19,7 @@
  * handing over. Research behind the shapes: the 2026-10-26 binder-types sweep (master sets, the
  * living dex and species binders lead every list).
  */
-import { useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -39,6 +39,7 @@ import {
   type CollectorSort, type CollectorSortKey, completeSet, DEFAULT_DIR, evolutionFamilies, evolutionLineSet, type FacetKey, groupPageSlices, joinGroups, subjectGroups, subjectsTitle, FACETS, facetOptions, filterPockets, matchSets,
   characterIndex, characterSet, facetsFor, hasMichiLayouts, heroOnlyLabel, inLanguage, isPokemonCard, kindsFor, livingCatalogue, livingDex, masterSet, michiPages, naturalSortKey, NO_FILTERS, pagesNeeded, searchCharacters, searchSpecies, sortChangesOrder, sortKeysFor, sortPockets, speciesCounts, speciesSet, withCameos,
 } from '@/data/collectorBinders';
+import { cameoQuery, MAX_SUBJECTS, parseCollectPrefill } from '@/data/collectPrefill';
 import { canEditArtView } from '@/data/betaFeatures';
 import { REAL_PAGE_SIZES } from '@/data/binderPhysics';
 import { collectorPool, curateMaxPages, leftoverPockets, type TailOrder, titleTailPages } from '@/data/collectorCurate';
@@ -137,8 +138,6 @@ const REVERSE = [
 
 /** Thumbnails shown before "Show all". Two rows of nine on a wide screen. */
 const PREVIEW = 18;
-/** MIC-091: names one binder can hold. */
-const MAX_SUBJECTS = 12;
 
 /** The language the browser is set to, as this page's starting bound. */
 function startLanguage(): CollectorLanguage {
@@ -244,6 +243,27 @@ export default function CollectScreen() {
   const activeFilters = FACETS.filter((f) => filters[f.id].length).length + (filters.fullArt ? 1 : 0) + (filters.pokemonOnly ? 1 : 0) + (filters.owned !== 'all' ? 1 : 0);
   const pickSort = (key: CollectorSortKey) =>
     setSort((cur) => (cur.key === key ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: DEFAULT_DIR[key] }));
+  // MIC-093: `/collect?kind=species&pokemon=<slug>&lang=both&cameos=1` (the button on each
+  // /pokemon/<slug> page) opens already filled in. Applied once per link, whenever the params
+  // turn up (they can be empty on the first render), so nothing tapped afterwards is undone. No link: no change.
+  const params = useLocalSearchParams<{ kind?: string; pokemon?: string; lang?: string; cameos?: string }>();
+  const linkKey = params.pokemon ? [params.kind, params.pokemon, params.lang, params.cameos].join('|') : '';
+  const [linkApplied, setLinkApplied] = useState('');
+  if (linkKey && linkKey !== linkApplied) {
+    setLinkApplied(linkKey);
+    const link = parseCollectPrefill(params);
+    if (link) {
+      setGame('pokemon');
+      setKind(link.kind);
+      setQuery('');
+      setSet(null);
+      setSubjects(link.subjects);
+      if (link.lang) setLang(link.lang);
+      setCameos(link.cameos);
+      setFilters(NO_FILTERS);
+      setSort({ key: naturalSortKey(link.kind), dir: DEFAULT_DIR[naturalSortKey(link.kind)] });
+    }
+  }
   const [showAll, setShowAll] = useState(false);
   const [building, setBuilding] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -308,26 +328,29 @@ export default function CollectScreen() {
 
   // CAMEOS come from the data server's cameo tags through the kit's own search (`cameo:<species>`),
   // the same metered path the browser takes: a free plan gets the top few, PRO and VIP get them
-  // all, and the note under the result says which happened. Fetched when asked for, into state.
+  // all, and the note under the result says which happened. Waits for the catalogue, so a guest (who has
+  // none) does not search. Fetched when asked for, into state.
   // MIC-091: one fetch per chosen Pokémon, kept by name, so a cameo rides its own section.
   const subjectsKey = subjects.join('|');
-  const [cameoHits, setCameoHits] = useState<{ key: string; lang: CollectorLanguage; bySubject: Record<string, CatalogCard[]>; clamped: boolean } | null>(null);
-  const wantCameos = cameos && (kind === 'species' || kind === 'line') && subjects.length > 0;
+  const [cameoHits, setCameoHits] = useState<{ key: string; bySubject: Record<string, CatalogCard[]>; clamped: boolean } | null>(null);
+  const wantCameos = cameos && (kind === 'species' || kind === 'line') && subjects.length > 0 && !!catalog;
+  // The account is in the key: signing in on this page asks again, as the member.
+  const cameoKey = `${user?.id ?? ''}/${lang}/${subjectsKey}`;
   useEffect(() => {
     if (!wantCameos || !subjectsKey) return;
-    if (cameoHits && cameoHits.key === subjectsKey && cameoHits.lang === lang) return;
+    if (cameoHits?.key === cameoKey) return;
     let live = true;
     const languages = lang === 'both' ? undefined : [lang];
     const names = subjectsKey.split('|');
-    Promise.all(names.map((n) => searchCards(parseQuery(`cameo:${n}`), { limit: 200, languages }).catch(() => ({ cards: [] as CatalogCard[], clamped: false }))))
+    Promise.all(names.map((n) => searchCards(parseQuery(cameoQuery(n)), { limit: 200, languages }).catch(() => ({ cards: [] as CatalogCard[], clamped: false }))))
       .then((pages) => {
-        if (live) setCameoHits({ key: subjectsKey, lang, bySubject: Object.fromEntries(names.map((n, i) => [n, pages[i].cards])), clamped: pages.some((pg) => pg.clamped) });
+        if (live) setCameoHits({ key: cameoKey, bySubject: Object.fromEntries(names.map((n, i) => [n, pages[i].cards])), clamped: pages.some((pg) => pg.clamped) });
       });
     return () => {
       live = false;
     };
-  }, [wantCameos, subjectsKey, lang, cameoHits]);
-  const cameoReady = !wantCameos || (cameoHits?.key === subjectsKey && cameoHits.lang === lang);
+  }, [wantCameos, subjectsKey, cameoKey, lang, cameoHits]);
+  const cameoReady = !wantCameos || cameoHits?.key === cameoKey;
 
   // MIC-091: the subject kinds build per name, in the order picked, a shared card kept once.
   const subjectKind = kind === 'species' || kind === 'line' || kind === 'character';

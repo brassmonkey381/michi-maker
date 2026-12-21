@@ -24,6 +24,9 @@ const seo = require('./_seo.json');
 // The /sets pilot (MIC-037 phase B): static pages built from scripts/seo/set-pages.json; this is
 // their slug list, written by the same snapshot, and lastmod is the day that snapshot was taken.
 const setPages = require('./_sets.json');
+// Every Pokemon that has a card (MIC-093): static pages from scripts/seo/pokemon-pages.json, listed
+// here by the same snapshot. Species with no cards yet have a page but are not listed.
+const pokemonPages = require('./_pokemon.json');
 
 const STATIC = [
   { path: '/', priority: '1.0', changefreq: 'weekly' },
@@ -33,6 +36,8 @@ const STATIC = [
   { path: '/auto-fill-methods', priority: '0.5', changefreq: 'yearly' },
   { path: '/sets', priority: '0.8', changefreq: 'monthly', lastmod: setPages.taken },
   ...setPages.sets.map((s) => ({ path: `/sets/${s.slug}`, priority: '0.7', changefreq: 'monthly', lastmod: setPages.taken })),
+  { path: '/pokemon', priority: '0.8', changefreq: 'monthly', lastmod: pokemonPages.taken },
+  ...pokemonPages.pokemon.map((p) => ({ path: `/pokemon/${p.slug}`, priority: '0.6', changefreq: 'monthly', lastmod: pokemonPages.taken })),
 ];
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

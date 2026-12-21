@@ -1,5 +1,5 @@
 {
-  "buildCommand": "EXPO_PUBLIC_CHECKOUT_OPEN=1 EXPO_PUBLIC_TRIALS_OPEN=0 EXPO_PUBLIC_LIMITS_ENFORCED=1 expo export -p web && node scripts/inject-meta.mjs && node scripts/build-seo-data.mjs && node scripts/build-home.mjs && node scripts/build-set-pages.mjs",
+  "buildCommand": "EXPO_PUBLIC_CHECKOUT_OPEN=1 EXPO_PUBLIC_TRIALS_OPEN=0 EXPO_PUBLIC_LIMITS_ENFORCED=1 npm run build:web",
   "outputDirectory": "dist",
   "devCommand": "expo",
   "cleanUrls": true,
@@ -16,6 +16,9 @@
       "memory": 3008
     },
     "api/og-image-quick.js": {
+      "maxDuration": 30
+    },
+    "api/og-pokemon.js": {
       "maxDuration": 30
     },
     "api/page-binder.js": {
@@ -341,6 +344,10 @@
     {
       "source": "/sets",
       "destination": "/sets/index.html"
+    },
+    {
+      "source": "/pokemon",
+      "destination": "/pokemon/index.html"
     },
     {
       "source": "/:path*",

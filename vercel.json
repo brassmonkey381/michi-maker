@@ -26,6 +26,10 @@
       "maxDuration": 15,
       "includeFiles": "dist/*.html"
     },
+    "api/pokemon-preview.js": {
+      "maxDuration": 15,
+      "includeFiles": "dist/*.html"
+    },
     "api/sitemap.js": {
       "maxDuration": 30
     }
@@ -341,6 +345,14 @@
     {
       "source": "/sets",
       "destination": "/sets/index.html"
+    },
+    {
+      "source": "/pokemon",
+      "destination": "/api/pokemon-preview"
+    },
+    {
+      "source": "/pokemon/:slug",
+      "destination": "/api/pokemon-preview?slug=:slug"
     },
     {
       "source": "/:path*",

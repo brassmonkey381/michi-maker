@@ -19,7 +19,7 @@
  * handing over. Research behind the shapes: the 2026-10-26 binder-types sweep (master sets, the
  * living dex and species binders lead every list).
  */
-import { useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { Image } from 'expo-image';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
@@ -39,6 +39,7 @@ import {
   type CollectorSort, type CollectorSortKey, completeSet, DEFAULT_DIR, evolutionFamilies, evolutionLineSet, type FacetKey, FACETS, facetOptions, filterPockets, matchSets,
   characterIndex, characterSet, facetsFor, hasMichiLayouts, heroOnlyLabel, inLanguage, isPokemonCard, kindsFor, livingCatalogue, livingDex, masterSet, michiPages, naturalSortKey, NO_FILTERS, pagesNeeded, searchCharacters, searchSpecies, sortChangesOrder, sortKeysFor, sortPockets, speciesCounts, speciesSet, withCameos,
 } from '@/data/collectorBinders';
+import { parseCollectPrefill } from '@/data/collectPrefill';
 import { canEditArtView } from '@/data/betaFeatures';
 import { REAL_PAGE_SIZES } from '@/data/binderPhysics';
 import { collectorPool, curateMaxPages, leftoverPockets, type TailOrder, titleTailPages } from '@/data/collectorCurate';
@@ -64,7 +65,7 @@ import { useAuth } from '@/store/auth';
 import { useBinders } from '@/store/binders';
 import { SetBuildView } from '@/components/collect/SetBuildView';
 import { KindTiles, SetPreviewPanel, StepHead } from '@/components/collect/SetBindersPreview';
-import { flag } from '@/lib/flags';
+import { DEV_MODE, flag } from '@/lib/flags';
 
 /** MIC-017 piece 12 ('dev'): the checklist build view for a set. */
 const SET_BUILD = flag('setbinders-build');
@@ -234,6 +235,26 @@ export default function CollectScreen() {
   const activeFilters = FACETS.filter((f) => filters[f.id].length).length + (filters.fullArt ? 1 : 0) + (filters.pokemonOnly ? 1 : 0) + (filters.owned !== 'all' ? 1 : 0);
   const pickSort = (key: CollectorSortKey) =>
     setSort((cur) => (cur.key === key ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: DEFAULT_DIR[key] }));
+  // MIC-093 preview, dev mode only: the button on a /pokemon/<slug> page opens this page filled in
+  // (`?kind=species&pokemon=turtwig&lang=both&cameos=1`). Applied once per link.
+  const params = useLocalSearchParams<{ kind?: string; pokemon?: string; lang?: string; cameos?: string }>();
+  const linkKey = DEV_MODE && params.pokemon ? [params.kind, params.pokemon, params.lang, params.cameos].join('|') : '';
+  const [linkApplied, setLinkApplied] = useState('');
+  if (linkKey && linkKey !== linkApplied) {
+    setLinkApplied(linkKey);
+    const link = parseCollectPrefill(params);
+    if (link) {
+      setGame('pokemon');
+      setKind(link.kind);
+      setSet(null);
+      setSpecies(link.subjects[0]);
+      setQuery(link.subjects[0]);
+      if (link.lang) setLang(link.lang);
+      setCameos(link.cameos);
+      setFilters(NO_FILTERS);
+      setSort({ key: naturalSortKey(link.kind), dir: DEFAULT_DIR[naturalSortKey(link.kind)] });
+    }
+  }
   const [showAll, setShowAll] = useState(false);
   const [building, setBuilding] = useState(false);
   const [printing, setPrinting] = useState(false);

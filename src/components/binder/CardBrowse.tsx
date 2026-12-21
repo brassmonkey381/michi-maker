@@ -540,9 +540,12 @@ export function CardBrowse({
         onPickVUnion={onPickVUnion}
         onPickCards={onPickCards}
         onAddAllResults={onAddAllResults}
-        // Kit 0.9.105: in the results row, in place of the count line (owner, 2026-12-21).
+        // Kit 0.9.105: in the results row, in place of the count line, and that row's three
+        // buttons in one secondary style (owner, 2026-12-21). The editor's button only says how
+        // many, because it then asks hand or binder; /browse names the binder it opens.
         addAllInRow
-        addAllLabel={addAllButtonLabel}
+        secondaryRow
+        addAllLabel={(n, total, compact) => addAllButtonLabel(n, total, compact || !!pickCardsActions)}
         // The hand-or-page wording only where there is a hand (the editor); /browse says "Add to a binder" (owner, 2026-11-11).
         pickCardsLabel={pickCardsActions ? ADD_ALL_LABEL : 'Add to a binder'}
         pickCardsActions={onPickCards ? pickCardsActions : undefined}

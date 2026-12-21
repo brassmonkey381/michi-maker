@@ -43,4 +43,6 @@ test('MIC-091: a destination says what fits, what is left out and what it holds'
 test('MIC-091: the button says how many, to binder', () => {
   assert.equal(addAllButtonLabel(21, 21), 'Add all 21 to binder');
   assert.equal(addAllButtonLabel(1000, 4321), 'Add first 1,000 to binder');
+  assert.equal(addAllButtonLabel(21, 21, true), 'Add all 21');
+  assert.equal(addAllButtonLabel(1000, 4321, true), 'Add first 1,000');
 });

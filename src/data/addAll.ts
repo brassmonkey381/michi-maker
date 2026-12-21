@@ -63,9 +63,10 @@ export function addAllResult(added: number, where: string, leftOut: number, limi
  * The words on the browser's "Add all" button (owner, 2026-12-21: "add all N to binder"). It sits
  * in the results row in place of the count, so the number is the count too.
  */
-export function addAllButtonLabel(n: number, total: number): string {
+export function addAllButtonLabel(n: number, total: number, short = false): string {
   const k = (x: number) => x.toLocaleString('en-US');
-  return total > n ? `Add first ${k(n)} to binder` : `Add all ${k(n)} to binder`;
+  // Short: the editor (it asks hand or binder next, owner 2026-12-21), or a row too narrow for more.
+  return `${total > n ? 'Add first' : 'Add all'} ${k(n)}${short ? '' : ' to binder'}`;
 }
 
 /** Pages a new binder takes for `n` cards, nine pockets a page (pagesForCards). */

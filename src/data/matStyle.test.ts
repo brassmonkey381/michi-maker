@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ALL_MAT_FIELDS, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSlice, withAlphaHex, withMatStyle } from './matStyle.ts';
+import { ALL_MAT_FIELDS, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
 
 test('an empty or bad value is no style', () => {
   assert.equal(normalizeMatStyle(undefined), undefined);
@@ -152,4 +152,24 @@ test('luminanceUnder reads the picture where the text is, through the cover fit'
   assert.equal(luminanceUnder(sample, { width: 400, height: 200 }, { left: 300, top: 100, width: 100, height: 100 }), 1);
   assert.equal(luminanceUnder(sample, { width: 400, height: 200 }, { left: 900, top: 0, width: 10, height: 10 }), 0.5, 'off the picture reads as middle grey');
   assert.equal(luminanceUnder({ pw: 0, ph: 0, lw: 0, lh: 0, data: [] }, { width: 1, height: 1 }, { left: 0, top: 0, width: 1, height: 1 }), 0.5);
+});
+
+test('MIC-092: a small picture may stretch to fill, with a soft note instead of a refusal', () => {
+  assert.equal(spreadSoftNote(1200, 1260, 3, 4), null);
+  assert.equal(spreadSoftNote(0, 0, 3, 4), null);
+  assert.equal(spreadSoftNote(1024, 1536, 3, 4), 'This picture is 1024\u00d71536. A 3\u00d74 page looks sharpest at 1200\u00d71260 or more, so stretched to fill it may look a little soft.');
+  assert.doesNotMatch(spreadSoftNote(1024, 1536, 3, 4) ?? '', /\u2014/);
+});
+
+test('the closed groups say what they are set to (MIC-092)', () => {
+  assert.equal(paperSummary(undefined), 'Black');
+  assert.equal(paperSummary({ paper: '#224466' }), '#224466');
+  assert.equal(paperSummary({ picture: 'https://x/y.jpg', spread: 'page' }, 'Rainbow'), 'Rainbow, whole page');
+  assert.equal(paperSummary({ picture: 'https://x/y.jpg' }), 'Your picture, each card');
+  assert.equal(textSummary(undefined), 'Serif, as printed');
+  assert.equal(textSummary({ font: 'mono', name: 'clean' }), 'Mono, species only');
+  assert.equal(linesSummary(undefined), '8 of 8, stock layout');
+  assert.equal(linesSummary({ fields: [], align: { rows: 'left' } }), '0 of 8, own layout');
+  // The name's side is a Text setting, so it does not change what Lines says.
+  assert.equal(linesSummary({ align: { name: 'left' } }), '8 of 8, stock layout');
 });

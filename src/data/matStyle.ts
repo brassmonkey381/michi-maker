@@ -245,6 +245,18 @@ export function spreadFits(width: number, height: number, rows: number, cols: nu
 }
 
 /**
+ * MIC-092 (owner, 2026-12-19: "can we have the option to stretch to fill instead?"): the minimum is
+ * advice, not a gate. The spread is cover-fitted over the grid at any size, so a small picture is
+ * scaled up and may look soft. This is the note the panel shows, or null when the picture is big
+ * enough (or its size is unknown).
+ */
+export function spreadSoftNote(width: number, height: number, rows: number, cols: number): string | null {
+  if (!(width > 0 && height > 0) || spreadFits(width, height, rows, cols)) return null;
+  const min = spreadMinimum(rows, cols);
+  return `This picture is ${width}\u00d7${height}. A ${rows}\u00d7${cols} page looks sharpest at ${min.w}\u00d7${min.h} or more, so stretched to fill it may look a little soft.`;
+}
+
+/**
  * One pocket's slice of a page-wide picture: the picture is laid over the whole grid (innerW by
  * innerH, gaps included, so it meets itself across every gap) and this pocket shows the part
  * under it. Returned as the picture's box relative to the pocket's own top-left.
@@ -414,4 +426,24 @@ export function matPalette(mat: MatStyle | undefined, luminance?: number): MatPa
 export function withAlphaHex(hex: string, alpha: number): string {
   const a = Math.round(Math.min(1, Math.max(0, alpha)) * 255);
   return `${HEX.test(hex) ? hex : '#000000'}${a.toString(16).padStart(2, '0')}`;
+}
+
+/**
+ * WHAT A CLOSED GROUP SAYS (MIC-092: the panel is three one-line groups). `picture` is the preset's
+ * name when the picture is one of ours; any other picture is "Your picture".
+ */
+export function paperSummary(mat: MatStyle | undefined, picture?: string): string {
+  if (!mat?.picture) return mat?.paper ? mat.paper.toUpperCase() : 'Black';
+  return `${picture ?? 'Your picture'}, ${mat.spread === 'page' ? 'whole page' : 'each card'}`;
+}
+
+export function textSummary(mat: MatStyle | undefined): string {
+  const font = MAT_FONTS.find((f) => f.id === (mat?.font ?? 'serif'))!.label;
+  const name = mat?.name === 'clean' ? 'species only' : mat?.name === 'none' ? 'no name' : 'as printed';
+  return `${font}, ${name}`;
+}
+
+export function linesSummary(mat: MatStyle | undefined): string {
+  const moved = !!mat?.align?.rows || !!mat?.align?.dex;
+  return `${matFields(mat).length} of ${ALL_MAT_FIELDS.length}, ${moved ? 'own layout' : 'stock layout'}`;
 }

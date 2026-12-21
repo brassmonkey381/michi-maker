@@ -220,7 +220,7 @@ export function ColorBox({ fieldKey, value, onChange }: { fieldKey: string; valu
  * once it is one (http or https), on Enter or when the field is left, and never anything else, so
  * a half-typed link changes nothing. Shows the current picture's address when there is one.
  */
-export function ImageLinkField({ value, onChange, testID }: { value?: string; onChange: (url: string) => void; testID?: string }) {
+export function ImageLinkField({ value, onChange, large = false, testID }: { value?: string; onChange: (url: string) => void; /** A 44 px field and a 13 px note. */ large?: boolean; testID?: string }) {
   const theme = useTheme();
   const [text, setText] = useState(isImageRef(value) ? value : '');
   // WHAT HAPPENED TO THE LINK (owner, 2026-09-15: "how do we know if it worked?"). The address is
@@ -274,10 +274,10 @@ export function ImageLinkField({ value, onChange, testID }: { value?: string; on
           autoCorrect={false}
           keyboardType="url"
           testID={testID}
-          style={[styles.fieldInput, styles.linkInput, { color: theme.text, borderColor: theme.backgroundSelected, backgroundColor: theme.backgroundElement }]}
+          style={[styles.fieldInput, styles.linkInput, large && styles.linkInputLarge, { color: theme.text, borderColor: theme.backgroundSelected, backgroundColor: theme.backgroundElement }]}
         />
       </View>
-      <Text style={[styles.linkNote, status === 'failed' && styles.linkNoteBad, status === 'ok' && styles.linkNoteGood]} testID={testID ? `${testID}-status` : undefined}>
+      <Text style={[styles.linkNote, large && styles.linkNoteLarge, status === 'failed' && styles.linkNoteBad, status === 'ok' && styles.linkNoteGood]} testID={testID ? `${testID}-status` : undefined}>
         {note}
       </Text>
     </View>
@@ -486,6 +486,8 @@ export const styles = StyleSheet.create({
   linkBox: { gap: 4, alignSelf: 'stretch' },
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   linkInput: { flex: 1, minWidth: 0, fontSize: FontSize.label },
+  linkInputLarge: { height: 44 },
+  linkNoteLarge: { fontSize: FontSize.label, lineHeight: 18 },
   linkPreview: { width: 36, height: 36, borderRadius: Radius.control, overflow: 'hidden', backgroundColor: Palette.panel, borderWidth: 1, borderColor: Palette.hairline },
   linkPreviewImg: { width: 36, height: 36 },
   linkNote: { fontSize: MODAL_SHELL ? FontSize.label : FontSize.xs, color: Palette.muted, lineHeight: MODAL_SHELL ? 18 : 15 },

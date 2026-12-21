@@ -298,7 +298,8 @@ export function renderHub(sets, { taken }) {
 <div class="cta"><a href="${SITE}/new-binder">Start a binder</a></div>
 ${sections}
 <h2>More than a checklist</h2>
-<p>Once the set is in, the pages can be more than rows of numbers. <a href="${SITE}/michi-method">See what a michi binder is</a>.</p>`;
+<p>Once the set is in, the pages can be more than rows of numbers. <a href="${SITE}/michi-method">See what a michi binder is</a>.</p>
+<p>Collecting one Pokémon instead of a set? <a href="${SITE}/pokemon">Every Pokémon has its own card list</a>.</p>`;
   const newest = sets.map((s) => s.pricesAsOf).filter(Boolean).sort().pop();
   return head({ title, description, url }) + body + foot(taken, newest);
 }

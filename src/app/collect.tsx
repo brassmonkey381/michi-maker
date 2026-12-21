@@ -31,6 +31,7 @@ import { ModalShell } from '@/components/ui/modal/ModalShell';
 import { ChipToggles, Field, InlineButton, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
 import { DropdownSelect } from '@/components/ui/DropdownSelect';
 import { PageShell } from '@/components/layout/PageShell';
+import { ExternalLink } from '@/components/external-link';
 import { ThemedText } from '@/components/themed-text';
 import { BottomTabInset, Breakpoints, FontSize, MaxContentWidthDoc, MaxContentWidthWide, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { type DemoBinder, type DemoPage, type DemoSlot, uuidv4 } from '@/data/binderTypes';
@@ -39,7 +40,8 @@ import {
   type CollectorSort, type CollectorSortKey, completeSet, DEFAULT_DIR, evolutionFamilies, evolutionLineSet, type FacetKey, groupPageSlices, joinGroups, subjectGroups, subjectsTitle, FACETS, facetOptions, filterPockets, matchSets,
   characterIndex, characterSet, facetsFor, hasMichiLayouts, heroOnlyLabel, inLanguage, isPokemonCard, kindsFor, livingCatalogue, livingDex, masterSet, michiPages, naturalSortKey, NO_FILTERS, pagesNeeded, searchCharacters, searchSpecies, sortChangesOrder, sortKeysFor, sortPockets, speciesCounts, speciesSet, withCameos,
 } from '@/data/collectorBinders';
-import { cameoQuery, MAX_SUBJECTS, parseCollectPrefill } from '@/data/collectPrefill';
+import { cameoQuery, MAX_SUBJECTS, parseCollectPrefill, pokemonSlug } from '@/data/collectPrefill';
+import { appOrigin } from '@/lib/appUrl';
 import { canEditArtView } from '@/data/betaFeatures';
 import { REAL_PAGE_SIZES } from '@/data/binderPhysics';
 import { collectorPool, curateMaxPages, leftoverPockets, type TailOrder, titleTailPages } from '@/data/collectorCurate';
@@ -247,7 +249,7 @@ export default function CollectScreen() {
   // /pokemon/<slug> page) opens already filled in. Applied once per link, whenever the params
   // turn up (they can be empty on the first render), so nothing tapped afterwards is undone. No link: no change.
   const params = useLocalSearchParams<{ kind?: string; pokemon?: string; lang?: string; cameos?: string }>();
-  const linkKey = params.pokemon ? [params.kind, params.pokemon, params.lang, params.cameos].join('|') : '';
+  const linkKey = params.pokemon || params.kind ? [params.kind, params.pokemon, params.lang, params.cameos].join('|') : '';
   const [linkApplied, setLinkApplied] = useState('');
   if (linkKey && linkKey !== linkApplied) {
     setLinkApplied(linkKey);
@@ -726,6 +728,18 @@ export default function CollectScreen() {
       ))}
     </View>
   ) : null;
+  // MIC-093 (owner, 2026-12-21): the public Pokémon pages, from the place a Pokémon is picked. In a
+  // new tab, so a half-made binder here is not lost.
+  const pokemonPagesEl = needs === 'pokemon' ? (
+    <View style={styles.pokemonLinks} testID="collect-pokemon-links">
+      {subjects.map((name) => (
+        <ExternalLink key={name} href={`${appOrigin()}/pokemon/${pokemonSlug(name)}` as Href & string} style={styles.pokemonLink} testID={`collect-see-${pokemonSlug(name)}`}>
+          {`See every ${name} card`}
+        </ExternalLink>
+      ))}
+      <ExternalLink href={`${appOrigin()}/pokemon` as Href & string} style={styles.pokemonLink} testID="collect-browse-pokemon">Browse all Pokémon</ExternalLink>
+    </View>
+  ) : null;
   const newPageEl = subjects.length > 1 && needs !== 'set' ? (
     <Check on={newPagePer} onPress={() => setNewPagePer((v) => !v)} testID="collect-new-page">
       {needs === 'pokemon' ? 'Each Pokémon starts a new page' : 'Each name starts a new page'}
@@ -1024,6 +1038,7 @@ export default function CollectScreen() {
                 </ThemedText>
               ) : null}
               {hitsEl}
+              {pokemonPagesEl}
               <View style={styles.m4Options}>
                 {!secondary ? <Seg tall options={LANGS} value={lang} onChange={(l) => { setLang(l); setSet(null); if (needs === 'set') setQuery(''); }} /> : null}
                 {needs === 'set' && !secondary ? (
@@ -1155,6 +1170,7 @@ export default function CollectScreen() {
               </ThemedText>
             ) : null}
             {hitsEl}
+            {pokemonPagesEl}
           </View>
 
           {result ? (
@@ -1253,6 +1269,9 @@ const styles = StyleSheet.create({
   subjectChips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, marginBottom: Spacing.two },
   subjectChip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingLeft: 14, paddingRight: 12, borderRadius: Radius.pill, backgroundColor: Palette.accentSoft, borderWidth: 1, borderColor: Palette.accent },
   subjectChipText: { color: Palette.ink, maxWidth: 180 },
+  pokemonLinks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.three },
+  // One line, 44 px tall: the line height is the tap height.
+  pokemonLink: { color: Palette.accent, fontSize: 14, lineHeight: 44, fontWeight: Weight.semibold },
   subjectChipX: { color: Palette.accent, fontSize: 18, lineHeight: 20 },
   hit: { paddingVertical: Spacing.one, paddingHorizontal: Spacing.two, borderRadius: Radius.control, backgroundColor: Palette.panel },
   preview: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.one, alignItems: 'center' },

@@ -2,7 +2,8 @@
  * MIC-093: /collect opened from a link, already asked. The /pokemon/<slug> pages link to
  * `/collect?kind=species&pokemon=<slug>&lang=both&cameos=1`; this turns those params into the
  * builder's own state (Pokédex names, as the name chips hold them). Pure: the screen applies it
- * once per link. Anything unreadable gives null, which leaves the page as it opens today.
+ * once per link. Anything unreadable gives null, which leaves the page as it opens today. A kind
+ * with no Pokémon named (the button on /pokemon) opens that kind, ready for a name.
  */
 import { type CollectorLanguage, POKEDEX } from './collectorBinders.ts';
 
@@ -47,7 +48,7 @@ export function parseCollectPrefill(params: CollectParams): CollectPrefill | nul
   const slugs = [params.pokemon ?? []].flat().join(',').split(',');
   const names = slugs.map((s) => NAME_BY_SLUG.get(s.trim().toLowerCase())).filter((n) => n !== undefined);
   const subjects = [...new Set(names)].slice(0, MAX_SUBJECTS);
-  if (!subjects.length) return null;
+  if (!subjects.length && slugs.some((s) => s.trim())) return null;
   const lang = first(params.lang).trim().toLowerCase();
   return { kind, subjects, lang: lang === 'en' || lang === 'ja' || lang === 'both' ? lang : null, cameos: first(params.cameos) === '1' };
 }

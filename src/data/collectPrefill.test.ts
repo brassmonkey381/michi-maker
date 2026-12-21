@@ -46,10 +46,13 @@ test('unknown names and repeats drop out, order is kept, and twelve is the most'
 
 test('nothing usable leaves the page as it opens today', () => {
   assert.equal(parseCollectPrefill({}), null);
-  assert.equal(parseCollectPrefill({ kind: 'species' }), null);
   assert.equal(parseCollectPrefill({ pokemon: 'pikachu' }), null);
   assert.equal(parseCollectPrefill({ kind: 'complete', pokemon: 'pikachu' }), null);
   assert.equal(parseCollectPrefill({ kind: 'species', pokemon: 'agumon' }), null);
+});
+
+test('a kind with no Pokémon opens that kind, ready for a name', () => {
+  assert.deepEqual(parseCollectPrefill({ kind: 'species' }), { kind: 'species', subjects: [], lang: null, cameos: false });
 });
 
 test('an unreadable language or cameo flag keeps the default', () => {

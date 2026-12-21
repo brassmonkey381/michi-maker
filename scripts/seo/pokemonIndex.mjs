@@ -112,6 +112,7 @@ ${items}
   const body = `${STYLE}
 <div class="bar"><h1>Pokémon cards by Pokémon</h1></div>
 <p class="lede">Pick any of ${n(list.length)} Pokémon to see its cards: ${n(ids.size)} cards from ${n(sets.size)} English and Japanese sets.</p>
+<div class="cta"><a href="${SITE}/collect?kind=species">Make a Pokémon binder</a></div>
 <form class="find" id="find" role="search" action="/pokemon">
 <label class="field"><span>Name or number</span><input id="q" type="search" placeholder="Eevee or 133" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"></label>
 <label class="field"><span>Generation</span><select id="g"><option value="">All</option>${gens.map((x) => `<option value="${x.gen}">Gen ${x.gen} ${x.region}</option>`).join('')}</select></label>

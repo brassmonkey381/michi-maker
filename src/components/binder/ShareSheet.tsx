@@ -25,9 +25,9 @@ import {
   View,
 } from 'react-native';
 
-import { Seg } from '@/components/binder/inspector/controls';
 import { ContestEntrySection } from '@/components/contest/ContestEntrySection';
-import { QuickPreviewButton, ShareBackdropField, ShareBackdropRow } from '@/components/binder/SharePreview';
+import { QuickPreviewButton, ShareBackdropRow } from '@/components/binder/SharePreview';
+import { ShareBackdropStrip, SharePageGrid, SharePictureBlock } from '@/components/binder/ShareCompact';
 import { ThemedText } from '@/components/themed-text';
 import { track } from '@/lib/analytics';
 import { DialogCard } from '@/components/ui/DialogCard';
@@ -592,94 +592,6 @@ export function ShareSheet({
               </View>
             ) : null}
 
-            {/* Per-page visibility, a public binder can still keep individual pages private. Only
-                meaningful once the binder itself is public, so it lives here rather than the editor. */}
-            {isPublic && binder.pages.length > 0 ? (
-              <View style={styles.pagesBlock}>
-                <ThemedText type="smallBold">Pages shown publicly</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.pagesHint}>
-                  Tap a page to hide it from public viewers. Hidden pages stay in your binder, only
-                  you see them.
-                </ThemedText>
-                <View style={styles.pageChips}>
-                  {binder.pages.map((p, i) => {
-                    const pub = p.isPublic ?? true;
-                    // MIC-029: a page the image check holds stays private whatever its switch says.
-                    if (p.moderationHold) {
-                      return (
-                        <View
-                          key={p.id}
-                          accessibilityLabel={`Page ${i + 1}, held private: an image on it was flagged for review`}
-                          style={[styles.pageChip, styles.pageChipHidden]}>
-                          <Text style={[styles.pageChipText, styles.pageChipTextHidden]}>{`⚑ ${i + 1}`}</Text>
-                        </View>
-                      );
-                    }
-                    return (
-                      <Pressable
-                        key={p.id}
-                        onPress={() => setPagePublic(p.id, !pub)}
-                        accessibilityRole="switch"
-                        accessibilityState={{ checked: pub }}
-                        accessibilityLabel={`Page ${i + 1}, ${pub ? 'public' : 'hidden from public'}`}
-                        style={[styles.pageChip, !pub && styles.pageChipHidden]}
-                        hitSlop={4}>
-                        <Text style={[styles.pageChipText, !pub && styles.pageChipTextHidden]}>
-                          {pub ? `${i + 1}` : `⊘ ${i + 1}`}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                {binder.pages.some((p) => p.moderationHold) ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    ⚑ An image on this page was flagged for review, so the page stays private until it is reviewed. You still see it.
-                  </ThemedText>
-                ) : null}
-              </View>
-            ) : null}
-
-            {/* Which page(s) show in the link preview (og:image). Up to 2; blank = auto. Only public
-                pages are offered — a hidden page can't be featured (and the OG endpoint skips it). */}
-            {isPublic && binder.pages.filter((p) => p.isPublic ?? true).length > 1 ? (
-              <View style={styles.pagesBlock}>
-                <ThemedText type="smallBold">Featured in the link preview</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.pagesHint}>
-                  Pick up to 2 pages to show in the image when you share the link. Leave blank to
-                  auto-pick your fullest pages.
-                </ThemedText>
-                <View style={styles.pageChips}>
-                  {binder.pages.map((p, i) =>
-                    (p.isPublic ?? true) ? (
-                      <Pressable
-                        key={p.id}
-                        onPress={() => toggleFeatured(p.id)}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: sharePageIds.includes(p.id) }}
-                        accessibilityLabel={`Feature page ${i + 1} in the link preview`}
-                        style={[styles.pageChip, !sharePageIds.includes(p.id) && styles.featOff]}
-                        hitSlop={4}>
-                        <Text
-                          style={[
-                            styles.pageChipText,
-                            !sharePageIds.includes(p.id) && styles.featOffText,
-                          ]}>
-                          {i + 1}
-                        </Text>
-                      </Pressable>
-                    ) : null,
-                  )}
-                </View>
-                {sharePageIds.length > 0 ? (
-                  <Pressable onPress={() => onSetSharePages([])} hitSlop={6}>
-                    <ThemedText type="small" style={styles.autoReset}>
-                      Reset to auto
-                    </ThemedText>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
-
             {privateArt && privateArt.length > 0 ? (
               <View style={styles.gateBox}>
                 <ThemedText type="smallBold">Some art isn’t saved to your account yet</ThemedText>
@@ -761,9 +673,16 @@ export function ShareSheet({
               </View>
             ) : null}
 
-            {/* Contest entry — entering requires a public binder, so it lives with sharing. */}
-            {isPublic ? (
-              <ContestEntrySection binder={binder} onEntryChange={(c) => setEntered(c != null)} />
+            {/* MIC-097: one page grid for both page settings (show / hide, featured). */}
+            {isPublic && binder.pages.length > 0 ? (
+              <SharePageGrid
+                pages={binder.pages.map((p, i) => ({ id: p.id, no: i + 1, isPublic: p.isPublic ?? true, held: !!p.moderationHold }))}
+                featured={sharePageIds}
+                canFeature={binder.pages.filter((p) => (p.isPublic ?? true) && !p.moderationHold).length > 1}
+                onTogglePublic={setPagePublic}
+                onToggleFeatured={toggleFeatured}
+                onAuto={() => onSetSharePages([])}
+              />
             ) : null}
 
             {isPublic ? (
@@ -819,58 +738,28 @@ export function ShareSheet({
                       {warmth === 'ready' ? '✓' : '!'}
                     </ThemedText>
                   )}
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.previewText}>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.previewText} numberOfLines={1}>
                     {warmth === 'warming'
-                      ? 'Building the preview image… you can share the link now, but it may post without a picture until this finishes.'
+                      ? 'Preview image on its way. The link works now.'
                       : warmth === 'ready'
-                        ? 'Preview image ready. Shared links will show the page.'
-                        : 'The preview image isn’t ready. The link works, but it may post without a picture.'}
+                        ? 'Preview image ready'
+                        : 'No preview image yet. The link still works.'}
                   </ThemedText>
                 </View>
-                {/* THE SHARE PICTURE (owner, 2026-10-26: one place, not two). Its style, then the
-                    quick look and the full-size download side by side, then one line about them.
-                    The quick look used to sit at the foot of the sheet under the backdrop field,
-                    a screen away from the download it previews. */}
-                <View style={styles.hiresRow}>
-                  <ThemedText type="smallBold">The share picture</ThemedText>
-                  <View style={styles.styleRow} testID="share-image-style">
-                    <Seg options={SHARE_IMAGE_STYLES} value={imageOpts.style} onChange={(style) => setImageOpts((o) => ({ ...o, style }))} />
-                    <ThemedText type="small" themeColor="textSecondary" style={styles.previewText}>
-                      {SHARE_IMAGE_STYLES.find((s) => s.id === imageOpts.style)?.blurb}
-                    </ThemedText>
-                  </View>
-                  <View style={styles.styleRow} testID="share-image-cards">
-                    <Seg options={SHARE_ART_VIEWS} value={imageOpts.artView} onChange={(artView) => setImageOpts((o) => ({ ...o, artView }))} />
-                    <ThemedText type="small" themeColor="textSecondary" style={styles.previewText}>
-                      {SHARE_ART_VIEWS.find((v) => v.id === imageOpts.artView)?.blurb}
-                    </ThemedText>
-                  </View>
-                  <View style={styles.pictureBtns}>
-                    {onPicture ? (
-                      <Pressable onPress={onPicture} accessibilityRole="button" testID="share-page-picture" style={({ pressed }) => [styles.hiresBtn, { borderColor: theme.backgroundSelected }, pressed && styles.dim]}>
-                        <ThemedText type="smallBold" style={styles.hiresText}>{pictureLabel}</ThemedText>
-                      </Pressable>
-                    ) : null}
-                    <QuickPreviewButton binder={binder} options={imageOpts} label="Quick look" />
-                    <Pressable
-                      onPress={() => void downloadHires()}
-                      disabled={hires === 'busy'}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [styles.hiresBtn, { borderColor: theme.backgroundSelected }, (pressed || hires === 'busy') && styles.dim]}>
-                      {hires === 'busy' ? <ActivityIndicator size="small" color={Palette.accent} /> : null}
-                      <ThemedText type="smallBold" style={styles.hiresText}>
-                        {hires === 'busy' ? 'Rendering, about half a minute…' : 'Download full-size image'}
-                      </ThemedText>
-                    </Pressable>
-                  </View>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.previewText}>
-                    {hires === 'failed'
-                      ? 'That render did not finish. Try again in a moment.'
-                      : 'The quick look draws in seconds. The download is the poster-size file, for posting the picture itself.'}
-                  </ThemedText>
-                </View>
-                {/* A picture of the owner's choosing behind the share image. */}
-                <ShareBackdropField binder={binder} />
+                {/* THE SHARE PICTURE and its backdrop (MIC-097: two switches and one row of buttons;
+                    one strip of backdrops with the full picker behind "+ N" and the link button). */}
+                <SharePictureBlock
+                  binder={binder}
+                  opts={imageOpts}
+                  onOpts={setImageOpts}
+                  onPicture={onPicture}
+                  pictureLabel={pictureLabel}
+                  hires={hires}
+                  onDownload={() => void downloadHires()}
+                />
+                <ShareBackdropStrip binder={binder} />
+                {/* Contest entry: entering requires a public binder, so it lives with sharing. */}
+                <ContestEntrySection binder={binder} onEntryChange={(c) => setEntered(c != null)} />
               </>
             ) : (
               <>

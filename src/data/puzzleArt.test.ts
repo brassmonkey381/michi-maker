@@ -38,6 +38,21 @@ test('stamped and blister prints of one card are one art; a different Suicune is
   assert.notEqual(g.get('219271'), g.get('178866'), 'same name and HP, different number: different art');
 });
 
+test('same name, number and HP by two different illustrators are two pictures', () => {
+  const cards = [
+    { id: '88847', name: 'Sableye', number: '22/100', hp: 60, illustrator: 'Hajime Kusajima' },
+    { id: '88850', name: 'Sableye', number: '22/100', hp: 60, illustrator: 'Yukiko Baba' },
+    { id: 'x', name: 'Sableye', number: '022/100', hp: 60, illustrator: '' },
+  ];
+  const g = artGroups(cards);
+  assert.notEqual(g.get('88847'), g.get('88850'));
+  assert.notEqual(g.get('x'), g.get('88847'), 'an unknown illustrator does not guess between two');
+  assert.notEqual(g.get('x'), g.get('88850'));
+  const one = artGroups([{ id: 'a', name: 'Dedenne', number: '57/189', hp: 70, illustrator: 'Shibuzoh.' }, { id: 'b', name: 'Dedenne', number: '057/189', hp: 70, illustrator: '' }, { id: 'c', name: 'Dedenne', number: '57/189', hp: 70, illustrator: 'shibuzoh' }]);
+  assert.equal(one.get('a'), one.get('b'), 'a stamped print with no illustrator on file joins the one named');
+  assert.equal(one.get('a'), one.get('c'), 'punctuation and case do not split an illustrator');
+});
+
 test('alternates groups join reprints that changed number', () => {
   const cards = [{ id: 'a', name: 'Suicune ex', number: '94/95', hp: 100 }, { id: 'b', name: 'Suicune ex', number: '010/034', hp: 100 }];
   assert.notEqual(artGroups(cards).get('a'), artGroups(cards).get('b'));

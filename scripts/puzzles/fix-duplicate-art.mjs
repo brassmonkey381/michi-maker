@@ -60,7 +60,7 @@ console.log(`    ${future.length} puzzles after today, from ${binderIds.length} 
 
 step(2, 'which cards share a picture (catalogue + printing groups)');
 const ids = [...new Set([...puzzles.flatMap((d) => d.card_ids ?? []), ...slots.map((s) => s.card_id)])].map(String);
-const cards = ids.length ? await dataSql(`select id::text as id, name, number, hp from public.cards where id::text = any(${textArray(ids)});`) : [];
+const cards = ids.length ? await dataSql(`select id::text as id, name, number, hp, illustrator from public.cards where id::text = any(${textArray(ids)});`) : [];
 const alt = ids.length ? await dataSql(`
   select a.product_id as canon, e->>'id' as member
     from public.alternates a, jsonb_array_elements(a.alternates) e

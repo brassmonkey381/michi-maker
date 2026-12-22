@@ -4,7 +4,10 @@
  * one EB Games and one GameStop, "replace any DUPLICATE card arts".
  *
  * Two catalogue cards are the same art when EITHER
- *  1. they share a base name (the name with its "(...)" notes taken off), a collector number and HP.
+ *  1. they share a base name (the name with its "(...)" notes taken off), a collector number and HP,
+ *     and their illustrators do not disagree. Two different Sableye are both 22/100, 60 HP (EX
+ *     Sandstorm, Hajime Kusajima; EX Crystal Guardians, Yukiko Baba). A print with no illustrator
+ *     on file joins the group only when the others name exactly one illustrator.
  *     Store stamps, Cosmos holo blister prints, deck and prize-pack reprints all keep the number of
  *     the card they copy: Suicune 026/094 is in Phantasmal Flames and three times in Miscellaneous
  *     Cards & Products. A card with no number is never grouped this way.
@@ -17,7 +20,11 @@ export interface ArtCard {
   name: string;
   number?: string | null;
   hp?: number | string | null;
+  illustrator?: string | null;
 }
+
+/** "Shibuzoh." and "shibuzoh" are one illustrator; blank is unknown. */
+export const normIllustrator = (s: string | null | undefined): string => (s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** "Suicune (Cosmos Holo) (Gamestop Exclusive)" -> "suicune". */
 export function baseName(name: string): string {
@@ -62,10 +69,20 @@ export function artGroups(cards: ArtCard[], alternates: readonly (readonly [stri
     const ra = find(a), rb = find(b);
     if (ra !== rb) parent.set(ra < rb ? rb : ra, ra < rb ? ra : rb);
   };
+  // Which illustrators each print key names, so an unknown one can join only an unambiguous group.
+  const named = new Map<string, Set<string>>();
+  for (const c of cards) {
+    const k = printKey(c), who = normIllustrator(c.illustrator);
+    if (k && who) named.set(k, (named.get(k) ?? new Set()).add(who));
+  }
   for (const c of cards) {
     if (!parent.has(c.id)) parent.set(c.id, c.id);
     const k = printKey(c);
-    if (k) join(c.id, `print:${k}`);
+    if (!k) continue;
+    const who = normIllustrator(c.illustrator), all = named.get(k);
+    if (who) join(c.id, `print:${k}|${who}`);
+    else if (!all || all.size === 0) join(c.id, `print:${k}|`);
+    else if (all.size === 1) join(c.id, `print:${k}|${[...all][0]}`);
   }
   for (const [canon, member] of alternates) {
     join(`alt:${canon}`, member);

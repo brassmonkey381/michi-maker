@@ -685,6 +685,10 @@ export function ShareSheet({
               />
             ) : null}
 
+            {/* MIC-097 (Brian, 2026-12-22): the backdrop sits right above the share link. One strip
+                of picks, the full picker behind "+ N" and the link tile. */}
+            {isPublic ? <ShareBackdropStrip binder={binder} /> : null}
+
             {isPublic ? (
               <>
                 <View style={styles.linkArea}>
@@ -746,8 +750,7 @@ export function ShareSheet({
                         : 'No preview image yet. The link still works.'}
                   </ThemedText>
                 </View>
-                {/* THE SHARE PICTURE and its backdrop (MIC-097: two switches and one row of buttons;
-                    one strip of backdrops with the full picker behind "+ N" and the link button). */}
+                {/* THE SHARE PICTURE (MIC-097: two switches and one row of buttons). */}
                 <SharePictureBlock
                   binder={binder}
                   opts={imageOpts}
@@ -757,7 +760,6 @@ export function ShareSheet({
                   hires={hires}
                   onDownload={() => void downloadHires()}
                 />
-                <ShareBackdropStrip binder={binder} />
                 {/* Contest entry: entering requires a public binder, so it lives with sharing. */}
                 <ContestEntrySection binder={binder} onEntryChange={(c) => setEntered(c != null)} />
               </>

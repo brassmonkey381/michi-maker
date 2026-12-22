@@ -3,12 +3,13 @@
  * the Share panel's lower half, after Triage's mock-up. Three blocks, each a heading with its help
  * behind a small (i):
  *  - Pages: ONE grid for both page settings, and a switch for what a tap does (Show / hide or
- *    Featured). Hidden pages grey with the number struck, featured pages solid with a star. One
- *    status line in place of two paragraphs.
+ *    Featured). Hidden pages grey with the number struck, featured pages solid with a star. No
+ *    words about either (Brian, 2026-12-22); Auto-pick shows beside the switch once pages are featured.
  *  - Picture: the two picture switches, then Copy / Quick look / Download in one row.
  *  - Backdrop: one strip of picks, "+ N" for every other picture and the artists, a link button
  *    for a picture of your own. All three open the same picker as before.
- * Every control the panel had is still here; only the words and the rows went.
+ * Order (Brian, 2026-12-22): toggles, Pages, Backdrop, link, Picture. Every control the panel had
+ * is still here; only the words and the rows went.
  */
 import { Image } from 'expo-image';
 import { useState, type ReactNode } from 'react';
@@ -27,27 +28,29 @@ import { SHARE_ART_VIEWS, SHARE_IMAGE_STYLES, type ShareImageOptions } from '@/l
 import { useBinders } from '@/store/binders';
 
 /** A heading with its help one tap away. */
-export function InfoHeading({ title, help, right, testID }: { title: string; help: string; right?: ReactNode; testID?: string }) {
+export function InfoHeading({ title, help, right, testID }: { title: string; /** Without help, no (i). */ help?: string; right?: ReactNode; testID?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <View style={styles.headBlock}>
       <View style={styles.head}>
         <View style={styles.headTitle}>
           <ThemedText type="smallBold">{title}</ThemedText>
-          <Pressable
-            onPress={() => setOpen((v) => !v)}
-            accessibilityRole="button"
-            accessibilityLabel={`About ${title}`}
-            accessibilityState={{ expanded: open }}
-            hitSlop={12}
-            style={styles.info}
-            testID={testID ? `${testID}-info` : undefined}>
-            <Text style={styles.infoText}>i</Text>
-          </Pressable>
+          {help ? (
+            <Pressable
+              onPress={() => setOpen((v) => !v)}
+              accessibilityRole="button"
+              accessibilityLabel={`About ${title}`}
+              accessibilityState={{ expanded: open }}
+              hitSlop={12}
+              style={styles.info}
+              testID={testID ? `${testID}-info` : undefined}>
+              <Text style={styles.infoText}>i</Text>
+            </Pressable>
+          ) : null}
         </View>
         {right}
       </View>
-      {open ? (
+      {open && help ? (
         <ThemedText type="small" themeColor="textSecondary" style={styles.help} testID={testID ? `${testID}-help` : undefined}>
           {help}
         </ThemedText>
@@ -61,19 +64,6 @@ export interface PageChip {
   no: number;
   isPublic: boolean;
   held: boolean;
-}
-
-/** "23 public · 1 hidden · preview shows 4, 5" */
-export function pageStatus(pages: PageChip[], featuredNos: number[]): string {
-  const held = pages.filter((p) => p.held).length;
-  const hidden = pages.filter((p) => !p.isPublic && !p.held).length;
-  const shown = pages.length - hidden - held;
-  return [
-    `${shown} public`,
-    hidden ? `${hidden} hidden` : null,
-    held ? `${held} held for review` : null,
-    featuredNos.length ? `preview shows ${featuredNos.join(', ')}` : 'preview picks your fullest',
-  ].filter(Boolean).join(' · ');
 }
 
 export type PageTap = 'show' | 'feature';
@@ -101,14 +91,21 @@ export function SharePageGrid({
 }) {
   const [tap, setTap] = useState<PageTap>('show');
   const mode = canFeature ? tap : 'show';
-  const featuredNos = pages.filter((p) => featured.includes(p.id)).map((p) => p.no);
   return (
     <View style={styles.block} testID="share-pages">
       <InfoHeading
         title="Pages"
         testID="share-pages"
-        help="Show / hide: tap a page to hide it from visitors. Hidden pages stay in your binder for you. Featured: tap up to 2 public pages for the picture a shared link shows; with none, it uses your fullest pages. ⚑ marks a page held private while an image on it is reviewed."
-        right={canFeature ? <Seg options={TAPS} value={tap} onChange={setTap} tall /> : null}
+        right={(
+          <View style={styles.pagesRight}>
+            {featured.length ? (
+              <Pressable onPress={onAuto} accessibilityRole="button" accessibilityLabel="Auto-pick the preview pages" hitSlop={10} style={styles.link} testID="share-pages-auto">
+                <ThemedText type="smallBold" style={styles.linkText}>Auto-pick</ThemedText>
+              </Pressable>
+            ) : null}
+            {canFeature ? <Seg options={TAPS} value={tap} onChange={setTap} tall /> : null}
+          </View>
+        )}
       />
       <View style={styles.chips} testID="share-page-chips">
         {pages.map((p) => {
@@ -142,16 +139,6 @@ export function SharePageGrid({
             </Pressable>
           );
         })}
-      </View>
-      <View style={styles.statusRow}>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.status} testID="share-pages-status">
-          {pageStatus(pages, featuredNos)}
-        </ThemedText>
-        {featured.length ? (
-          <Pressable onPress={onAuto} accessibilityRole="button" hitSlop={10} style={styles.link} testID="share-pages-auto">
-            <ThemedText type="smallBold" style={styles.linkText}>Auto-pick</ThemedText>
-          </Pressable>
-        ) : null}
       </View>
     </View>
   );
@@ -323,8 +310,7 @@ const styles = StyleSheet.create({
   chipTextHidden: { color: Palette.muted, textDecorationLine: 'line-through' },
   chipTextFeatured: { color: Palette.accentText },
   star: { position: 'absolute', top: -7, right: -5, fontSize: FontSize.label, color: Palette.warning },
-  statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
-  status: { flex: 1, minWidth: 0 },
+  pagesRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   link: { minHeight: 44, justifyContent: 'center' },
   linkText: { color: Palette.accent },
   segs: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },

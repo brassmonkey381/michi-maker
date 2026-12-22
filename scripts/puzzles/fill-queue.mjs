@@ -50,6 +50,7 @@ import { caption } from './caption.mjs';
 import { HOLIDAYS, SPECIAL_WORDS, holidayOn } from './holidays.mjs';
 import { CLUES, hintFor } from '../../src/data/puzzleHints.ts';
 import { familyList } from '../../src/data/puzzleSynonyms.ts';
+import { artGroups, pickDistinctArt } from '../../src/data/puzzleArt.ts';
 
 const APPLY = process.argv.includes('--apply');
 /**
@@ -341,6 +342,19 @@ const notMinor = (w) => {
          select 1 from public.scene_tag_salience z
           where z.product_id = c.id::text and z.kind = 'scene' and z.word = '${word}' and z.salience = 'minor'))`;
 };
+/**
+ * The data server's printing groups (prints the recogniser finds alike) touching these cards, as
+ * [canonical, member] pairs. Read once per pair of words, with the ranked list.
+ */
+const alternatePairs = async (ids) => {
+  if (!ids.length) return [];
+  const rows = await dataSql(`
+    select a.product_id as canon, e->>'id' as member
+      from public.alternates a, jsonb_array_elements(a.alternates) e
+     where a.product_id = any(${textArray(ids)}) or e->>'id' = any(${textArray(ids)});
+  `);
+  return rows.map((r) => [String(r.canon), String(r.member)]);
+};
 const graded = new Map();
 const reported = new Set();
 const inspect = async (s) => {
@@ -365,7 +379,7 @@ const inspect = async (s) => {
     if (!ranked) {
     const rows = await dataSql(`
       with hit as (
-        select c.id::text as id, c.name, c.number, c.rarity, c.set_name, c.illustrator,
+        select c.id::text as id, c.name, c.number, c.hp, c.rarity, c.set_name, c.illustrator,
                c.full_art_kind, coalesce(c.full_art_score, 0) as art_score,
                array_remove(array_agg(distinct split_part(t.tag, ':', 2))
                  filter (where t.tag like 'scene:%' or t.tag like 'object:%'), null) as words,
@@ -380,7 +394,7 @@ const inspect = async (s) => {
            and c.scene_tags && ${textArray(tagsFor(s.w2))}
            ${notMinor(s.w1)}
            ${notMinor(s.w2)}
-         group by c.id, c.name, c.number, c.rarity, c.set_name, c.illustrator, c.full_art_kind, c.full_art_score
+         group by c.id, c.name, c.number, c.hp, c.rarity, c.set_name, c.illustrator, c.full_art_kind, c.full_art_score
       )
       select *, least(w1, w2) as weakest,
              least(w1, w2) * 0.6 + greatest(w1, w2) * 0.4
@@ -397,8 +411,13 @@ const inspect = async (s) => {
     // refuses a partial address list outright.
     ranked = rows.filter((r) => cardImageUrl(manifest, r.id))
       .map((r) => ({ ...r, words: (r.words ?? []).filter((w) => /^[a-z]+$/.test(w)) }));
+    // ONE PRINT OF EACH PICTURE (MIC-096): store-stamped, blister and reprinted copies of a card
+    // carry its tags too, so they rank side by side; src/data/puzzleArt.ts says which are one art.
+    const groups = artGroups(ranked, await alternatePairs(ranked.map((r) => r.id)));
+    for (const r of ranked) r.art = groups.get(r.id);
     inspected.set(key, ranked);
     }
+    const artOf = (id) => ranked.find((r) => r.id === id)?.art ?? id;
     // The puzzle page takes only cards where the fainter theme is still in the top handful of tags;
     // anything below that is a spare at best, however good the artwork.
     const obvious = ranked.filter((r) => Number(r.weakest) >= MIN_WEAKEST);
@@ -412,7 +431,10 @@ const inspect = async (s) => {
       if (pool.length < s.grid.size) {
         return { reason: `only ${pool.length} card(s) show both words plainly without also saying ${unfairWords.join(', ')}` };
       }
-      const page = pool.slice(0, s.grid.size);
+      const page = pickDistinctArt(pool, s.grid.size, artOf).picked;
+      if (page.length < s.grid.size) {
+        return { reason: `only ${page.length} different picture(s) show both words plainly` };
+      }
       // What else do the cards ACTUALLY ON THE PAGE have in common?
       const hits = new Map();
       for (const card of page) for (const w of card.words) hits.set(w, (hits.get(w) ?? 0) + 1);
@@ -437,7 +459,7 @@ const inspect = async (s) => {
       }
       // The right-hand page: the next nine by the same score, for swapping in.
       const onPage = new Set(page.map((x) => x.id));
-      const spares = ranked.filter((r) => !onPage.has(r.id)).slice(0, s.grid.size);
+      const spares = pickDistinctArt(ranked.filter((r) => !onPage.has(r.id)), s.grid.size, artOf, page.map((x) => artOf(x.id))).picked;
       if (spares.length < MIN_SPARE) {
         return { reason: `only ${spares.length} spare card(s) with pictures` };
       }

@@ -14,6 +14,8 @@
  *
  * Copy rules: no em dashes, no plan names, nothing about how any binder was made.
  */
+import { FRAME_STYLE, frame } from './siteFrame.mjs';
+
 export const SITE = 'https://michi-maker.com';
 export const BRAND = 'Michi-Maker';
 
@@ -81,42 +83,39 @@ export function pagePlan(cards, pockets = 9) {
   return plan;
 }
 
-const STYLE = `<style>
-:root{--ground:#EFECE4;--mat:#FBFAF7;--ink:#221F1A;--ink-2:#4A443B;--muted:#7C7568;--hair:rgba(120,116,108,.22);--hair-soft:rgba(120,116,108,.12);--accent:#3B82F6;--accent-ink:#1656DA;--accent-soft:#E7EEFD;--secret:#8A5A00;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--brand:"Fraunces",Georgia,"Times New Roman",serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-@media (prefers-color-scheme:dark){:root{--ground:#141210;--mat:#232019;--ink:#F2EEE5;--ink-2:#D2CABB;--muted:#9B9284;--hair:rgba(232,224,208,.16);--hair-soft:rgba(232,224,208,.09);--accent:#7BA6FF;--accent-ink:#A9C4FF;--accent-soft:rgba(123,166,255,.14);--secret:#E8B860}}
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.55 var(--sans);-webkit-font-smoothing:antialiased}
-a{color:var(--accent-ink)}img{max-width:100%;height:auto}
-.wrap{max-width:1040px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-right,0px)) 72px max(16px,env(safe-area-inset-left,0px))}
-.top{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;padding:18px 0;border-bottom:1px solid var(--hair)}
-.top .mark{font-family:var(--brand);font-weight:800;font-size:20px;color:var(--ink);text-decoration:none;margin-right:auto}
-.top a{font-size:14px}
-.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:36px 0 12px}
-h1{font-family:var(--brand);font-weight:800;font-size:clamp(30px,5.4vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
-h2{font-family:var(--brand);font-weight:700;font-size:24px;letter-spacing:-.01em;margin:44px 0 10px;text-wrap:balance}
-.lede{font-size:18px;line-height:1.6;color:var(--ink-2);max-width:66ch;margin:0 0 18px}
-.cta{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 6px}
-.cta a{display:inline-block;padding:11px 18px;border-radius:999px;background:var(--accent);color:#fff;text-decoration:none;font-weight:600}
-.cta a.alt{background:var(--accent-soft);color:var(--accent-ink)}
-.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:22px 0 0}
-.fact{background:var(--mat);border:1px solid var(--hair-soft);border-radius:12px;padding:12px 14px}
-.fact b{display:block;font-family:var(--brand);font-size:26px;line-height:1.1}
-.fact span{font-size:13px;color:var(--muted)}
-.scroll{overflow-x:auto;margin:8px 0 0;border:1px solid var(--hair-soft);border-radius:12px;background:var(--mat)}
+/**
+ * THE APP'S OWN FRAME (MIC-093, owner 2026-12-21: "restyle sets too"): the menu, footer, white
+ * ground and theme colours of the /pokemon pages (siteFrame.mjs). Only the look changed: every
+ * page keeps its words, numbers, tables, links, canonical address and meta tags. Secret rares are
+ * marked with the accent tint instead of the old brown.
+ */
+const STYLE = `<style>${FRAME_STYLE}
+.eyebrow{margin:16px 0 0;font-size:13px;line-height:18px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--muted)}
+h2{margin:40px 0 0;font:700 20px/26px var(--brand);text-wrap:balance}
+main p{max-width:800px;margin:12px 0 0}
+.lede{font-size:17px}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0 0}
+.cta a{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:12px 28px;border-radius:999px;background:var(--accent);color:var(--accent-text);text-decoration:none;font-weight:700}
+.note{font-size:14px;color:var(--ink-2)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:800px;margin:20px 0 0}
+@media (min-width:640px){.facts{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}}
+.fact{background:var(--panel);border-radius:var(--r-panel);padding:12px 16px}
+.fact b{display:block;font:700 24px/30px var(--brand)}.fact span{font-size:14px;color:var(--ink-2)}
+.scroll{overflow-x:auto;max-width:100%;margin:12px 0 0;border:1px solid var(--hair);border-radius:var(--r-panel);background:var(--surface)}
 table{border-collapse:collapse;width:100%;font-size:14px}
-th,td{text-align:left;padding:7px 12px;border-bottom:1px solid var(--hair-soft);white-space:nowrap}
-th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--hair);white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+th{font-size:13px;font-weight:700;color:var(--muted);background:var(--panel)}
 td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 td.name{white-space:normal;min-width:160px}
-tr.secret td{color:var(--secret)}
-.note{font-size:13px;color:var(--muted);max-width:72ch}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px;margin:12px 0 0;padding:0;list-style:none}
-.grid li{margin:0}.grid img{display:block;width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:6px;background:var(--hair-soft);box-shadow:0 1px 2px rgba(60,54,44,.08),0 8px 18px rgba(60,54,44,.12)}
-.grid .cap{font-size:13px;line-height:1.35;margin-top:6px}.grid .cap span{display:block;color:var(--muted)}
-.hub{list-style:none;padding:0;margin:8px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
-.hub a{display:block;background:var(--mat);border:1px solid var(--hair-soft);border-radius:12px;padding:12px 14px;text-decoration:none;color:var(--ink)}
-.hub a b{font-family:var(--brand);font-size:18px;display:block}.hub a span{font-size:13px;color:var(--muted)}
-footer{margin-top:56px;padding-top:16px;border-top:1px solid var(--hair);font-size:13px;color:var(--muted)}
+tr.secret td{background:var(--accent-soft)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:16px;margin:16px 0 0;padding:0;list-style:none}
+.grid li{margin:0}.grid img{display:block;width:100%;aspect-ratio:63/88;object-fit:cover;border-radius:6px;background:var(--panel);box-shadow:0 1px 2px rgba(0,0,0,.08),0 6px 14px rgba(0,0,0,.12)}
+.grid .cap{font-size:14px;line-height:1.35;margin-top:8px}.grid .cap span{display:block;color:var(--ink-2)}
+.hub{list-style:none;padding:0;margin:12px 0 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.hub a{display:block;min-height:44px;background:var(--surface);border:1px solid var(--hair-2);border-radius:var(--r-panel);padding:12px 16px;text-decoration:none;color:var(--ink)}
+.hub a:hover{border-color:var(--accent)}
+.hub a b{font:700 17px/22px var(--brand);display:block}.hub a span{font-size:14px;color:var(--ink-2)}
 </style>`;
 
 function head({ title, description, url, image }) {
@@ -135,22 +134,21 @@ function head({ title, description, url, image }) {
 <meta property="og:url" content="${esc(url)}">
 <meta property="og:image" content="${esc(image || `${SITE}/og.png`)}">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,800&display=swap">
+<link rel="icon" href="/favicon.ico">
+<link rel="preload" href="/fonts/fraunces-latin-var.woff2" as="font" type="font/woff2" crossorigin>
 ${STYLE}
 </head>
 <body>
-<div class="wrap">
-<nav class="top"><a class="mark" href="${SITE}/">${BRAND}</a><a href="${SITE}/sets">Set binder planners</a><a href="${SITE}/michi-method">The michi method</a><a href="${SITE}/new-binder">Start a binder</a></nav>`;
+`;
 }
 
-function foot(taken, pricesAsOf) {
-  return `<footer>
-<p>Card list and market prices from TCGplayer${pricesAsOf ? `, prices as of ${esc(longDate(pricesAsOf))}` : ''}. Page updated ${esc(longDate(taken))}.</p>
-<p>${BRAND} is a free fan-made binder planner, not affiliated with or endorsed by Nintendo, Creatures Inc., GAME FREAK inc. or TCGplayer. Pokémon and all related card artwork are © their respective owners. <a href="${SITE}/legal/terms">Terms</a> · <a href="${SITE}/legal/privacy">Privacy</a></p>
-</footer>
-</div>
+/** The page's own footer line: where the numbers come from, as before. */
+function sourceNote(taken, pricesAsOf) {
+  return `Card list and market prices from TCGplayer${pricesAsOf ? `, prices as of ${esc(longDate(pricesAsOf))}` : ''}. Page updated ${esc(longDate(taken))}. ${BRAND} is a free fan-made binder planner, not affiliated with or endorsed by Nintendo, Creatures Inc., GAME FREAK inc. or TCGplayer. Pokémon and all related card artwork are © their respective owners.`;
+}
+
+function page(meta, main, taken, pricesAsOf) {
+  return `${head(meta)}${frame(main, sourceNote(taken, pricesAsOf))}
 </body>
 </html>
 `;
@@ -210,8 +208,8 @@ export function renderSetPage(set, { taken }) {
     .join('');
 
   const body = `
+<div class="bar"><a class="back" href="${SITE}/sets">‹<span>&nbsp;All sets</span></a><h1>${esc(set.name)} binder planner</h1></div>
 <p class="eyebrow">Set binder planner · ${esc(set.series || 'Pokémon TCG')}${set.code ? ` · ${esc(set.code)}` : ''}${set.released ? ` · released ${esc(longDate(set.released))}` : ''}</p>
-<h1>${esc(set.name)} binder planner</h1>
 <p class="lede">${esc(set.name)}${year ? ` (${year})` : ''} has <strong>${plural(f.complete, 'card')}</strong>${f.secrets.length || f.subset.length ? `: ${set.printed} in the main set${f.secrets.length ? `${f.subset.length ? ', ' : ' and '}<strong>${plural(f.secrets.length, 'secret rare')}</strong> numbered past ${set.printed}` : ''}${f.subset.length ? ` and <strong>${f.subset.length} ${esc(set.subset || 'subset')} cards</strong>` : ''}` : ''}. One of each fills <strong>${nine.pages} pages</strong> of a 9-pocket binder (${nine.sheets} sheets, front and back) or ${twelve.pages} pages of a 12-pocket binder.${top && ranked ? ` The most valuable card is ${esc(top.name)} (${esc(top.number)}) at ${usd(top.price)}.` : ''}</p>
 <div class="cta"><a href="${esc(startUrl(set))}">Start a ${esc(set.name)} binder</a></div>
 <p class="note">Opens ${BRAND} with ${esc(set.name)} already picked: every card in number order, one pocket each, ready to make into a binder. Free in the browser, no account needed to start.</p>
@@ -260,7 +258,7 @@ ${f.secrets.length ? `<h2>${esc(set.name)} secret rares</h2>
 <h2>Make it a michi binder</h2>
 <p>A set binder does not have to be a grid of numbers. <a href="${SITE}/michi-method">The michi method</a> treats each page as one picture: a single Pokémon, an evolution line, a colour, an artist. <a href="${SITE}/learn/print-binder">Print placeholders at true card size</a> and fill the pockets as the cards arrive, or browse <a href="${SITE}/sets">every set planner</a>.</p>`;
 
-  return head({ title, description, url: setUrl(set), image: top && top.image }) + body + foot(taken, set.pricesAsOf);
+  return page({ title, description, url: setUrl(set), image: top && top.image }, body, taken, set.pricesAsOf);
 }
 
 const SERIES_ORDER = ['Mega Evolution', 'Scarlet & Violet', 'Sword & Shield', 'Base'];
@@ -292,8 +290,8 @@ export function renderHub(sets, { taken }) {
     })
     .join('\n');
   const body = `
+<div class="bar"><h1>Pokémon set binder planners</h1></div>
 <p class="eyebrow">Set binder planners</p>
-<h1>Pokémon set binder planners</h1>
 <p class="lede">Planning a binder for a whole set? Each planner counts the pages and sheets the set needs in 9-pocket, 12-pocket, 4-pocket and 16-pocket binders, shows which page every card lands on, and lists the secret rares and the most valuable cards with current market prices.</p>
 <div class="cta"><a href="${SITE}/new-binder">Start a binder</a></div>
 ${sections}
@@ -301,5 +299,5 @@ ${sections}
 <p>Once the set is in, the pages can be more than rows of numbers. <a href="${SITE}/michi-method">See what a michi binder is</a>.</p>
 <p>Collecting one Pokémon instead of a set? <a href="${SITE}/pokemon">Every Pokémon has its own card list</a>.</p>`;
   const newest = sets.map((s) => s.pricesAsOf).filter(Boolean).sort().pop();
-  return head({ title, description, url }) + body + foot(taken, newest);
+  return page({ title, description, url }, body, taken, newest);
 }

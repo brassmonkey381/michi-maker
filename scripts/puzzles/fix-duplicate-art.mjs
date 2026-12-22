@@ -23,15 +23,20 @@
  * Output: state/out/mic096-duplicate-art.json (every puzzle with a repeat, before and after, with
  * picture addresses for stills). No secret is printed.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { ROOT, appSql, cardImageUrl, dataSql, fail, imageManifest, puzzleToday, q, step, textArray } from '../lib/michi.mjs';
-import { artGroups, duplicatePositions, pickDistinctArt } from '../../src/data/puzzleArt.ts';
+import { artGroups, duplicatePositions, planArtSwaps } from '../../src/data/puzzleArt.ts';
 
 const APPLY = process.argv.includes('--apply');
 const today = puzzleToday();
 console.log(`MIC-096 duplicate art in Daily Puzzles. Today (puzzle day): ${today}. ${APPLY ? 'APPLY: puzzles after today get fixed.' : 'DRY RUN: nothing is written.'}`);
+
+const out = join(ROOT, 'state', 'out', 'mic096-duplicate-art.json');
+// The last report, if any: every puzzle still to come must hold exactly the cards it listed then,
+// which proves an earlier run wrote nothing (or, after an apply, shows what changed).
+const previous = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null;
 
 step(1, 'every puzzle, and the binder pages behind the ones still to come');
 const puzzles = await appSql(`
@@ -98,20 +103,18 @@ for (const d of puzzles) {
     const sparePages = pages.filter((p) => p.binder_id === page?.binder_id && p.position > (page?.position ?? 0)
       && (!nextPuzzle || p.position < nextPuzzle.position) && !puzzlePageIds.has(p.id));
     const spareSlots = sparePages.flatMap((p) => slots.filter((s) => s.page_id === p.id));
-    const keepGroups = cardIds.filter((_, i) => !dup.includes(i)).map(groupOf);
-    const { picked } = pickDistinctArt(spareSlots.map((s) => ({ ...s, id: String(s.card_id) })), dup.length, groupOf, keepGroups);
-    if (!page || !sameOrder || picked.length < dup.length) {
-      entry.problem = !page ? 'its source page is gone' : !sameOrder ? 'the page and the puzzle disagree (left alone)' : `only ${picked.length} spare picture(s) for ${dup.length} repeat(s)`;
+    const { swaps, short } = planArtSwaps(onPage.map((x) => ({ ...x, card_id: String(x.card_id) })), spareSlots.map((x) => ({ ...x, card_id: String(x.card_id) })), groupOf);
+    if (!page || !sameOrder || short > 0) {
+      entry.problem = !page ? 'its source page is gone' : !sameOrder ? 'the page and the puzzle disagree (left alone)' : `only ${swaps.length} spare picture(s) for ${dup.length} repeat(s)`;
       report.counts.unfixable++;
       console.log(`        NOT FIXABLE: ${entry.problem}`);
     } else {
-      const swaps = dup.map((i, k) => ({ dupSlot: onPage[i], spareSlot: picked[k] }));
       const after = [...cardIds];
-      swaps.forEach(({ spareSlot }, k) => { after[dup[k]] = String(spareSlot.card_id); });
+      swaps.forEach(({ spare }, k) => { after[dup[k]] = String(spare.card_id); });
       const urls = after.map((id) => cardImageUrl(manifest, id) ?? null);
       if (duplicatePositions(after, groupOf).length) fail(`${d.publish_on}: the fixed page still repeats a picture`);
       entry.after = after.map((id, i) => ({ id, name: nameOf.get(id) ?? '?', image: urls[i], swapped: dup.includes(i) }));
-      for (const { dupSlot, spareSlot } of swaps) console.log(`        swap: ${label(dupSlot.card_id)} <-> ${label(spareSlot.card_id)} (from page ${sparePages.find((p) => p.id === spareSlot.page_id)?.position})`);
+      for (const { repeat, spare } of swaps) console.log(`        swap: pocket ${repeat.id} (${label(repeat.card_id)}) <-> pocket ${spare.id} (${label(spare.card_id)}, page ${sparePages.find((p) => p.id === spare.page_id)?.position})`);
       report.counts.fixable++;
       plans.push({ d, swaps, after, urls });
     }
@@ -120,7 +123,13 @@ for (const d of puzzles) {
 }
 console.log(`    repeats: ${report.counts.past} past, ${report.counts.today} today, ${report.counts.future} to come (${report.counts.fixable} fixable, ${report.counts.unfixable} not)`);
 mkdirSync(join(ROOT, 'state', 'out'), { recursive: true });
-const out = join(ROOT, 'state', 'out', 'mic096-duplicate-art.json');
+if (previous) {
+  const now = new Map(puzzles.map((d) => [d.id, (d.card_ids ?? []).map(String).join(',')]));
+  const was = previous.puzzles.filter((p) => p.when === 'future' && p.publish_on > today);
+  const same = was.filter((p) => now.get(p.id) === p.before.map((b) => b.id).join(','));
+  console.log(`    since the last report (${previous.today}): ${same.length} of ${was.length} puzzles still to come hold the same cards${same.length === was.length ? ' (nothing changed)' : ''}`);
+  for (const p of was.filter((x) => !same.includes(x))) console.log(`      changed: ${p.publish_on}`);
+}
 writeFileSync(out, JSON.stringify(report, null, 2));
 console.log(`    report: ${out}`);
 
@@ -128,9 +137,13 @@ if (!APPLY) { console.log('DRY RUN DONE. Nothing was written.'); process.exitCod
 else {
   step(4, `fixing ${plans.length} puzzle(s) still to come`);
   for (const { d, swaps, after, urls } of plans) {
-    const values = swaps.flatMap(({ dupSlot, spareSlot }) => [
-      `(${q(dupSlot.id)}::uuid, ${q(spareSlot.page_id)}::uuid, ${spareSlot.row_index}, ${spareSlot.col_index})`,
-      `(${q(spareSlot.id)}::uuid, ${q(dupSlot.page_id)}::uuid, ${dupSlot.row_index}, ${dupSlot.col_index})`,
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    for (const { repeat, spare } of swaps) for (const x of [repeat.id, spare.id, repeat.page_id, spare.page_id]) if (!UUID.test(String(x))) fail(`${d.publish_on}: ${x} is not a pocket or page id (nothing written)`);
+    // Both pockets trade cells in one statement: unique (page_id, row_index, col_index) is
+    // DEFERRABLE INITIALLY DEFERRED (20260906120000), so it is checked at commit, not row by row.
+    const values = swaps.flatMap(({ repeat, spare }) => [
+      `(${q(repeat.id)}::uuid, ${q(spare.page_id)}::uuid, ${spare.row_index}, ${spare.col_index})`,
+      `(${q(spare.id)}::uuid, ${q(repeat.page_id)}::uuid, ${repeat.row_index}, ${repeat.col_index})`,
     ]).join(', ');
     const urlSql = urls.every(Boolean) ? textArray(urls) : 'null';
     await appSql(`

@@ -81,3 +81,19 @@ test('a fix keeps what is on the page: taken groups are not picked again', () =>
   const { picked } = pickDistinctArt(SUICUNE, 1, (id) => g.get(id)!, [g.get('662229')!]);
   assert.deepEqual(picked.map((c) => c.id), ['178866']);
 });
+
+test('a swap plan pairs POCKETS: both ids are pocket uuids, never card ids', async () => {
+  const { planArtSwaps } = await import('./puzzleArt.ts');
+  const g = artGroups(SUICUNE);
+  const groupOf = (id: string) => g.get(id) ?? id;
+  const pocket = (n: number, card: string, page = 'P') => ({ id: `0000000${n}-0000-4000-8000-000000000000`, card_id: card, page_id: page, row_index: Math.floor(n / 3), col_index: n % 3 });
+  const page = [pocket(0, '1'), pocket(1, '671234'), pocket(2, '666533'), pocket(3, '178866'), pocket(4, '276391')];
+  const spares = [pocket(5, '670788', 'S'), pocket(6, '219271', 'S'), pocket(7, '550260', 'S')];
+  const { swaps, short } = planArtSwaps(page, spares, groupOf);
+  assert.equal(short, 0);
+  assert.deepEqual(swaps.map((s) => [s.repeat.card_id, s.spare.card_id]), [['666533', '219271'], ['276391', '550260']], 'a spare that repeats a picture on the page is passed over');
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  for (const s of swaps) for (const p of [s.repeat, s.spare]) assert.match(p.id, uuid, `pocket id ${p.id}`);
+  assert.equal(swaps[0].spare.page_id, 'S');
+  assert.equal(planArtSwaps(page, spares.slice(0, 1), groupOf).short, 2, 'not enough different spares is reported, not guessed');
+});

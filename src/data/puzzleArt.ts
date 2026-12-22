@@ -124,3 +124,37 @@ export function duplicatePositions(ids: string[], groupOf: (id: string) => strin
   });
   return out;
 }
+
+/** A pocket as the fix script reads it: its own id (a binder_slots uuid) and the card in it. */
+export interface PocketRef {
+  id: string;
+  card_id: string;
+  page_id: string;
+  row_index: number;
+  col_index: number;
+}
+
+/**
+ * Which pocket on the puzzle page swaps with which spare pocket. `page` is the puzzle page's pockets
+ * in reading order; `spares` the spare pages' pockets in page order. Each repeat (not the first
+ * print of a picture) pairs with the first spare whose picture is not on the page yet. Both sides
+ * are the POCKETS themselves, so the ids are binder_slots ids, never card ids (the first apply on
+ * 2026-12-22 sent a card id as a pocket id and was refused).
+ */
+export function planArtSwaps<P extends PocketRef>(
+  page: P[], spares: P[], groupOf: (cardId: string) => string,
+): { swaps: { repeat: P; spare: P }[]; short: number } {
+  const cardIds = page.map((p) => String(p.card_id));
+  const dup = duplicatePositions(cardIds, groupOf);
+  const seen = new Set(cardIds.filter((_, i) => !dup.includes(i)).map(groupOf));
+  const swaps: { repeat: P; spare: P }[] = [];
+  let next = 0;
+  for (const i of dup) {
+    while (next < spares.length && seen.has(groupOf(String(spares[next].card_id)))) next++;
+    if (next >= spares.length) break;
+    const spare = spares[next++];
+    seen.add(groupOf(String(spare.card_id)));
+    swaps.push({ repeat: page[i], spare });
+  }
+  return { swaps, short: dup.length - swaps.length };
+}

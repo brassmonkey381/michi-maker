@@ -7,6 +7,7 @@ import test from 'node:test';
 import {
   SAVE_ERROR_EVENTS,
   classifySaveError,
+  classifySendError,
   createEventQueue,
   followEvent,
   readTag,
@@ -118,7 +119,7 @@ test('no duplicates: the same event twice is queued once, and a resend the serve
   await q.enqueue(ev('a'));
   assert.equal(await q.size(), 1, 'queued once while it waits');
   up = true;
-  await q.flush();
+  await q.flush({ force: true }); // back online
   assert.equal(calls, 1);
   // The reply was lost after the row was stored: the event is still on the device and goes again.
   seen.add('b');
@@ -135,7 +136,7 @@ test('a send that throws, or another account signed in, never wedges the queue',
   await q.flush();
   assert.equal(await q.size(), 1);
   mode = 'drop';
-  await q.flush();
+  await q.flush({ force: true });
   assert.equal(await q.size(), 0);
 });
 
@@ -147,4 +148,58 @@ test('the queue is capped, oldest dropped, and broken storage is survived', asyn
   await broken.enqueue(ev('x'));
   await broken.flush();
   assert.equal(await broken.size(), 0);
+});
+
+test('send errors: permanent refusals drop, ones that can heal retry', () => {
+  for (const code of ['42501', '23502', '23514', '22P02', '42703', 'PGRST204', 'PGRST100']) assert.equal(classifySendError({ code }, 400), 'drop', code);
+  assert.equal(classifySendError({ code: '' }, 403), 'drop');
+  assert.equal(classifySendError({ code: '23505' }, 409), 'duplicate');
+  assert.equal(classifySendError({ code: '23503' }, 409), 'stale_session');
+  assert.equal(classifySendError({ code: '', message: 'TypeError: Failed to fetch' }, 0), 'retry', 'no answer');
+  assert.equal(classifySendError(null, undefined), 'retry');
+  for (const st of [408, 429, 500, 502, 503]) assert.equal(classifySendError({ code: '' }, st), 'retry', String(st));
+  assert.equal(classifySendError({ code: 'PGRST301', message: 'JWT expired' }, 401), 'retry');
+  assert.equal(classifySendError({ code: '', message: 'JWT expired' }, 401), 'retry');
+  assert.equal(classifySendError({ code: '57014' }, 500), 'retry');
+});
+
+test('a permanently refused head does not block the event behind it; a network error keeps it', async () => {
+  const sent: string[] = [];
+  const answer: Record<string, SendResult> = { bad: 'drop', next: 'sent' };
+  const q = createEventQueue({ storage: memory(), send: async (e) => { sent.push(e.event_id); return answer[e.event_id] ?? 'sent'; } });
+  await q.enqueue(ev('bad'));
+  await q.enqueue(ev('next'));
+  await q.flush({ force: true });
+  assert.equal(await q.size(), 0, 'the refused event is gone and the next one went');
+  assert.ok(sent.includes('next'));
+
+  let t = 0;
+  let net = true;
+  const tries: string[] = [];
+  const q2 = createEventQueue({ storage: memory(), now: () => t, send: async (e) => { tries.push(e.event_id); return net ? 'retry' : 'sent'; } });
+  await q2.enqueue(ev('a'));
+  await q2.flush();
+  assert.equal(await q2.size(), 1, 'a network error keeps it');
+  net = false;
+  await q2.flush({ force: true });
+  assert.equal(await q2.size(), 0, 'and it goes once the network is back');
+});
+
+test('many saves that work in a row do not each send a request while the head waits', async () => {
+  let t = 1_000;
+  let calls = 0;
+  const q = createEventQueue({ storage: memory(), now: () => t, send: async () => { calls++; return 'retry'; } });
+  await q.enqueue(ev('a'));
+  await q.flush();
+  const after = calls;
+  assert.ok(after >= 1);
+  for (let i = 0; i < 50; i++) { t += 100; await q.flush(); } // 50 saves over 5 s, the way saveSucceeded calls it
+  assert.equal(calls, after, 'no request inside the wait');
+  t += 30_000;
+  await q.flush();
+  assert.equal(calls, after + 1, 'one try once the wait is over');
+  const second = q.nextTryAt() - t;
+  assert.equal(second, 60_000, 'the wait doubles');
+  await q.flush({ force: true });
+  assert.equal(calls, after + 2, 'back online / foreground still tries at once');
 });

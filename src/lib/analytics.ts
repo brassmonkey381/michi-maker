@@ -22,6 +22,7 @@ import type { Json } from '@/types/database';
 import { readAuthHop } from '@/lib/authHop';
 import { DEV_MODE } from '@/lib/devMode';
 import { redditFirstCardPlaced, redditSignUp } from '@/lib/redditPixel';
+import { classifySendError } from '@/lib/saveErrorTracking';
 
 /** This app always reports as 'michi' (tcgscan-app shares the same tables under 'tcgscan'). */
 const APP = 'michi' as const;
@@ -1132,7 +1133,8 @@ function emit(name: string, props?: Record<string, unknown>, ts?: string): void 
 /**
  * MIC-100: send one queued save-error event (src/lib/saveErrorTracking.ts) with the id the device minted, so a
  * resend after a lost reply is a duplicate key, not a second row. 'retry' while there is no identity, no backend
- * or no connection; 'drop' when another account is signed in now (RLS would file it under them). Never throws.
+ * or no connection; 'drop' when another account is signed in now (RLS would file it under them) or the server
+ * refuses it for good (classifySendError). Never throws.
  */
 export async function sendQueuedEvent(e: { event_id: string; uid: string; name: string; at: string; props: Record<string, unknown> }): Promise<'sent' | 'duplicate' | 'drop' | 'retry'> {
   try {
@@ -1140,14 +1142,21 @@ export async function sendQueuedEvent(e: { event_id: string; uid: string; name: 
     if (cachedUser.id !== e.uid) return 'drop';
     const props = DEV_MODE ? { ...e.props, dev: true } : e.props;
     const sid = await ensureSession();
-    const { error } = await supabase
-      .from('analytics_events')
-      .insert({ id: e.event_id, app: APP, name: e.name, props: props as Json, session_id: sid, ts: e.at });
-    if (!error) {
+    const insert = (session_id: string | null) =>
+      supabase!.from('analytics_events').insert({ id: e.event_id, app: APP, name: e.name, props: props as Json, session_id, ts: e.at });
+    let { error, status } = await insert(sid);
+    let verdict = error ? classifySendError(error, status) : null;
+    // A session row that is gone (23503) is not this event's fault: send it once more without one.
+    if (verdict === 'stale_session') {
+      ({ error, status } = await insert(null));
+      verdict = error ? classifySendError(error, status) : null;
+      if (verdict === 'stale_session') verdict = 'drop';
+    }
+    if (!verdict) {
       if (sid) void touchSession(sid);
       return 'sent';
     }
-    return (error as { code?: string }).code === '23505' ? 'duplicate' : 'retry';
+    return verdict === 'duplicate' ? 'duplicate' : verdict === 'retry' ? 'retry' : 'drop';
   } catch {
     return 'retry';
   }

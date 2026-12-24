@@ -73,7 +73,7 @@ const safe = (f: () => void) => { try { f(); } catch { /* tracking never surface
 /** The store tells it who is signed in, so an event names the right account and guest flag. */
 export function setSaveErrorUser(user: { id: string; is_anonymous?: boolean | null } | null): void {
   who = user ? { uid: user.id, guest: !!user.is_anonymous } : null;
-  if (user) void queue.flush();
+  if (user) void queue.flush({ force: true });
 }
 
 /** The banner just appeared for this failure. Returns nothing; never throws. */
@@ -102,7 +102,10 @@ export function closeSaveErrorIncident(): void {
   current = null;
 }
 
-/** A write went through, so the device is online: send anything waiting. Cheap when the queue is empty. */
+/**
+ * A write went through, so the device is online: send anything waiting. Cheap when the queue is empty, and inside a
+ * back-off after a refused try it sends nothing (the queue's wait decides).
+ */
 export function saveSucceeded(): void {
   safe(() => { if (queue.hasPending()) void queue.flush(); });
 }
@@ -110,8 +113,8 @@ export function saveSucceeded(): void {
 // Back online, back in the foreground, and once at start.
 safe(() => {
   if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined') window.addEventListener('online', () => void queue.flush());
+    if (typeof window !== 'undefined') window.addEventListener('online', () => void queue.flush({ force: true }));
   } else {
-    AppState.addEventListener('change', (s) => { if (s === 'active') void queue.flush(); });
+    AppState.addEventListener('change', (s) => { if (s === 'active') void queue.flush({ force: true }); });
   }
 });

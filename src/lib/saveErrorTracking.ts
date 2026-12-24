@@ -181,8 +181,36 @@ export function followEvent(
   return { event_id: id, uid: incident.uid, name, at, props };
 }
 
-/** sent / duplicate (stored by an earlier try) / drop (another account is signed in now) all take it off the queue. */
+/**
+ * sent / duplicate (stored by an earlier try) / drop (refused for good, or another account is signed in now) take it
+ * off the queue; retry keeps it at the head and waits.
+ */
 export type SendResult = 'sent' | 'duplicate' | 'drop' | 'retry';
+
+/**
+ * What an analytics insert's error means for the queued event (Triage review of 41fc5a6: a refusal that can never
+ * succeed must not sit at the head and block everything behind it).
+ *   duplicate      23505: an earlier try was stored; the reply was lost.
+ *   stale_session  23503: the session row it points at is gone; the sender tries once more without it.
+ *   retry          could heal by itself: no answer (network, status 0), timeouts, 408, 429, 5xx, an expired session
+ *                  (401, JWT, PGRST301/303), lock or resource errors (40001, 40P01, 55P03, 57014, 08xxx, 53xxx).
+ *   drop           everything else the server answered: RLS (42501), not-null / check / bad value (23502, 23514,
+ *                  22xxx), schema (42xxx, PGRST1xx / PGRST2xx), other 4xx. Sending it again changes nothing.
+ */
+export type SendErrorVerdict = 'duplicate' | 'stale_session' | 'retry' | 'drop';
+export function classifySendError(error: { code?: unknown; message?: unknown } | null | undefined, status?: number | null): SendErrorVerdict {
+  const code = typeof error?.code === 'string' ? error.code : '';
+  const msg = typeof error?.message === 'string' ? error.message : '';
+  const st = typeof status === 'number' ? status : 0;
+  if (code === '23505') return 'duplicate';
+  if (code === '23503') return 'stale_session';
+  if (code === 'PGRST301' || code === 'PGRST303' || st === 401 || /jwt/i.test(msg)) return 'retry';
+  if (/^(40001|40P01|55P03|57014|08\w{3}|53\w{3})$/.test(code)) return 'retry';
+  if (st === 408 || st === 429 || st >= 500) return 'retry';
+  if (!code && st === 0) return 'retry'; // no answer at all: offline, DNS, CORS, a fetch that threw
+  return 'drop';
+}
+
 export interface QueueStorage {
   read(): Promise<string | null>;
   write(value: string): Promise<void>;
@@ -190,15 +218,28 @@ export interface QueueStorage {
 
 /**
  * A small queue that survives a reload or a closed tab: every event is written to device storage first, then sent
- * one at a time, oldest first. 'sent' and 'duplicate' (already stored by an earlier try) take it off; 'retry' keeps
- * it and stops until the next flush (back online, the next save that works, the next start). Capped, oldest
- * dropped: a device offline for a week should not grow without end.
+ * one at a time, oldest first. 'sent', 'duplicate' and 'drop' take it off; 'retry' keeps it and stops.
+ *
+ * After a 'retry' the queue waits before the next ordinary try (30 s, doubling to 10 min), so a run of saves that
+ * work does not each fire a request at a server that just said no. A forced flush (back online, back in the
+ * foreground, sign-in, start) tries at once. Capped, oldest dropped: a device offline for a week should not grow
+ * without end.
  */
-export function createEventQueue(opts: { storage: QueueStorage; send: (e: QueuedEvent) => Promise<SendResult>; max?: number }) {
+export function createEventQueue(opts: {
+  storage: QueueStorage;
+  send: (e: QueuedEvent) => Promise<SendResult>;
+  max?: number;
+  now?: () => number;
+  backoffMs?: { first: number; max: number };
+}) {
   const max = opts.max ?? 50;
+  const now = opts.now ?? Date.now;
+  const backoff = opts.backoffMs ?? { first: 30_000, max: 600_000 };
   let items: QueuedEvent[] | null = null;
   let flushing: Promise<void> | null = null;
   let again = false;
+  let wait = 0; // the current back-off; 0 = none
+  let nextTryAt = 0;
 
   const load = async () => {
     if (items) return items;
@@ -221,16 +262,24 @@ export function createEventQueue(opts: { storage: QueueStorage; send: (e: Queued
       const head = list[0];
       let r: SendResult = 'retry';
       try { r = await opts.send(head); } catch { r = 'retry'; }
-      if (r === 'retry') break;
+      if (r === 'retry') {
+        wait = wait ? Math.min(wait * 2, backoff.max) : backoff.first;
+        nextTryAt = now() + wait;
+        return;
+      }
+      wait = 0;
+      nextTryAt = 0;
       list.shift();
       await save();
     }
   }
 
-  function flush(): Promise<void> {
+  /** force: try now even inside the back-off (the device just came back online, to the foreground, or started). */
+  function flush(o?: { force?: boolean }): Promise<void> {
     if (flushing) { again = true; return flushing; }
+    if (!o?.force && now() < nextTryAt) return Promise.resolve();
     flushing = (async () => {
-      do { again = false; await run(); } while (again);
+      do { again = false; await run(); } while (again && now() >= nextTryAt);
     })().finally(() => { flushing = null; });
     return flushing;
   }
@@ -249,6 +298,8 @@ export function createEventQueue(opts: { storage: QueueStorage; send: (e: Queued
     flush,
     /** For tests and the reporter's cheap "anything waiting?" check. */
     size: async () => (await load()).length,
+    /** For tests: when the next ordinary try may run (0 = now). */
+    nextTryAt: () => nextTryAt,
     hasPending: () => (items === null ? true : items.length > 0),
   };
 }

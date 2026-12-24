@@ -154,7 +154,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     // MIC-093 Pokemon pages (live for everyone, linked from /sets and Set Binders), MIC-091 several
     // Pokemon + Add all (kit 0.9.105), MIC-095 What to collect / How complete, MIC-092 Art window panel.
-    // Featured rotation proposed 2026-12-24 (MIC-101): the Pokemon pages take Want and Trade's card.
+    // Featured rotation 2026-12-24 (owner, MIC-101): the Pokemon pages take Want and Trade's card.
     date: '2026-12-21',
     title: 'A page for every Pokémon, and Master sets',
     items: [
@@ -166,7 +166,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         big: true,
         pinned: true,
         featured: true,
-        body: 'michi-maker.com/pokemon has a page for each of the 1,025 Pokémon with every one of its cards, in English and Japanese. “Make this binder” opens Set Binders ready to build it.',
+        body: 'michi-maker.com/pokemon has a page for each of the 1,025 Pokémon with its cards, in English and Japanese. “Make this binder” opens Set Binders ready to build it.',
       },
       {
         products: ['michi'],
@@ -280,7 +280,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     // MIC-041 Want/Trade (+ 041b instant circle), MIC-077 chips, MIC-069 + MIC-073 holiday launch.
     // Featured rotation (owner, 2026-11-26): holiday, Invite Friends, Want and Trade, Set Binders.
-    // 2026-12-24 (MIC-101, proposed): the Pokemon pages take Want and Trade's place.
+    // 2026-12-24 (owner, MIC-101): the Pokemon pages take Want and Trade's place.
     date: '2026-11-26',
     title: 'Want and Trade lists, and a holiday gift',
     items: [
@@ -664,7 +664,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         kind: 'better',
         area: 'browse',
         big: true,
-        // unpinned 2026-12-24 (MIC-101, proposed) to keep the list at 20; "Theme search, all the way through" stays pinned
+        // unpinned 2026-12-24 (owner, MIC-101) to keep the list at 20; "Theme search, all the way through" stays pinned
         body: "A theme word also finds its close synonyms in Browse; put it in quotes for the exact word.",
       },
       {

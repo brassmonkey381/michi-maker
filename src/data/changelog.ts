@@ -131,8 +131,156 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    // MIC-097 Share panel, MIC-096 puzzle art (the 50 puzzles to come were fixed 2026-12-22).
+    date: '2026-12-22',
+    title: 'A tidier Share panel',
+    items: [
+      {
+        products: ['michi'],
+        head: 'A shorter Share panel',
+        kind: 'better',
+        area: 'sharing',
+        body: 'Share now fits on about one screen: one page grid for hiding pages or picking the two the link preview shows, the backdrop right above the link, and Share, Quick look and Download in one row.',
+      },
+      {
+        products: ['michi'],
+        head: 'Each Daily Puzzle shows a picture once',
+        kind: 'fix',
+        area: 'binders',
+        body: 'Puzzles from now on no longer show two prints of the same card art on one page.',
+      },
+    ],
+  },
+  {
+    // MIC-093 Pokemon pages (live for everyone, linked from /sets and Set Binders), MIC-091 several
+    // Pokemon + Add all (kit 0.9.105), MIC-095 What to collect / How complete, MIC-092 Art window panel.
+    // Featured rotation proposed 2026-12-24 (MIC-101): the Pokemon pages take Want and Trade's card.
+    date: '2026-12-21',
+    title: 'A page for every Pokémon, and Master sets',
+    items: [
+      {
+        products: ['michi'],
+        head: 'A page for every Pokémon',
+        kind: 'new',
+        area: 'browse',
+        big: true,
+        pinned: true,
+        featured: true,
+        body: 'michi-maker.com/pokemon has a page for each of the 1,025 Pokémon with every one of its cards, in English and Japanese. “Make this binder” opens Set Binders ready to build it.',
+      },
+      {
+        products: ['michi'],
+        head: 'Set Binders: What to collect, then How complete',
+        kind: 'better',
+        area: 'binders',
+        big: true,
+        body: 'Pick a set, a series, Pokémon, an evolution line or the living Pokédex, then Complete (one of each card) or Master (every print, with reverse holos, 1st Edition and the Poké Ball and Master Ball patterns in their own pockets).',
+      },
+      {
+        products: ['michi'],
+        head: 'Several Pokémon in one Set Binder',
+        kind: 'new',
+        area: 'binders',
+        body: 'Add more than one Pokémon or evolution line as name chips. Each one starts its own page unless you turn that off.',
+      },
+      {
+        products: ['michi'],
+        head: '“Add all” from a search',
+        kind: 'new',
+        area: 'browse',
+        body: 'Search results have an “Add all N to binder” button. In a binder it asks whether they go in your hand or at the back of the binder, up to your plan’s page limit, with one Undo.',
+      },
+      {
+        products: ['michi'],
+        head: 'The Art window panel fits a phone',
+        kind: 'better',
+        area: 'binders',
+        body: 'The panel stays open while you pick, folds into three groups, and a small picture across a page can now Stretch to fill.',
+      },
+    ],
+  },
+  {
+    // MIC-090 New binder first; MIC-089 /sets counts (12-06) folded in.
+    date: '2026-12-17',
+    title: 'New binder comes first',
+    items: [
+      {
+        products: ['michi'],
+        head: '“New binder” is the first tile again',
+        kind: 'better',
+        area: 'binders',
+        body: 'On My Binders the New binder tile is first on page 1 whatever the sort, and “+ New binder” is back in the header.',
+      },
+      {
+        products: ['michi'],
+        head: 'Correct card counts on six set planners',
+        kind: 'fix',
+        area: 'browse',
+        body: 'Six pages on michi-maker.com/sets counted the wrong number of cards and pages. They now match the set.',
+      },
+    ],
+  },
+  {
+    // 11-26 to 11-29, after the Nov 26 batch: phone hand (MIC-017), lists as card grids (MIC-041),
+    // BUILT! stamp (MIC-085), bug hunt 2026-11-29 fixes members notice, print return (MIC-084).
+    date: '2026-11-29',
+    title: 'Bigger cards in the phone hand, and lists as cards',
+    items: [
+      {
+        products: ['michi'],
+        head: 'Bigger cards in the phone hand',
+        kind: 'better',
+        area: 'binders',
+        body: 'On a phone the hand shows 4 cards at a time at about twice the size. Turn it with the arrows over the cards or a sideways swipe.',
+      },
+      {
+        products: ['michi'],
+        head: 'Want and Trade as a card grid',
+        kind: 'better',
+        area: 'collection',
+        body: 'My lists and the Want and Trade lists on a profile now show the cards themselves, with search, sort and filters, and more load as you scroll.',
+      },
+      {
+        products: ['michi'],
+        head: 'Tips you can dismiss',
+        kind: 'better',
+        area: 'binders',
+        body: '“Got it” hides the move hint, the first-visit tip and the PRO trial reminder for good on that device.',
+      },
+      {
+        products: ['michi'],
+        head: 'Built ideas on Vote on what’s next',
+        kind: 'new',
+        area: 'account',
+        body: 'An idea we built wears a BUILT! stamp and keeps its vote count. Want and Trade lists are the first.',
+      },
+      {
+        products: ['michi'],
+        head: 'Want and Trade lists load every card',
+        kind: 'fix',
+        area: 'collection',
+        body: 'Long lists load in full, and a list that fails to load tries again instead of showing up empty.',
+      },
+      {
+        products: ['michi'],
+        head: 'Invites still count after a cancelled trial',
+        kind: 'fix',
+        area: 'sharing',
+        body: 'If a friend you invited cancels their trial and later starts again or subscribes, the invite still counts for you.',
+      },
+      {
+        products: ['michi'],
+        head: 'The print sheet opens once after checkout',
+        kind: 'fix',
+        area: 'binders',
+        body: 'Back from a print checkout, the binder opens the print sheet once, on the page you started from.',
+      },
+    ],
+  },
+  {
     // MIC-041 Want/Trade (+ 041b instant circle), MIC-077 chips, MIC-069 + MIC-073 holiday launch.
     // Featured rotation (owner, 2026-11-26): holiday, Invite Friends, Want and Trade, Set Binders.
+    // 2026-12-24 (MIC-101, proposed): the Pokemon pages take Want and Trade's place.
     date: '2026-11-26',
     title: 'Want and Trade lists, and a holiday gift',
     items: [
@@ -170,7 +318,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         area: 'collection',
         big: true,
         pinned: true,
-        featured: true,
+        // featured until 2026-12-24 (rotation, MIC-101), still pinned
         body: 'Tap a card’s corner circle in a binder to move it through ♥ Want, ✓ Owned and ⇄ Trade. “My lists” on My Binders shows owned, want and trade for every card, with a “For trade” switch on each copy, so a graded copy can stay off the list.',
       },
       {
@@ -516,7 +664,7 @@ export const CHANGELOG: ChangelogEntry[] = [
         kind: 'better',
         area: 'browse',
         big: true,
-        pinned: true,
+        // unpinned 2026-12-24 (MIC-101, proposed) to keep the list at 20; "Theme search, all the way through" stays pinned
         body: "A theme word also finds its close synonyms in Browse; put it in quotes for the exact word.",
       },
       {
@@ -1682,8 +1830,8 @@ export const CHANGELOG: ChangelogEntry[] = [
         area: 'account',
         big: true,
         body:
-          'A Founder membership is PRO for good, for $119.99 once. There are 100 of them, and the '
-          + 'plans page shows how many are taken.',
+          // words changed 2026-12-24 (MIC-101): the plans page does not show a count (michi_founder_count is not applied)
+          'A Founder membership is PRO for good, for $119.99 once. There are 100 of them.',
       },
       {
         products: ['michi'],

@@ -32,7 +32,9 @@ import { isCustomArtwork, isPrivateArt, markCopiedArtBorrowed } from '@/data/art
 import { deriveAttribution } from '@/data/artworkLibrary';
 import { activePin, withPinnedFeatured } from '@/data/featuredPin';
 import type { ComposePlacement } from '@/data/pageComposer';
-import * as repo from '@/data/binderRepo';
+import * as rawRepo from '@/data/binderRepo';
+import { reportSaveErrorShown, saveSucceeded, setSaveErrorUser } from '@/lib/saveErrorReporter';
+import { tagRepoErrors } from '@/lib/saveErrorTracking';
 import { slotSignature } from '@/data/savedSlices';
 import { pageSide, requiredPageSide } from '@/data/binderPhysics';
 import { withPageStyle, type PageStylePatch } from '@/data/pageStyle';
@@ -76,6 +78,9 @@ import { defaultBinderPublic } from '@/data/sharingDefaults';
 import { importRemoteArtToBucket } from '@/lib/importArt';
 import { useAuth } from '@/store/auth';
 import { flag } from '@/lib/flags';
+
+/** MIC-100: the binder repo, with each failure tagged with the write that broke (saveErrorTracking). */
+const repo = tagRepoErrors(rawRepo);
 
 /** MIC-034 auto names ('dev' flag): new binders start with their name and description unlocked. */
 const AUTO_NAMES = flag('auto-names');
@@ -650,7 +655,15 @@ export function BinderProvider({ children }: { children: ReactNode }) {
    * repeated, and a banner that rewrites itself every second is one nobody reads.
    */
   const [saveError, setSaveError] = useState<string | null>(null);
-  const clearSaveError = useCallback(() => setSaveError(null), []);
+  // MIC-100: the banner reports once when it appears; a ref, because persist reads it from deep callbacks.
+  const saveErrorShownRef = useRef(false);
+  const clearSaveError = useCallback(() => {
+    saveErrorShownRef.current = false;
+    setSaveError(null);
+  }, []);
+  useEffect(() => {
+    setSaveErrorUser(user ? { id: user.id, is_anonymous: user.is_anonymous } : null);
+  }, [user]);
 
   /**
    * Run a persistence op in cloud mode; never let a failed write crash the UI. When there's no
@@ -694,9 +707,14 @@ export function BinderProvider({ children }: { children: ReactNode }) {
       const chains = writeChains.current;
       const tail: Promise<void> = (chains.get(key) ?? Promise.resolve())
         .then(() => op())
+        .then(() => saveSucceeded())
         .catch((error) => {
           const message = (error as Error).message;
           console.warn(`[michi-maker] cloud save failed: ${message}`);
+          if (!saveErrorShownRef.current) {
+            saveErrorShownRef.current = true;
+            reportSaveErrorShown(error, key === 'all' ? null : key);
+          }
           setSaveError((prev) => prev ?? message);
         });
       chains.set(key, tail);
@@ -2573,7 +2591,7 @@ export function BinderProvider({ children }: { children: ReactNode }) {
         ),
       );
       if (!target.isExample) {
-        const reseat: repo.ReseatMove[] = moves.map((m) => {
+        const reseat: rawRepo.ReseatMove[] = moves.map((m) => {
           const moved = movedSlots.get(m.slotId);
           return m.toPageId === null
             ? { slotId: m.slotId, pageId: null, binderId, row: 0, col: moved?.col ?? 0 }

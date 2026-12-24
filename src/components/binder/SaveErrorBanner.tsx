@@ -16,46 +16,68 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { FontSize, Palette, Radius, Spacing } from '@/constants/theme';
+import {
+  closeSaveErrorIncident,
+  reportSaveErrorDismissed,
+  reportSaveErrorReload,
+  reportSaveErrorReloadFailed,
+} from '@/lib/saveErrorReporter';
 import { useBinders } from '@/store/binders';
 
 export function SaveErrorBanner() {
   const { saveError, clearSaveError, refreshUserBinders } = useBinders();
   const [reloading, setReloading] = useState(false);
+  // MIC-100: a reload that fails keeps the banner (it is still true) and says so; the button stays to try again.
+  const [reloadFailed, setReloadFailed] = useState(false);
 
   if (!saveError) return null;
 
   const reload = () => {
     setReloading(true);
-    refreshUserBinders()
-      .catch(() => {
-        // Still offline, most likely. Leave the banner up — it is still true.
-      })
-      .then(() => {
+    reportSaveErrorReload();
+    refreshUserBinders().then(
+      () => {
         setReloading(false);
+        setReloadFailed(false);
+        closeSaveErrorIncident();
         clearSaveError();
-      });
+      },
+      (error: unknown) => {
+        reportSaveErrorReloadFailed(error);
+        setReloading(false);
+        setReloadFailed(true);
+      },
+    );
+  };
+  const dismiss = () => {
+    reportSaveErrorDismissed();
+    setReloadFailed(false);
+    clearSaveError();
   };
 
   return (
-    <View style={styles.banner}>
+    <View style={styles.banner} testID="save-error-banner" accessibilityLiveRegion="polite">
       <View style={styles.textCol}>
         <ThemedText type="smallBold" style={styles.title}>
           A change didn’t save
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary" style={styles.body}>
-          What you see here may not match what’s saved. Reload to see the version on the server.
+          {reloadFailed
+            ? 'The reload didn’t work either. Check your connection, then try again.'
+            : 'What you see here may not match what’s saved. Reload to see the version on the server.'}
         </ThemedText>
       </View>
       <Pressable
         onPress={reload}
         disabled={reloading}
         accessibilityRole="button"
+        testID="save-error-reload"
         style={({ pressed }) => [styles.btn, pressed && styles.pressed, reloading && styles.pressed]}>
         <ThemedText type="smallBold" style={styles.btnText}>
-          {reloading ? 'Reloading…' : 'Reload'}
+          {reloading ? 'Reloading…' : reloadFailed ? 'Try again' : 'Reload'}
         </ThemedText>
       </Pressable>
-      <Pressable onPress={clearSaveError} hitSlop={10} accessibilityLabel="Dismiss">
+      <Pressable onPress={dismiss} hitSlop={12} accessibilityLabel="Dismiss" accessibilityRole="button" testID="save-error-dismiss" style={styles.close}>
         <ThemedText type="smallBold" themeColor="textSecondary">
           ✕
         </ThemedText>
@@ -79,7 +101,10 @@ const styles = StyleSheet.create({
   textCol: { flex: 1, gap: 2 },
   title: { color: Palette.danger },
   body: { lineHeight: 18 },
+  close: { minWidth: 32, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   btn: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.four,
     borderRadius: Radius.pill,

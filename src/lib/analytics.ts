@@ -1130,6 +1130,30 @@ function emit(name: string, props?: Record<string, unknown>, ts?: string): void 
 }
 
 /**
+ * MIC-100: send one queued save-error event (src/lib/saveErrorTracking.ts) with the id the device minted, so a
+ * resend after a lost reply is a duplicate key, not a second row. 'retry' while there is no identity, no backend
+ * or no connection; 'drop' when another account is signed in now (RLS would file it under them). Never throws.
+ */
+export async function sendQueuedEvent(e: { event_id: string; uid: string; name: string; at: string; props: Record<string, unknown> }): Promise<'sent' | 'duplicate' | 'drop' | 'retry'> {
+  try {
+    if (!supabase || !cachedUser) return 'retry';
+    if (cachedUser.id !== e.uid) return 'drop';
+    const props = DEV_MODE ? { ...e.props, dev: true } : e.props;
+    const sid = await ensureSession();
+    const { error } = await supabase
+      .from('analytics_events')
+      .insert({ id: e.event_id, app: APP, name: e.name, props: props as Json, session_id: sid, ts: e.at });
+    if (!error) {
+      if (sid) void touchSession(sid);
+      return 'sent';
+    }
+    return (error as { code?: string }).code === '23505' ? 'duplicate' : 'retry';
+  } catch {
+    return 'retry';
+  }
+}
+
+/**
  * Ensure a session exists for the current user. The auth store calls this on cold-start /
  * session bootstrap; idempotent, so extra calls are no-ops.
  */

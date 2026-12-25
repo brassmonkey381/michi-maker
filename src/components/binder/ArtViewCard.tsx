@@ -11,7 +11,7 @@ import { StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { Fonts, Weight } from '@/constants/theme';
 import { ART_WINDOW, cutFor, nameFit, placement, rectAspect, stockCardText, WINDOW_CUT, type FrameClass, type SheetCut } from '@/data/artView';
-import { luminanceUnder, matFieldOfRow, matName, matPalette, matShows, withAlphaHex, type MatAlign, type MatStyle } from '@/data/matStyle';
+import { drawnMat, luminanceUnder, matFieldOfRow, matName, matPalette, matShows, withAlphaHex, type MatAlign, type MatStyle } from '@/data/matStyle';
 import type { CatalogCard } from '@/lib/catalog';
 import { useFontsTick } from '@/lib/fontsTick';
 import { usePictureLuminance } from '@/lib/pictureLuminance';
@@ -64,16 +64,18 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice 
   // THE MAT (matStyle.ts): the paper, a picture over it, the ink, the face and which lines show.
   // An ink that follows the picture reads the brightness under this mat's text block: within
   // the whole picture, or within this pocket's slice of a page-wide one.
-  const sample = usePictureLuminance(mat?.autoInk ? mat.picture : undefined);
-  const luminance =
-    sample && box.w > 0
-      ? luminanceUnder(
-          sample,
-          slice ? { width: slice.width, height: slice.height } : { width: box.w, height: box.h },
-          { left: (slice ? -slice.left : 0) + margin, top: (slice ? -slice.top : 0) + margin + windowH, width: windowW, height: Math.max(1, box.h - margin - windowH) },
-        )
-      : undefined;
-  const pal = matPalette(mat, luminance);
+  // MIC-108: a mat that adapts per pocket reads the picture too, under the text and under the dex.
+  const drawn = drawnMat(mat);
+  const sample = usePictureLuminance(drawn?.picture && (drawn.autoInk || drawn.adapt) ? drawn.picture : undefined);
+  const under = (r: { left: number; top: number; width: number; height: number }) =>
+    sample && box.w > 0 ? luminanceUnder(sample, slice ? { width: slice.width, height: slice.height } : { width: box.w, height: box.h }, { ...r, left: (slice ? -slice.left : 0) + r.left, top: (slice ? -slice.top : 0) + r.top }) : undefined;
+  const luminance = under({ left: margin, top: margin + windowH, width: windowW, height: Math.max(1, box.h - margin - windowH) });
+  // The dex number's corner: the bottom 62 of 300 units, the side its alignment names.
+  const dexU = box.w / 300;
+  const dexW = windowW * 0.5;
+  const dexLeft = mat?.align?.dex === 'left' ? margin : mat?.align?.dex === 'center' ? margin + (windowW - dexW) / 2 : margin + windowW - dexW;
+  const dexLuminance = drawn?.adapt ? under({ left: dexLeft, top: Math.max(0, box.h - 62 * dexU), width: dexW, height: 56 * dexU }) : undefined;
+  const pal = matPalette(mat, luminance, dexLuminance);
   const family = Fonts[pal.font];
   const all = stockCardText(card, '');
   const text = {

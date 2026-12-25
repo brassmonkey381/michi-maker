@@ -23,7 +23,7 @@ import { ImageLinkField } from '@/components/binder/inspector/controls';
 import { CellFace, CellRow, CellSwatch, CheckCell, SelectCell, cellStyles } from '@/components/binder/inspector/MatCells';
 import { MatColorCell } from '@/components/binder/inspector/MatColorCell';
 import { Palette, Radius } from '@/constants/theme';
-import { DEFAULT_MAT_INK, DEFAULT_MAT_PAPER, MAT_ALIGNS, MAT_FIELDS, MAT_FONTS, MAT_SCRIMS, linesSummary, matFields, paperSummary, spreadFits, spreadMinimum, spreadSoftNote, textSummary, type MatAlign, type MatName, type MatStyle, type MatStylePatch } from '@/data/matStyle';
+import { DEFAULT_MAT_INK, DEFAULT_MAT_PAPER, MAT_ALIGNS, MAT_FIELDS, MAT_FONTS, MAT_LOOKS, MAT_SCRIMS, lookOf, lookPatch, linesSummary, matFields, paperSummary, spreadFits, spreadMinimum, spreadSoftNote, textSummary, type MatAlign, type MatName, type MatStyle, type MatStylePatch } from '@/data/matStyle';
 import { presetFor, presetsOf } from '@/data/presetBackdrops';
 
 type Group = 'paper' | 'text' | 'lines';
@@ -44,6 +44,12 @@ const FITS: { id: 'card' | 'page'; label: string; hint: string }[] = [
   { id: 'card', label: 'Each card', hint: 'Every mat shows the whole picture.' },
   { id: 'page', label: 'Whole page', hint: 'One picture across the page, empty pockets too.' },
 ];
+
+/** The scrim's choices in the panel: the three strengths, and Auto, set per card (MIC-108 adapt). */
+const SCRIM_CHOICES: { id: 'off' | 'light' | 'heavy' | 'auto'; label: string }[] = [...MAT_SCRIMS.map((o) => ({ id: o.id, label: o.label })), { id: 'auto', label: 'Auto' }];
+
+/** The picture a look uses when the mat has never had one (MIC-108): the Sunset preset. */
+const LOOK_PICTURE = presetsOf('theme').find((p) => p.id === 'sunset')?.url;
 
 /** The stock layout, then the three sides (matStyle.ts MatAlign). */
 const SECTION_ALIGNS: { id: 'stock' | MatAlign; label: string }[] = [{ id: 'stock', label: 'Stock' }, ...MAT_ALIGNS];
@@ -71,7 +77,8 @@ export function MatPanel({
   grid?: { rows: number; cols: number };
   testID?: string;
 }) {
-  const pictured = !!value?.picture;
+  // A picture put away by the Paper look (MIC-108) is kept, but the panel treats the mat as unpictured.
+  const pictured = !!value?.picture && !value?.pictureOff;
   const [group, setGroup] = useState<Group | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [source, setSource] = useState<'artists' | 'link' | null>(null);
@@ -135,8 +142,25 @@ export function MatPanel({
   const pick = (next: string) => {
     setUploadError(null);
     setSpreadNote(null);
-    onChange({ picture: next });
+    onChange({ picture: next, pictureOff: null });
   };
+  const look = lookOf(value);
+  // THE LOOKS (MIC-108): one tap sets a whole style; every setting below stays editable.
+  const looksRow = (
+    <View style={local.looks} testID={id('looks')}>
+      <Text style={local.foldTitle}>Looks</Text>
+      <View style={local.lookChips}>
+        {MAT_LOOKS.map((l) => {
+          const on = look === l.id;
+          return (
+            <Pressable key={l.id} onPress={() => onChange(lookPatch(l.id, value, LOOK_PICTURE))} accessibilityRole="button" aria-selected={on} accessibilityLabel={`${l.label}: ${l.blurb}`} testID={id(`look-${l.id}`)} style={({ pressed }) => [local.lookChip, on && local.lookChipOn, pressed && cellStyles.pressed]}>
+              <Text style={[local.lookText, on && local.lookTextOn]} numberOfLines={1}>{l.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
   const sourceButton = (label: string, on: boolean, onPress: () => void, part: string) => (
     <Pressable onPress={onPress} accessibilityRole="button" aria-selected={on} testID={id(part)} style={({ pressed }) => [local.source, on && local.sourceOn, pressed && cellStyles.pressed]}>
       <Text style={local.sourceText}>{label}</Text>
@@ -189,7 +213,7 @@ export function MatPanel({
     <>
       <CellRow>
         <Pressable onPress={() => setPickerOpen((v) => !v)} accessibilityRole="button" aria-expanded={pickerOpen} accessibilityLabel={`Picture: ${pictureSays}`} testID={id('picture')} style={({ pressed }) => [cellStyles.half, cellStyles.cell, pickerOpen && cellStyles.on, pressed && cellStyles.pressed]}>
-          <CellFace label="Picture" value={pictureSays} picture={preset?.thumb ?? picture} up={pickerOpen} />
+          <CellFace label="Picture" value={pictureSays} picture={pictured ? (preset?.thumb ?? picture) : undefined} up={pickerOpen} />
         </Pressable>
         {fitted ? <SelectCell label="Fit" left value={spreading ? 'page' : 'card'} options={FITS} onChange={toggleSpread} testID={id('spread')} /> : paperCell(true)}
       </CellRow>
@@ -213,11 +237,13 @@ export function MatPanel({
           <SelectCell
             label="Scrim"
             left={fitted}
-            value={(MAT_SCRIMS.find((o) => o.value === (value?.scrim ?? 0)) ?? MAT_SCRIMS[value?.scrim ? 2 : 0]).id}
-            options={MAT_SCRIMS}
+            value={value?.adapt ? 'auto' : (MAT_SCRIMS.find((o) => o.value === (value?.scrim ?? 0)) ?? MAT_SCRIMS[value?.scrim ? 2 : 0]).id}
+            options={SCRIM_CHOICES}
             onChange={(next) => {
+              // Auto (MIC-108): set per card, as strong as each card's text needs; the strength chosen is its floor.
+              if (next === 'auto') return onChange({ adapt: true, scrim: value?.scrim ?? 0.5 });
               const found = MAT_SCRIMS.find((o) => o.id === next);
-              onChange({ scrim: found && found.value > 0 ? found.value : null });
+              onChange({ scrim: found && found.value > 0 ? found.value : null, adapt: null });
             }}
             testID={id('scrim')}
           />
@@ -264,17 +290,18 @@ export function MatPanel({
   );
 
   const groups: { key: Group; title: string; says: string; mark?: ReactNode; body: ReactNode }[] = [
-    { key: 'paper', title: 'Paper', says: paperSummary(value, preset?.label), mark: <CellSwatch colour={value?.paper ?? DEFAULT_MAT_PAPER} picture={preset?.thumb ?? picture} />, body: paperGroup },
+    { key: 'paper', title: 'Paper', says: paperSummary(value, preset?.label), mark: <CellSwatch colour={value?.paper ?? DEFAULT_MAT_PAPER} picture={pictured ? (preset?.thumb ?? picture) : undefined} />, body: paperGroup },
     { key: 'text', title: 'Text', says: textSummary(value), mark: <CellSwatch colour={value?.ink ?? DEFAULT_MAT_INK} />, body: textGroup },
     { key: 'lines', title: 'Lines', says: linesSummary(value), body: linesGroup },
   ];
 
   return (
     <View style={local.table} testID={testID}>
-      {groups.map((g, i) => {
+      {looksRow}
+      {groups.map((g) => {
         const on = group === g.key;
         return (
-          <View key={g.key} style={i > 0 && local.rule}>
+          <View key={g.key} style={local.rule}>
             <Pressable onPress={() => setGroup(on ? null : g.key)} accessibilityRole="button" aria-expanded={on} accessibilityLabel={`${g.title}: ${g.says}`} testID={id(`group-${g.key}`)} style={({ pressed }) => [local.fold, on && local.foldOn, pressed && cellStyles.pressed]}>
               <Text style={local.foldTitle}>{g.title}</Text>
               {g.mark}
@@ -292,6 +319,13 @@ export function MatPanel({
 const local = StyleSheet.create({
   table: { alignSelf: 'stretch', borderRadius: 12, borderWidth: 1, borderColor: Palette.hairlineStrong, backgroundColor: Palette.surface, overflow: 'hidden' },
   rule: { borderTopWidth: 1, borderTopColor: Palette.hairlineStrong },
+  /** The Looks row (MIC-108): its title in the groups' column, four chips sharing the rest. */
+  looks: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 4 },
+  lookChips: { flex: 1, minWidth: 0, flexDirection: 'row', gap: 4 },
+  lookChip: { flex: 1, minWidth: 0, minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: Palette.controlBorder, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+  lookChipOn: { borderColor: Palette.accent, backgroundColor: Palette.accentSoft },
+  lookText: { fontSize: 13, fontWeight: '600', color: Palette.ink },
+  lookTextOn: { color: Palette.ink },
   fold: { height: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 },
   foldOn: { backgroundColor: Palette.panel },
   foldTitle: { width: 48, fontSize: 15, fontWeight: '700', color: Palette.ink },

@@ -173,3 +173,70 @@ test('the closed groups say what they are set to (MIC-092)', () => {
   // The name's side is a Text setting, so it does not change what Lines says.
   assert.equal(linesSummary({ align: { name: 'left' } }), '8 of 8, stock layout');
 });
+
+// ── MIC-108: looks, the scrim per pocket, the readable dex ──────────────────────────────────
+import { dexWatermark, drawnMat, lookOf, lookPatch, pocketScrim, withMatStyle as withMat, matPalette as palette } from './matStyle.ts';
+
+const PIC = 'https://example.com/sunset.jpg';
+const SUN = 'https://example.com/preset-sunset.jpg';
+
+test('Daylight and Midnight: one picture across the page, scrim per pocket; they read back as themselves', () => {
+  const day = withMat({ picture: PIC }, lookPatch('daylight', { picture: PIC }));
+  assert.deepEqual(day, { picture: PIC, spread: 'page', paper: '#f6f3ea', ink: '#111114', scrim: 0.5, adapt: true });
+  assert.equal(lookOf(day), 'daylight');
+  const night = withMat(day, lookPatch('midnight', day));
+  assert.equal(night?.paper, undefined, 'the stock black paper is not stored');
+  assert.equal(night?.ink, '#f6f3ea');
+  assert.equal(lookOf(night), 'midnight');
+});
+
+test('a look with no picture yet uses the preset it is handed; one with a picture keeps it', () => {
+  assert.equal(withMat(undefined, lookPatch('daylight', undefined, SUN))?.picture, SUN);
+  assert.equal(withMat({ picture: PIC }, lookPatch('midnight', { picture: PIC }, SUN))?.picture, PIC);
+});
+
+test('Paper puts the picture away without losing it, and Daylight brings it back', () => {
+  const paper = withMat({ picture: PIC, spread: 'page', scrim: 0.5 }, lookPatch('paper', { picture: PIC }));
+  assert.equal(paper?.picture, PIC);
+  assert.equal(paper?.pictureOff, true);
+  assert.equal(lookOf(paper), 'paper');
+  assert.equal(drawnMat(paper)?.picture, undefined, 'nothing pictured is drawn');
+  assert.equal(palette(paper).picture, undefined);
+  assert.equal(palette(paper).scrim, 0);
+  const back = withMat(paper, lookPatch('daylight', paper));
+  assert.equal(back?.picture, PIC);
+  assert.equal(back?.pictureOff, undefined);
+});
+
+test('Gallery is the name alone and keeps everything else', () => {
+  const g = withMat({ picture: PIC, ink: '#123456' }, lookPatch('gallery', { picture: PIC }));
+  assert.deepEqual(g?.fields, []);
+  assert.equal(g?.ink, '#123456');
+  assert.equal(lookOf(g), 'gallery');
+});
+
+test('saved pages keep their look: no adapt, the one scrim and the faint watermark', () => {
+  const saved = { picture: PIC, scrim: 0.5, paper: '#f6f3ea', ink: '#111114' };
+  const p = palette(saved, 0.1, 0.9);
+  assert.equal(p.scrim, 0.5);
+  assert.equal(lookOf(saved), undefined);
+});
+
+test('the pocket scrim: never below the look, dark patches go nearly solid, never muddy', () => {
+  const light = pocketScrim(0.5, 0.92, '#111114', '#f6f3ea');
+  assert.equal(light, 0.5, 'a light patch keeps the look\'s own scrim');
+  const mid = pocketScrim(0.5, 0.55, '#111114', '#f6f3ea');
+  const dark = pocketScrim(0.5, 0.15, '#111114', '#f6f3ea');
+  assert.ok(dark >= 0.85, `dark ${dark}`);
+  assert.ok(mid === 0.5 || mid >= 0.85, `the look's own scrim or nearly solid, nothing muddier: ${mid}`);
+  // White ink on a dark scrim mirrors it.
+  assert.equal(pocketScrim(0.75, 0.1, '#f6f3ea', '#111114'), 0.75);
+  assert.ok(pocketScrim(0.75, 0.9, '#f6f3ea', '#111114') >= 0.85);
+});
+
+test('the dex watermark stands out on a pale patch and stays faint where it already shows', () => {
+  const pale = dexWatermark('#111114', '#f6f3ea', 0.95);
+  const usual = '#' + [0x11, 0x11, 0x14].map((v, i) => Math.round(v + ([0xf6, 0xf3, 0xea][i] - v) * 0.94).toString(16).padStart(2, '0')).join('');
+  assert.notEqual(pale, usual);
+  assert.equal(dexWatermark('#111114', '#f6f3ea', 0.3), usual);
+});

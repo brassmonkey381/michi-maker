@@ -74,7 +74,7 @@ import { AboutHoverCard } from '@/components/binder/AboutPopup';
 import { ArtWindow, StockCard } from '@/components/binder/ArtViewCard';
 import { cellWidthFor, gapFor } from '@/data/binderLayout';
 import { cardFrame, connectedCut, resolveArtView, WINDOW_CUT, type ArtView, type FrameTable, type SheetCut } from '@/data/artView';
-import { resolveMatStyle, spreadSlice, type MatStyle } from '@/data/matStyle';
+import { drawnMat, resolveMatStyle, spreadSlice, type MatStyle } from '@/data/matStyle';
 import { useFrames } from '@/hooks/use-frames';
 import { insideEdgePairStarts, pocketOpening } from '@/data/binderPhysics';
 import { flag } from '@/lib/flags';
@@ -486,7 +486,8 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
   // say otherwise below, unless the page is connected, which is the sheet's shape.
   const pageView = resolveArtView(page.artView, pageStyle?.artView);
   // THE MAT every stock card on this page wears (matStyle.ts): the page's own, else the binder's.
-  const mat = resolveMatStyle(page.mat, pageStyle?.mat);
+  // drawnMat: a mat whose picture is put away (the Paper look, MIC-108) draws as its paper alone.
+  const mat = drawnMat(resolveMatStyle(page.mat, pageStyle?.mat));
   const artSomewhere = !!pageView || page.slots.some((s) => s.artView === 'window');
   const { catalog } = useCatalog(captionOn || artSomewhere);
   // The frame table (lib/frames): where each card's art is, so an art view cuts the card's own

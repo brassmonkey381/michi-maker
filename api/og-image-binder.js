@@ -320,7 +320,7 @@ const LUMINANCE = new Map();
 async function sampleLuminance(pages, art) {
   for (const page of pages) {
     const mat = page.matStyle;
-    if (!mat || !mat.autoInk || !mat.picture) continue;
+    if (!mat || !(mat.autoInk || mat.adapt) || !mat.picture) continue;
     const uri = art.get(mat.picture);
     if (!uri || LUMINANCE.has(uri)) continue;
     try {
@@ -523,6 +523,15 @@ function normalizeMat(raw) {
   if (raw.halo === 'thin' || raw.halo === 'wide') out.halo = raw.halo;
   if (out.picture && typeof raw.scrim === 'number' && raw.scrim > 0) out.scrim = Math.min(1, raw.scrim);
   if (out.picture && raw.autoInk === true) out.autoInk = true;
+  // MIC-108: the scrim and the dex per pocket; and a picture put away (the Paper look) draws as the paper alone.
+  if (out.picture && raw.adapt === true) out.adapt = true;
+  if (out.picture && raw.pictureOff === true) {
+    delete out.picture;
+    delete out.spread;
+    delete out.scrim;
+    delete out.autoInk;
+    delete out.adapt;
+  }
   if (raw.align && typeof raw.align === 'object') {
     const side = (v) => (v === 'left' || v === 'center' || v === 'right' ? v : undefined);
     const align = { name: side(raw.align.name), rows: side(raw.align.rows), dex: side(raw.align.dex) };
@@ -552,7 +561,7 @@ function attachStyles(pages, binder) {
 }
 
 /** The mat's colours, as matStyle.ts matPalette cuts them from the ink and the paper. */
-function matPalette(mat, luminance) {
+function matPalette(mat, luminance, dexLuminance) {
   const paper = (mat && mat.paper) || DEFAULT_MAT_PAPER;
   let ink = (mat && mat.ink) || DEFAULT_MAT_INK;
   // The ground the ink is read against: the paper, or with a following ink the opposite of the
@@ -564,20 +573,54 @@ function matPalette(mat, luminance) {
     ground = dark ? '#f6f3ea' : '#111114';
   }
   const full = !!mat && mat.halo === 'wide';
+  const base = mat && mat.picture && mat.scrim ? mat.scrim : 0;
+  // MIC-108: per pocket, the scrim this pocket's text needs, and a watermark that shows.
+  const adapt = !!(mat && mat.picture && mat.adapt);
+  const scrim = adapt && luminance !== undefined ? pocketScrim(base, luminance, ink, ground) : base;
+  const watermark = adapt && dexLuminance !== undefined ? dexWatermark(ink, ground, dexLuminance + scrim * (greyOf(ground) - dexLuminance)) : mixHex(ink, ground, 0.94);
   return {
     paper,
     ink,
     ground,
     halo: mat ? mat.halo : undefined,
-    scrim: mat && mat.picture && mat.scrim ? mat.scrim : 0,
+    scrim,
     picture: mat ? mat.picture : undefined,
     family: MAT_FONT_FAMILY[(mat && mat.font) || 'serif'],
     sub: full ? ink : mixHex(ink, ground, 0.35),
     label: full ? ink : mixHex(ink, ground, 0.5),
     value: full ? ink : mixHex(ink, ground, 0.08),
     rule: full ? ink : mixHex(ink, ground, 0.8),
-    watermark: mixHex(ink, ground, 0.94),
+    watermark,
   };
+}
+
+/** matStyle.ts greyOf, pocketScrim and dexWatermark (MIC-108), copied: keep them in step. */
+function greyOf(hex) {
+  const h = HEX.test(hex) ? hex.slice(1) : '000000';
+  return (0.2126 * parseInt(h.slice(0, 2), 16) + 0.7152 * parseInt(h.slice(2, 4), 16) + 0.0722 * parseInt(h.slice(4, 6), 16)) / 255;
+}
+const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const toGamma = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+function pocketScrim(base, grey, ink, ground) {
+  const li = toLinear(greyOf(ink));
+  const lg = greyOf(ground);
+  const darkInk = li < toLinear(lg);
+  const need = darkInk ? 7 * (li + 0.05) - 0.05 : (li + 0.05) / 7 - 0.05;
+  const needGrey = toGamma(Math.min(1, Math.max(0, need)));
+  let a = 0;
+  if (darkInk ? grey < needGrey : grey > needGrey) a = Math.abs(lg - grey) < 1e-6 ? 1 : (needGrey - grey) / (lg - grey);
+  a = Math.min(1, Math.max(0, a));
+  if (a > 0.35) a = Math.max(a, 0.85);
+  return Math.round(Math.max(a, base) * 100) / 100;
+}
+function dexWatermark(ink, ground, under) {
+  const bg = toLinear(Math.min(1, Math.max(0, under)));
+  for (let t = 0.94; t >= 0.5; t -= 0.02) {
+    const c = mixHex(ink, ground, t);
+    const l = toLinear(greyOf(c));
+    if ((Math.max(l, bg) + 0.05) / (Math.min(l, bg) + 0.05) >= 1.5) return c;
+  }
+  return mixHex(ink, ground, 0.5);
 }
 const alphaHex = (hex, alpha) => `${hex}${Math.round(Math.min(1, Math.max(0, alpha)) * 255).toString(16).padStart(2, '0')}`;
 
@@ -726,8 +769,15 @@ function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice) {
   // An ink that follows the picture reads the brightness under this mat's text block (ArtViewCard
   // StockCard does the same with the app's reader): within the whole picture, or this pocket's slice.
   const textBlock = { left: (slice ? -slice.left : 0) + margin, top: (slice ? -slice.top : 0) + margin + windowH, width: windowW, height: Math.max(1, chh - margin - windowH) };
-  const luminance = picture && mat && mat.autoInk ? luminanceUnder(LUMINANCE.get(picture), slice ? { width: slice.width, height: slice.height } : { width: cw, height: chh }, textBlock) : undefined;
-  const pal = matPalette(mat, luminance);
+  const reads = picture && mat && (mat.autoInk || mat.adapt);
+  const lumBox = slice ? { width: slice.width, height: slice.height } : { width: cw, height: chh };
+  const luminance = reads ? luminanceUnder(LUMINANCE.get(picture), lumBox, textBlock) : undefined;
+  // MIC-108: the dex number's corner, as StockCard reads it.
+  const dexW = windowW * 0.5;
+  const dexSide = mat && mat.align && mat.align.dex;
+  const dexLeft = dexSide === 'left' ? margin : dexSide === 'center' ? margin + (windowW - dexW) / 2 : margin + windowW - dexW;
+  const dexLuminance = reads && mat.adapt ? luminanceUnder(LUMINANCE.get(picture), lumBox, { left: (slice ? -slice.left : 0) + dexLeft, top: (slice ? -slice.top : 0) + Math.max(0, chh - 62 * unit), width: dexW, height: 56 * unit }) : undefined;
+  const pal = matPalette(mat, luminance, dexLuminance);
   const family = pal.family;
   const text = stockText(fact, mat);
   const rows = text.rows.slice(0, Math.max(0, Math.floor(spare / rowH)));

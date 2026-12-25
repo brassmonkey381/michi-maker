@@ -72,6 +72,7 @@ import {
 } from 'pdf-lib';
 
 // Relative, not '@/': this module is exercised by node --test (fillSheetPacking.test.ts).
+import { matFieldOfRow, matName, matShows, resolveMatStyle, type MatStyle } from './matStyle.ts';
 import { cardFrame, connectedCut, nameFit, resolveArtView, stockCardText, type FrameTable, type Rect } from './artView.ts';
 import { printsAsPicture } from './artworkLibrary.ts';
 import { insideEdgePairStarts, pageSide } from './binderPhysics.ts';
@@ -363,6 +364,24 @@ function matText(m: CardMeta): Pick<MatTile, 'name' | 'hp' | 'rarity' | 'rows' |
     rarity: m.rarity ?? '',
   });
 }
+/**
+ * The words as this page's mat shows them (MIC-108): the lines it picked, the name as it writes it.
+ * Gallery (no lines) prints the name alone, as the screen draws it. A mat that says nothing keeps every line.
+ */
+function matTextFor(m: CardMeta, style: MatStyle | undefined): Pick<MatTile, 'name' | 'hp' | 'rarity' | 'rows' | 'dex'> {
+  const all = matText(m);
+  if (!style) return all;
+  return {
+    name: matName(style, all.name),
+    hp: matShows(style, 'hp') ? all.hp : '',
+    rarity: matShows(style, 'rarity') ? all.rarity : '',
+    dex: matShows(style, 'dex') ? all.dex : '',
+    rows: all.rows.filter((r) => {
+      const f = matFieldOfRow(r.label);
+      return !f || matShows(style, f);
+    }),
+  };
+}
 const fullArtOf = (m: CardMeta | undefined) => (m ? { fullArt: m.fullArt, fullArtKind: m.fullArtKind ?? '', frame: m.frame } : undefined);
 
 const transformKey = (t?: ImageTransform) => (t ? `${t.rot}|${t.flipH ? 1 : 0}|${t.flipV ? 1 : 0}` : '0|0|0');
@@ -604,6 +623,7 @@ export function collectFillTiles(
       ? page.slots.filter((s) => s.type === 'card' && s.cardId && s.rowSpan === 1 && s.colSpan === 1 && (pageView === 'connected' || resolveArtView(s.artView, page.artView, binder.pageStyle?.artView)))
       : [];
     if (pockets.length) {
+      const pageMat = resolveMatStyle(page.mat, binder.pageStyle?.mat);
       const metas = pockets.map((s) => cards.getCard(s.cardId!));
       const sheet = pageView === 'connected' ? connectedCut(metas.map(fullArtOf), frames).rect : null;
       pockets.forEach((slot, i) => {
@@ -613,7 +633,7 @@ export function collectFillTiles(
         const cut: Rect = sheet ?? { x0: own.x0, y0: own.y0, x1: own.x1, y1: own.y1 };
         tiles.push({
           kind: 'mat', page: pageIndex + 1, row: slot.row + 1, col: slot.col + 1,
-          ...(m ? matText(m) : { name: 'Unknown card', hp: '', rarity: '', rows: [], dex: '' }),
+          ...(m ? matTextFor(m, pageMat) : { name: 'Unknown card', hp: '', rarity: '', rows: [], dex: '' }),
           cut, color: mats!,
         });
       });

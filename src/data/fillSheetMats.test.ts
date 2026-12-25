@@ -114,3 +114,13 @@ test('mats follow the art view at every level: the binder, a page saying card, a
   const mats = collectFillTiles(pockets, cards, undefined, 'white').tiles.filter((t): t is MatTile => t.kind === 'mat');
   assert.deepEqual(mats.map((m) => [m.page, m.col]), [[1, 1], [2, 2]], 'one windowed pocket on a plain page, one whole card kept on a windowed page');
 });
+
+test('a mat prints the lines its page shows: Gallery is the name alone (MIC-108)', () => {
+  const b = binder([{ id: 'p1', rows: 3, cols: 3, artView: 'window', mat: { fields: [] }, slots: [slot('w1', 0, 0)] }]);
+  const [m] = collectFillTiles(b, cards, undefined, 'white').tiles.filter((t): t is MatTile => t.kind === 'mat');
+  assert.equal(m.name, 'Wartortle');
+  assert.deepEqual([m.hp, m.rarity, m.dex, m.rows.length], ['', '', '', 0]);
+  const some = binder([{ id: 'p1', rows: 3, cols: 3, artView: 'window', mat: { fields: ['hp', 'set'] }, slots: [slot('w1', 0, 0)] }]);
+  const [n] = collectFillTiles(some, cards, undefined, 'white').tiles.filter((t): t is MatTile => t.kind === 'mat');
+  assert.deepEqual([n.hp, n.rarity, n.rows.map((r) => r.label)], ['90 HP', '', ['Set']]);
+});

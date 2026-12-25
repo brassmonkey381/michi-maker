@@ -136,6 +136,18 @@ export interface MatStyle {
    * whole picture.
    */
   spread?: 'page';
+  /**
+   * MIC-108 (owner, 2026-12-25): the scrim set per pocket, as strong as that pocket's text needs
+   * and no stronger (pocketScrim), and the dex watermark kept readable on pale parts of the
+   * picture (dexWatermark). Needs a picture. Absent means the one scrim and the faint watermark
+   * every saved page already has.
+   */
+  adapt?: true;
+  /**
+   * The picture kept but not drawn (the Paper look): a look never throws away a picture someone
+   * chose, so going back to Daylight or Midnight brings it back. Needs a picture.
+   */
+  pictureOff?: true;
 }
 
 /** Each field set, cleared with null, or left alone. */
@@ -150,6 +162,8 @@ export interface MatStylePatch {
   halo?: MatHalo | null;
   scrim?: number | null;
   autoInk?: true | null;
+  adapt?: true | null;
+  pictureOff?: true | null;
   /** Each section set, cleared with null, or left alone; the whole alignment cleared with null. */
   align?: { name?: MatAlign | null; rows?: MatAlign | null; dex?: MatAlign | null } | null;
 }
@@ -167,7 +181,7 @@ const FIELDS = new Set<string>(ALL_MAT_FIELDS);
  */
 export function normalizeMatStyle(value: unknown): MatStyle | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const raw = value as { paper?: unknown; picture?: unknown; ink?: unknown; font?: unknown; fields?: unknown; name?: unknown; spread?: unknown; halo?: unknown; scrim?: unknown; autoInk?: unknown; align?: unknown };
+  const raw = value as { paper?: unknown; picture?: unknown; ink?: unknown; font?: unknown; fields?: unknown; name?: unknown; spread?: unknown; halo?: unknown; scrim?: unknown; autoInk?: unknown; align?: unknown; adapt?: unknown; pictureOff?: unknown };
   const out: MatStyle = {};
   if (raw.name === 'clean' || raw.name === 'none') out.name = raw.name;
   if (raw.halo === 'thin' || raw.halo === 'wide') out.halo = raw.halo;
@@ -181,6 +195,8 @@ export function normalizeMatStyle(value: unknown): MatStyle | undefined {
   // clearing the picture clears them too.
   if (out.picture && typeof raw.scrim === 'number' && Number.isFinite(raw.scrim) && raw.scrim > 0) out.scrim = Math.min(1, Math.round(raw.scrim * 100) / 100);
   if (out.picture && raw.autoInk === true) out.autoInk = true;
+  if (out.picture && raw.adapt === true) out.adapt = true;
+  if (out.picture && raw.pictureOff === true) out.pictureOff = true;
   if (typeof raw.ink === 'string' && HEX.test(raw.ink) && raw.ink.toLowerCase() !== DEFAULT_MAT_INK) out.ink = raw.ink.toLowerCase();
   if (typeof raw.font === 'string' && FONTS.has(raw.font) && raw.font !== 'serif') out.font = raw.font as MatFont;
   if (Array.isArray(raw.fields)) {
@@ -209,7 +225,7 @@ function normalizeAlign(value: unknown): MatAlignment | undefined {
 /** Merge a change into a style: null clears a field, undefined leaves it. Normalised on the way out. */
 export function withMatStyle(current: MatStyle | undefined | null, patch: MatStylePatch): MatStyle | undefined {
   const next: Record<string, unknown> = { ...(current ?? {}) };
-  for (const key of ['paper', 'picture', 'ink', 'font', 'fields', 'name', 'spread', 'halo', 'scrim', 'autoInk'] as const) {
+  for (const key of ['paper', 'picture', 'ink', 'font', 'fields', 'name', 'spread', 'halo', 'scrim', 'autoInk', 'adapt', 'pictureOff'] as const) {
     if (patch[key] === undefined) continue;
     if (patch[key] === null) delete next[key];
     else next[key] = patch[key];
@@ -395,7 +411,8 @@ export interface MatPalette {
  * the brightness under this mat's text (luminanceUnder) for a style whose ink follows the
  * picture; without it, or without that style, the chosen ink stands.
  */
-export function matPalette(mat: MatStyle | undefined, luminance?: number): MatPalette {
+export function matPalette(mat: MatStyle | undefined, luminance?: number, dexLuminance?: number): MatPalette {
+  mat = drawnMat(mat);
   const paper = mat?.paper ?? DEFAULT_MAT_PAPER;
   let ink = mat?.ink ?? DEFAULT_MAT_INK;
   let ground = paper;
@@ -406,6 +423,11 @@ export function matPalette(mat: MatStyle | undefined, luminance?: number): MatPa
   }
   // The wide outline sets the small lines in the full ink: faded cuts outlined read as grey.
   const full = mat?.halo === 'wide';
+  const base = mat?.picture && mat.scrim ? mat.scrim : 0;
+  // MIC-108: per pocket, the scrim this pocket's text needs, and a watermark that shows.
+  const adapt = !!(mat?.picture && mat.adapt);
+  const scrim = adapt && luminance !== undefined ? pocketScrim(base, luminance, ink, ground) : base;
+  const watermark = adapt && dexLuminance !== undefined ? dexWatermark(ink, ground, dexLuminance + scrim * (greyOf(ground) - dexLuminance)) : mix(ink, ground, 0.94);
   return {
     paper,
     ink,
@@ -413,13 +435,118 @@ export function matPalette(mat: MatStyle | undefined, luminance?: number): MatPa
     picture: mat?.picture,
     font: mat?.font ?? 'serif',
     halo: mat?.halo,
-    scrim: mat?.picture && mat.scrim ? mat.scrim : 0,
+    scrim,
     sub: full ? ink : mix(ink, ground, 0.35),
     label: full ? ink : mix(ink, ground, 0.5),
     value: full ? ink : mix(ink, ground, 0.08),
     rule: full ? ink : mix(ink, ground, 0.8),
-    watermark: mix(ink, ground, 0.94),
+    watermark,
   };
+}
+
+/** The mat as it is drawn: with the picture put away (pictureOff), the paper alone. */
+export function drawnMat(mat: MatStyle | undefined): MatStyle | undefined {
+  if (!mat?.pictureOff) return mat;
+  const { picture: _p, spread: _s, scrim: _c, autoInk: _a, adapt: _d, pictureOff: _o, ...rest } = mat;
+  return Object.keys(rest).length ? rest : undefined;
+}
+
+/** A colour's grey, 0 to 1, in the same (gamma) scale as a luminance sample. */
+export function greyOf(hex: string): number {
+  const [r, g, b] = hexToRgb(hex);
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
+
+const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+const toGamma = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+const contrast = (a: number, b: number): number => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+/** How readable text must be on a scrim: WCAG AAA, since the labels are small and faded and the picture is busy. */
+export const SCRIM_CONTRAST = 7;
+
+/**
+ * THE SCRIM ONE POCKET NEEDS (MIC-108). `grey` is the picture's brightness under this pocket's
+ * text (luminanceUnder). The tint toward the ground is made strong enough for the ink to read at
+ * SCRIM_CONTRAST. A pocket that needs more than a third
+ * goes most of the way (0.85) instead: a half-strength pale tint over a dark picture is the muddy
+ * grey, and a near-solid one reads as the paper. Never below the look's own strength, so every
+ * pocket is at least as readable as the one scrim it replaces.
+ */
+export function pocketScrim(base: number, grey: number, ink: string, ground: string): number {
+  const li = toLinear(greyOf(ink));
+  const lg = greyOf(ground);
+  const darkInk = li < toLinear(lg);
+  const need = darkInk ? SCRIM_CONTRAST * (li + 0.05) - 0.05 : (li + 0.05) / SCRIM_CONTRAST - 0.05;
+  const needGrey = toGamma(Math.min(1, Math.max(0, need)));
+  let a = 0;
+  if (darkInk ? grey < needGrey : grey > needGrey) a = Math.abs(lg - grey) < 1e-6 ? 1 : (needGrey - grey) / (lg - grey);
+  a = Math.min(1, Math.max(0, a));
+  if (a > 0.35) a = Math.max(a, 0.85);
+  return Math.round(Math.max(a, base) * 100) / 100;
+}
+
+/**
+ * THE DEX WATERMARK ON A PALE PATCH (MIC-108): faint by design, the ink faded nearly to the
+ * ground, but never so faint it disappears. `under` is the brightness behind the number after the
+ * scrim. Fades less until it stands 1.5 to 1 against what is behind it.
+ */
+export function dexWatermark(ink: string, ground: string, under: number): string {
+  const bg = toLinear(Math.min(1, Math.max(0, under)));
+  for (let t = 0.94; t >= 0.5; t -= 0.02) {
+    const c = mix(ink, ground, t);
+    if (contrast(toLinear(greyOf(c)), bg) >= 1.5) return c;
+  }
+  return mix(ink, ground, 0.5);
+}
+
+/** THE LOOKS (MIC-108, owner 2026-12-25): whole mat styles one tap away, every setting editable after. */
+export type MatLook = 'daylight' | 'midnight' | 'gallery' | 'paper';
+
+export const MAT_LOOKS: { id: MatLook; label: string; blurb: string }[] = [
+  { id: 'daylight', label: 'Daylight', blurb: 'A light scrim and black text over one picture across the page.' },
+  { id: 'midnight', label: 'Midnight', blurb: 'A dark scrim and white text over one picture across the page.' },
+  { id: 'gallery', label: 'Gallery', blurb: 'The art and the name only, no table.' },
+  { id: 'paper', label: 'Paper', blurb: 'Plain cream and black text, no picture. The least ink to print.' },
+];
+
+export const LOOK_CREAM = '#f6f3ea';
+export const LOOK_BLACK = '#111114';
+
+/**
+ * What a look changes. It never throws away a picture someone chose: Paper puts it away
+ * (pictureOff), and Daylight and Midnight bring it back, or use `fallbackPicture` (a preset)
+ * when there has never been one. Gallery only changes the lines.
+ */
+export function lookPatch(look: MatLook, current: MatStyle | undefined, fallbackPicture?: string): MatStylePatch {
+  if (look === 'gallery') return { fields: [] };
+  if (look === 'paper') return { paper: LOOK_CREAM, ink: LOOK_BLACK, autoInk: null, halo: null, fields: null, pictureOff: current?.picture ? true : null };
+  const picture = current?.picture ?? fallbackPicture;
+  const day = look === 'daylight';
+  return {
+    picture: picture ?? undefined,
+    pictureOff: null,
+    spread: picture ? 'page' : null,
+    paper: day ? LOOK_CREAM : null,
+    ink: day ? LOOK_BLACK : LOOK_CREAM,
+    autoInk: null,
+    halo: null,
+    fields: null,
+    scrim: day ? 0.5 : 0.75,
+    adapt: true,
+  };
+}
+
+/** Which look a style is, if it is exactly one (for the Looks row's highlight). */
+export function lookOf(mat: MatStyle | undefined): MatLook | undefined {
+  if (!mat) return undefined;
+  if (mat.fields && mat.fields.length === 0) return 'gallery';
+  const ink = mat.ink ?? DEFAULT_MAT_INK;
+  const paper = mat.paper ?? DEFAULT_MAT_PAPER;
+  if (mat.pictureOff || !mat.picture) return paper === LOOK_CREAM && ink === LOOK_BLACK && !mat.fields ? 'paper' : undefined;
+  if (!mat.adapt || mat.spread !== 'page' || mat.fields || mat.autoInk) return undefined;
+  if (paper === LOOK_CREAM && ink === LOOK_BLACK && mat.scrim === 0.5) return 'daylight';
+  if (paper === DEFAULT_MAT_PAPER && ink === LOOK_CREAM && mat.scrim === 0.75) return 'midnight';
+  return undefined;
 }
 
 /** A #rrggbb colour with an alpha, as #rrggbbaa. */
@@ -433,7 +560,7 @@ export function withAlphaHex(hex: string, alpha: number): string {
  * name when the picture is one of ours; any other picture is "Your picture".
  */
 export function paperSummary(mat: MatStyle | undefined, picture?: string): string {
-  if (!mat?.picture) return mat?.paper ? mat.paper.toUpperCase() : 'Black';
+  if (!mat?.picture || mat.pictureOff) return mat?.paper ? mat.paper.toUpperCase() : 'Black';
   return `${picture ?? 'Your picture'}, ${mat.spread === 'page' ? 'whole page' : 'each card'}`;
 }
 

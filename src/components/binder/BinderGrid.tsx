@@ -587,7 +587,8 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
   // read under every stock card's text and dex corner, so every pocket matches.
   const fitSample = usePictureLuminance(pageView === 'window' && !connected && mat?.picture && mat.adapt ? mat.picture : undefined);
   // MIC-108 step 3: facts every stock card shares, shown on the first card only; the art grows.
-  const once = useMemo(() => {
+  // The React Compiler memoizes these two; a hand-written useMemo could not be preserved.
+  const once = (() => {
     if (!mat?.onceFacts || mat.compact || pageView !== 'window' || connected || !(cellW > 0)) return undefined;
     const cards = page.slots
       .filter((s) => s.type === 'card' && s.cardId)
@@ -597,12 +598,12 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
     if (!shared.size) return undefined;
     const left = Math.max(...cards.map((c) => c.rows.filter((r) => !shared.has(r.label)).length));
     return { shared, firstId: cards[0].id, aspect: onceAspect(ART_WINDOW, cellW - ringPad * 2, cellH - ringPad * 2, left) };
-  }, [mat, pageView, connected, cellW, cellH, ringPad, page.slots, catalog]);
-  const pageFit = useMemo(() => {
+  })();
+  const pageFit = (() => {
     if (!fitSample || !mat || !(cellW > 0)) return undefined;
     const cards = page.slots.filter((s) => s.type === 'card');
     return pageFitFor(mat, fitSample, cards.map((s) => (spread ? spreadSlice(s.row, s.col, colStep, rowStep, innerW, innerH) : undefined)), cellW - ringPad * 2, cellH - ringPad * 2, once?.aspect);
-  }, [fitSample, mat, page.slots, spread, colStep, rowStep, innerW, innerH, cellW, cellH, ringPad, once]);
+  })();
 
   const box = (row: number, col: number, rowSpan: number, colSpan: number): BoxStyle => ({
     position: 'absolute',

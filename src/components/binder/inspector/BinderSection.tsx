@@ -344,6 +344,7 @@ export function BinderLook({
                 store.setPageStyle(binder.id, { mat });
               }}
               grid={{ rows: Math.max(1, ...binder.pages.map((p) => p.rows)), cols: Math.max(1, ...binder.pages.map((p) => p.cols)) }}
+              cardIds={binder.pages.flatMap((p) => p.slots.flatMap((s) => (s.type === 'card' && s.cardId ? [s.cardId] : []))).slice(0, 60)}
               testID="binder-mat"
             />
           </View>

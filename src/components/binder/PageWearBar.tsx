@@ -318,6 +318,7 @@ export function PageWearBar({
                         store.updatePage(binder.id, page.id, { mat: withMatStyle(page.mat ?? binder.pageStyle?.mat, patch) ?? null });
                       }}
                       grid={{ rows: page.rows, cols: page.cols }}
+                      cardIds={page.slots.flatMap((s) => (s.type === 'card' && s.cardId ? [s.cardId] : []))}
                       testID="page-mat"
                     />
                   </ScrollView>

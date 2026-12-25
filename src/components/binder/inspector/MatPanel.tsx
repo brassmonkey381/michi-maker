@@ -25,6 +25,7 @@ import { MatColorCell } from '@/components/binder/inspector/MatColorCell';
 import { Palette, Radius } from '@/constants/theme';
 import { DEFAULT_MAT_INK, DEFAULT_MAT_PAPER, MAT_ALIGNS, MAT_FIELDS, MAT_FONTS, MAT_LOOKS, MAT_SCRIMS, lookOf, lookPatch, linesSummary, matFields, paperSummary, spreadFits, spreadMinimum, spreadSoftNote, textSummary, type MatAlign, type MatName, type MatStyle, type MatStylePatch } from '@/data/matStyle';
 import { presetFor, presetsOf } from '@/data/presetBackdrops';
+import { useSuggestedBackgrounds } from '@/lib/suggestedBackgrounds';
 
 type Group = 'paper' | 'text' | 'lines';
 
@@ -63,8 +64,11 @@ export function MatPanel({
   onChange,
   fieldKey,
   grid,
+  cardIds = [],
   testID,
 }: {
+  /** The cards the mat sits behind, for the suggested backgrounds (MIC-108). */
+  cardIds?: readonly string[];
   /** The style in effect here (the page's own, or the binder's when the page has none). */
   value: MatStyle | undefined;
   onChange: (patch: MatStylePatch) => void;
@@ -83,6 +87,9 @@ export function MatPanel({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [source, setSource] = useState<'artists' | 'link' | null>(null);
   const artists = useArtistShelf('mat');
+  // SUGGESTED (MIC-108): the presets and artists' pictures nearest these cards' colours, read
+  // only once the picture list is open.
+  const suggested = useSuggestedBackgrounds(cardIds, artists, pickerOpen);
   const preset = presetFor(value?.picture);
   const shown = matFields(value);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -170,6 +177,22 @@ export function MatPanel({
 
   const picker = (
     <View style={local.picker} testID={id('picker')}>
+      {suggested.length ? (
+        <>
+          <Text style={local.note}>Suggested for these cards</Text>
+          <View style={local.presets} testID={id('suggested')}>
+            {suggested.map((p) => {
+              const on = pictured && picture === p.url;
+              return (
+                <Pressable key={p.id} onPress={() => pick(p.url)} accessibilityRole="button" accessibilityLabel={`Suggested: ${p.label}`} aria-selected={on} testID={id(`suggested-${p.id}`)} style={[local.preset, on && local.presetOn]}>
+                  <Image source={{ uri: p.thumb }} style={local.presetImage} contentFit="cover" cachePolicy="memory-disk" transition={0} />
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={local.note}>All pictures</Text>
+        </>
+      ) : null}
       <View style={local.presets} testID={id('presets')}>
         {presetsOf('texture').map((p) => {
           const on = preset?.id === p.id;

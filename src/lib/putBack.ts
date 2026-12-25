@@ -17,7 +17,7 @@
  */
 import type { DemoBinder, DemoPage, DemoSlot } from '@/data/binderTypes';
 
-import type { LossItem } from './saveLoss.ts';
+import { slotContent, type LossItem } from './saveLoss.ts';
 
 export interface PutBackWrite {
   item: LossItem;
@@ -59,7 +59,8 @@ export function localPicture(url: string | undefined): boolean {
 }
 
 const covers = (s: DemoSlot, r: number, c: number) => r >= s.row && r < s.row + (s.rowSpan ?? 1) && c >= s.col && c < s.col + (s.colSpan ?? 1);
-const content = (s: DemoSlot) => JSON.stringify([s.type, s.cardId ?? null, s.imageUrl ?? null, s.rowSpan ?? 1, s.colSpan ?? 1, s.imageCrop ?? null]);
+// Key-order independent (jsonb crops come back as { h, w, x, y }): the same test diffBinder uses.
+const content = slotContent;
 
 function pageNumber(b: DemoBinder, pageId: string): number {
   return b.pages.findIndex((p) => p.id === pageId) + 1;

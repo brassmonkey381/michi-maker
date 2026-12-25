@@ -59,11 +59,15 @@ export interface LossItem {
 type Placed = { slot: DemoSlot; pageId: string; where: Where };
 
 const slotWhat = (s: DemoSlot): LossWhat => (s.type === 'artwork' ? 'art' : s.type === 'card' ? 'card' : 'pocket');
-/** What a pocket shows. Settings a person would not call "lost" (sleeve colour, finish) are left out. */
-const contentOf = (s: DemoSlot) =>
-  JSON.stringify([s.type, s.cardId ?? null, s.imageUrl ?? null, s.rowSpan ?? 1, s.colSpan ?? 1, s.imageCrop ?? null]);
+/**
+ * What a pocket shows. Settings a person would not call "lost" (sleeve colour, finish) are left out.
+ * Through norm(), not plain JSON.stringify: image_crop is jsonb, and Postgres hands its keys back in its own order
+ * ({ h, w, x, y }) where the screen built { x, y, w, h }. Plain stringify called a saved crop different (MIC-103).
+ */
+export const slotContent = (s: DemoSlot) => norm([s.type, s.cardId ?? null, s.imageUrl ?? null, s.rowSpan ?? 1, s.colSpan ?? 1, s.imageCrop ?? null]);
+const contentOf = slotContent;
 /** null and absent read the same: the server writes null where the screen leaves a field out. */
-function norm(v: unknown): string {
+export function norm(v: unknown): string {
   return JSON.stringify(v ?? null, (_k, x) => {
     if (x && typeof x === 'object' && !Array.isArray(x)) {
       const o: Record<string, unknown> = {};

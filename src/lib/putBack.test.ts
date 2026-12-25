@@ -213,3 +213,29 @@ test('edits made while it runs are kept: only the pockets that came back are add
   assert.deepEqual(failuresAfterPutBack(['a', 'b', 'late'], 2), { late: ['late'], clearError: false });
   assert.deepEqual(failuresAfterPutBack([], 2), { late: [], clearError: true }, 'a list reset meanwhile is not a new failure');
 });
+
+test('a crop the server hands back in jsonb key order is the same crop', () => {
+  // The screen builds { x, y, w, h } (BinderScreen's default too); Postgres jsonb returns { h, w, x, y }.
+  const screenCrop = { x: 0, y: 0, w: 1, h: 1 };
+  const pgCrop = { h: 1, w: 1, x: 0, y: 0 };
+  const { items } = lost([art('a1', 1, 1, { imageCrop: screenCrop } as Partial<DemoSlot>)]);
+  const before = binder([page('p1', [card('s1', 0, 0, 'pika')]), page('p2', [])]);
+  const plan = planPutBack(items, [before]);
+  assert.equal(plan.put.length, 1);
+  // First press: the insert landed; the second read has the jsonb order. It is back.
+  const after = binder([page('p1', [card('s1', 0, 0, 'pika')]), page('p2', [art('a1', 1, 1, { imageCrop: pgCrop } as Partial<DemoSlot>)])]);
+  const v = verifyPutBack(plan.put, [after]);
+  assert.equal(v.back.length, 1, 'counted back');
+  assert.equal(v.missing.length, 0);
+  // A later press: already back, not "still has the earlier picture".
+  const again = planPutBack(items, [after]);
+  assert.equal(again.already.length, 1);
+  assert.equal(again.skipped.length, 0);
+  // And the MIC-100 comparison does not call it changed.
+  assert.deepEqual(diffBinder(clone(after), after), []);
+  const screen = binder([page('p1', [card('s1', 0, 0, 'pika')]), page('p2', [art('a1', 1, 1, { imageCrop: screenCrop } as Partial<DemoSlot>)])]);
+  assert.deepEqual(diffBinder(screen, after), [], 'the screen crop and the jsonb crop are the same pocket');
+  // A really different crop still counts as different.
+  const moved = binder([page('p1', [card('s1', 0, 0, 'pika')]), page('p2', [art('a1', 1, 1, { imageCrop: { h: 0.5, w: 1, x: 0, y: 0 } } as Partial<DemoSlot>)])]);
+  assert.equal(verifyPutBack(plan.put, [moved]).back.length, 0);
+});

@@ -84,15 +84,15 @@ export function SetsTab() {
               {upcoming.length ? (
                 upcoming.map((s) => <SetLine key={s.id} s={s} upcoming />)
               ) : (
-                <ThemedText style={styles.none}>No new set announced yet.</ThemedText>
+                <ThemedText style={styles.none}>Nothing listed yet.</ThemedText>
               )}
             </View>
           );
         })}
       </View>
       <ThemedText type="small" themeColor="textSecondary" style={styles.foot}>
-        Release dates are the English release unless the game says Japanese. When a maker has only named a season,
-        that is what we show until a day is announced.
+        Release dates are the English release unless the game says Japanese. When a maker has named only a season, we
+        show the season, and “Date not set” means no day has been given yet.
       </ThemedText>
     </View>
   );

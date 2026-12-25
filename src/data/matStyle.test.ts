@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ALL_MAT_FIELDS, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
+import { ALL_MAT_FIELDS, dexWatermark, drawnMat, lookOf, lookPatch, pocketScrim, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
 
 test('an empty or bad value is no style', () => {
   assert.equal(normalizeMatStyle(undefined), undefined);
@@ -175,7 +175,8 @@ test('the closed groups say what they are set to (MIC-092)', () => {
 });
 
 // ── MIC-108: looks, the scrim per pocket, the readable dex ──────────────────────────────────
-import { dexWatermark, drawnMat, lookOf, lookPatch, pocketScrim, withMatStyle as withMat, matPalette as palette } from './matStyle.ts';
+const withMat = withMatStyle;
+const palette = matPalette;
 
 const PIC = 'https://example.com/sunset.jpg';
 const SUN = 'https://example.com/preset-sunset.jpg';

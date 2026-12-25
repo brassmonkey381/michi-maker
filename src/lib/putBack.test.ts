@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import type { DemoBinder, DemoPage, DemoSlot } from '@/data/binderTypes';
 
-import { canTryAgain, localPicture, planPutBack, putBackHeadline, restorable, RETRY_REASON, verifyPutBack } from './putBack.ts';
+import { canTryAgain, failuresAfterPutBack, localPicture, planPutBack, putBackHeadline, restorable, RETRY_REASON, verifyPutBack, withRestored } from './putBack.ts';
 import { diffBinder, guessFromFailures, type LossItem } from './saveLoss.ts';
 
 const card = (id: string, row: number, col: number, cardId: string, extra: Partial<DemoSlot> = {}): DemoSlot =>
@@ -154,4 +154,62 @@ test('the button is offered only while another try can help', () => {
   assert.ok(canTryAgain({ ...base, reason: RETRY_REASON }));
   assert.ok(!canTryAgain({ ...base, reason: 'that pocket now has another card' }));
   assert.ok(!canTryAgain({ ...base, reason: 'page 2 is gone' }));
+});
+
+test('a failed swap is not "back": same id and pocket, but the server still has the earlier card', () => {
+  // The user swapped pika for umb in s1, the save failed and the server could not be read: a guess with the NEW card.
+  const screen = binder([page('p1', [card('s1', 0, 0, 'umb')])]);
+  const items = guessFromFailures([{ edit: 'upsertSlot', args: ['p1', card('s1', 0, 0, 'umb')] }], [screen]);
+  assert.ok(restorable(items[0]));
+  const server = binder([page('p1', [card('s1', 0, 0, 'pika')])]);
+  const plan = planPutBack(items, [server]);
+  assert.equal(plan.already.length, 0);
+  assert.equal(plan.put.length, 0, 'never overwritten');
+  assert.equal(plan.skipped.length, 1);
+  assert.equal(plan.skipped[0].reason, 'that pocket still has the earlier card');
+  assert.ok(!canTryAgain(plan.skipped[0]));
+  // Same for art, said as a picture.
+  const artPlan = planPutBack(
+    guessFromFailures([{ edit: 'upsertSlot', args: ['p1', art('s1', 0, 0, { imageUrl: 'https://x/new.png' })] }], [binder([page('p1', [art('s1', 0, 0, { imageUrl: 'https://x/new.png' })])])]),
+    [binder([page('p1', [art('s1', 0, 0, { imageUrl: 'https://x/old.png' })])])],
+  );
+  assert.equal(artPlan.skipped[0]?.reason, 'that pocket still has the earlier picture');
+});
+
+test('a reseat guess that knew only the cell never inserts a blank pocket', () => {
+  // The pocket was not on screen, so the failed reseat carried only id, page and cell.
+  const items = guessFromFailures([{ edit: 'reseatSlots', args: [[{ slotId: 'gone1', pageId: 'p1', row: 1, col: 1 }]] }], [binder([page('p1', [])])]);
+  assert.equal(items.length, 1);
+  assert.ok(!restorable(items[0]), 'no cardId: not offered');
+  const plan = planPutBack(items, [binder([page('p1', [])])]);
+  assert.equal(plan.put.length, 0);
+  assert.equal(plan.untouched.length, 1, 'still listed, as before');
+  // A card needs its card; art needs a picture or a card.
+  const base: LossItem = { key: 'k', binderId: 'b1', what: 'card', kind: 'maybe', pageId: 'p1', slot: card('x', 0, 0, '') };
+  assert.ok(!restorable(base));
+  assert.ok(!restorable({ ...base, what: 'art', slot: art('x', 0, 0, { imageUrl: undefined }) }));
+  assert.ok(restorable({ ...base, what: 'art', slot: art('x', 0, 0, { imageUrl: undefined, cardId: 'pika' }) }));
+});
+
+test('edits made while it runs are kept: only the pockets that came back are added; late failures are kept', () => {
+  // Pressed with c1 and c2 lost. Meanwhile the member renamed the binder and put a card in pocket (2, 2).
+  const { items } = lost([card('c1', 0, 0, 'umb'), card('c2', 1, 1, 'mew')]);
+  const server = binder([page('p1', [card('s1', 0, 0, 'pika')]), page('p2', [])]);
+  const plan = planPutBack(items, [server]);
+  const edited = binder([page('p1', [card('s1', 0, 0, 'pika')]), page('p2', [card('mine', 2, 2, 'eevee')])], { title: 'Renamed meanwhile' });
+  const out = withRestored([edited], plan.put);
+  assert.equal(out[0].title, 'Renamed meanwhile', 'the edit stays');
+  assert.deepEqual(out[0].pages[1].slots.map((s) => s.id).sort(), ['c1', 'c2', 'mine']);
+  // Nothing doubled: a pocket already on screen, or a cell the member filled, is left as the member has it.
+  const twice = withRestored(out, plan.put);
+  assert.equal(twice[0], out[0], 'no change, same object');
+  const filled = binder([page('p1', [card('s1', 0, 0, 'pika')]), page('p2', [card('mine', 0, 0, 'eevee')])]);
+  assert.deepEqual(withRestored([filled], plan.put)[0].pages[1].slots.map((s) => s.id).sort(), ['c2', 'mine']);
+  // An untouched binder keeps its identity.
+  const other = binder([], { id: 'b2' });
+  assert.equal(withRestored([other], plan.put)[0], other);
+  // Failures from before the press belong to the list; any that arrive meanwhile are kept, with the error up.
+  assert.deepEqual(failuresAfterPutBack(['a', 'b'], 2), { late: [], clearError: true });
+  assert.deepEqual(failuresAfterPutBack(['a', 'b', 'late'], 2), { late: ['late'], clearError: false });
+  assert.deepEqual(failuresAfterPutBack([], 2), { late: [], clearError: true }, 'a list reset meanwhile is not a new failure');
 });

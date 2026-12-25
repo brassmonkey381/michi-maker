@@ -620,9 +620,14 @@ export async function upsertSlot(pageId: string, slot: DemoSlot): Promise<void> 
 
 /**
  * MIC-103 "Put them back": a PLAIN insert, never upsertSlot. upsertSlot clears whatever sits in the target cell
- * first; here a card someone placed since must win. The table's one-pocket-per-cell rule refuses the insert instead
- * ('taken'), and a slot id the server already has (a lost reply, a retry) comes back 'exists', so nothing is
- * overwritten and no duplicate is made.
+ * first; here a card someone placed since must win. The unique rule on (page_id, row_index, col_index) refuses the
+ * insert when the pocket's TOP-LEFT cell was filled since ('taken'), and a slot id the server already has (a lost
+ * reply, a retry) comes back 'exists', so nothing is overwritten and no duplicate is made.
+ *
+ * LIMIT: the rule sees only the top-left cell. A spanning pocket whose OTHER cells were filled on another device
+ * between the planner's fresh read and this insert would still go in and overlap. planPutBack checks every covered
+ * cell against that read, so the window is the few hundred ms between the two; closing it needs a server-side check
+ * (an RPC or trigger), which is a migration and out of scope for v1.
  */
 export async function insertSlotIfFree(pageId: string, slot: DemoSlot): Promise<'ok' | 'exists' | 'taken'> {
   const supabase = requireSupabase();

@@ -6,8 +6,9 @@
  *    style and whole-binder items stay listed as they are.
  * 2. A pocket goes back only if its page still exists and every cell it covers is empty on the server, and it fits
  *    the page. Nothing is overwritten, deleted or moved: the write is an insert the database refuses on a taken cell.
- * 3. A pocket whose id the server already has at the same place is already back (a lost reply, or a retry): nothing
- *    is written again, so a retry cannot make duplicates (the slot ids are reused).
+ * 3. A pocket whose id the server already has at the same place WITH THE SAME CONTENT is already back (a lost reply,
+ *    or a retry): nothing is written again, so a retry cannot make duplicates (the slot ids are reused). Same id and
+ *    place but other content (a swap that failed) stays listed: the button never overwrites.
  * 4. Uploaded art whose picture never reached storage cannot be fixed by saving the pocket: it is skipped, so a
  *    broken picture is never saved.
  * 5. Only what a SECOND read shows counts as back (verifyPutBack).
@@ -38,7 +39,11 @@ export interface PutBackPlan {
 
 /** Can this list item be put back by the button at all? */
 export function restorable(it: LossItem): boolean {
-  return (it.what === 'card' || it.what === 'art') && (it.kind === 'not_saved' || it.kind === 'maybe') && !it.removed && !!it.slot && !!it.pageId && it.pageId !== 'tray';
+  if (!((it.what === 'card' || it.what === 'art') && (it.kind === 'not_saved' || it.kind === 'maybe') && !it.removed && !!it.slot && !!it.pageId && it.pageId !== 'tray')) return false;
+  // Only a pocket we can rebuild whole: a card needs its card, art its picture (or card). A guess that knew only the
+  // cell (a reseat whose pocket was not on screen) would insert a blank pocket.
+  const s = it.slot!;
+  return s.type === 'card' ? !!s.cardId : s.type === 'artwork' ? !!(s.imageUrl || s.cardId) : false;
 }
 
 /** Worth offering the button for: never tried, or its save failed and another try may work. A taken pocket or a gone
@@ -91,7 +96,10 @@ export function planPutBack(items: readonly LossItem[], server: readonly DemoBin
     let found: { page: DemoPage; s: DemoSlot } | null = null;
     for (const p of b.pages) for (const s of p.slots) if (s.id === slot.id) found = { page: p, s };
     if (found) {
-      if (found.page.id === it.pageId && found.s.row === slot.row && found.s.col === slot.col) plan.already.push(it);
+      const samePlace = found.page.id === it.pageId && found.s.row === slot.row && found.s.col === slot.col;
+      // Back only when the CONTENT matches too: a pocket whose new card failed to save still holds the earlier one.
+      if (samePlace && content(found.s) === content(slot)) plan.already.push(it);
+      else if (samePlace) skip(found.s.type === 'artwork' && !found.s.cardId ? 'that pocket still has the earlier picture' : 'that pocket still has the earlier card');
       else skip(`it is saved on page ${pageNumber(b, found.page.id)} now`);
       continue;
     }
@@ -148,4 +156,39 @@ export function putBackHeadline(back: number, tried: number): string {
   if (tried === 0 || back === 0) return 'None could go back yet';
   if (back === tried) return tried === 1 ? 'It’s back' : `All ${tried} are back`;
   return `${back} of ${tried} are back`;
+}
+
+/**
+ * The screen after a press when the member edited meanwhile: their edits stay, and each pocket the server now has back
+ * is added to its page (skipped when that id or any covered cell is already on screen, so nothing is duplicated or
+ * stacked). Unchanged binders keep their identity.
+ */
+export function withRestored(binders: readonly DemoBinder[], back: readonly PutBackWrite[]): DemoBinder[] {
+  return binders.map((b) => {
+    const mine = back.filter((w) => w.binderId === b.id);
+    if (!mine.length) return b;
+    let changed = false;
+    const pages = b.pages.map((p) => {
+      const add = mine.filter((w) => {
+        if (w.pageId !== p.id) return false;
+        if (p.slots.some((s) => s.id === w.slot.id)) return false;
+        const rs = w.slot.rowSpan ?? 1, cs = w.slot.colSpan ?? 1;
+        for (let r = w.slot.row; r < w.slot.row + rs; r++) for (let c = w.slot.col; c < w.slot.col + cs; c++) if (p.slots.some((s) => covers(s, r, c))) return false;
+        return true;
+      });
+      if (!add.length) return p;
+      changed = true;
+      return { ...p, slots: [...p.slots, ...add.map((w) => ({ ...w.slot }))] };
+    });
+    return changed ? { ...b, pages } : b;
+  });
+}
+
+/**
+ * After a press: failures recorded before it belong to this list; any that arrived while it ran are someone else's
+ * and are kept (with the error up), never cleared by the result.
+ */
+export function failuresAfterPutBack<T>(all: readonly T[], atStart: number): { late: T[]; clearError: boolean } {
+  const late = all.slice(Math.min(atStart, all.length));
+  return { late, clearError: late.length === 0 };
 }

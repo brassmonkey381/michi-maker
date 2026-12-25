@@ -34,7 +34,7 @@ import { activePin, withPinnedFeatured } from '@/data/featuredPin';
 import type { ComposePlacement } from '@/data/pageComposer';
 import * as rawRepo from '@/data/binderRepo';
 import { closeSaveErrorIncident, reportPutBack, reportSaveErrorShown, reportSaveLoss, saveSucceeded, setSaveErrorUser } from '@/lib/saveErrorReporter';
-import { planPutBack, restorable, RETRY_REASON, verifyPutBack } from '@/lib/putBack';
+import { failuresAfterPutBack, planPutBack, restorable, RETRY_REASON, verifyPutBack, withRestored } from '@/lib/putBack';
 import { readTag, tagRepoErrors } from '@/lib/saveErrorTracking';
 import { bindersOfFailures, diffBinder, guessFromFailures, type FailedWrite, type LossItem } from '@/lib/saveLoss';
 
@@ -624,6 +624,8 @@ export function BinderProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     canEditRef.current = canEdit;
   }, [canEdit]);
+  // MIC-103: one "Put them back" at a time (a double press runs once).
+  const putBackRunning = useRef(false);
 
   // Load the Featured ranking (public 3-day-likes leaderboard). It's public data, but wait for the
   // session to settle so the Supabase client is ready. Reloads on identity change so a viewer's own
@@ -788,7 +790,6 @@ export function BinderProvider({ children }: { children: ReactNode }) {
     keptLossRef.current = loss?.items ?? [];
     setSaveLoss(loss && loss.items.length ? { ...loss, status: 'done', reloaded: true } : null);
   }, []);
-  const putBackRunning = useRef(false);
   const putBack = useCallback(async () => {
     const loss = saveLossRef.current;
     // One press at a time; never for a signed-out visitor or a tab that is not the editing one.
@@ -797,6 +798,10 @@ export function BinderProvider({ children }: { children: ReactNode }) {
     if (!tried) return;
     putBackRunning.current = true;
     const counts = { tried, restored: 0, skipped: 0, failed: 0 };
+    // EDITS STAY OPEN while this runs. The screen as it is at the press: if it is still that at the end, it is replaced
+    // with the server's copy (as a Reload would); if the member edited meanwhile, their edits are kept and only the
+    // pockets that came back are added to it.
+    const screenAtPress = presentRef.current;
     setSaveLoss((prev) => (prev ? { ...prev, restore: { running: true, back: 0, tried } } : prev));
     try {
       // Writes still on their way finish first, and a comparison in progress gives its answer.
@@ -804,6 +809,8 @@ export function BinderProvider({ children }: { children: ReactNode }) {
       for (let i = 0; i < 5 && chains.size; i++) await Promise.race([Promise.allSettled([...chains.values()]), lossSleep(8000)]);
       await settleSaveLoss();
       const items = saveLossRef.current?.items ?? loss.items;
+      // Failures that arrive from here on are not this list's: they are kept, never cleared by the result.
+      const failsAtStart = failedWritesRef.current.length;
       let server: DemoBinder[];
       try {
         // Always a FRESH read, also when the list was a guess: nothing is decided from the screen.
@@ -836,6 +843,8 @@ export function BinderProvider({ children }: { children: ReactNode }) {
           /* the second read decides */
         }
       }
+      // A background write that started meanwhile finishes before the second read, so the screen we install has it.
+      for (let i = 0; i < 3 && chains.size; i++) await Promise.race([Promise.allSettled([...chains.values()]), lossSleep(8000)]);
       let after: DemoBinder[] | null = null;
       try {
         after = await lossTimeout(rawRepo.fetchUserBinders(userId), 10000);
@@ -859,11 +868,22 @@ export function BinderProvider({ children }: { children: ReactNode }) {
       counts.skipped = plan.skipped.length + takenKeys.size;
       counts.failed = v.missing.length - [...takenKeys].filter((k) => v.missing.some((w) => w.item.key === k)).length;
       // The screen shows the server's copy now, as after a Reload; the list keeps what is still missing.
-      if (after) setHistory({ past: [], present: [...SAMPLE_BINDERS, ...after], future: [] });
-      saveErrorShownRef.current = false;
-      failedWritesRef.current = [];
-      setSaveError(null);
-      closeSaveErrorIncident();
+      if (after) {
+        const backWrites = v.back;
+        setHistory((h) => (h.present === screenAtPress ? { past: [], present: [...SAMPLE_BINDERS, ...after!], future: [] } : { ...h, present: withRestored(h.present, backWrites) }));
+      }
+      const { late, clearError } = failuresAfterPutBack(failedWritesRef.current, failsAtStart);
+      if (!clearError) {
+        // Something else failed while this ran: keep that error up (with its own report), only the list changes.
+        failedWritesRef.current = late;
+        // Compare again once this list is in place, so the late failure's pockets join it (keptLossRef + fresh).
+        setTimeout(() => scheduleLossCheckRef.current(), 0);
+      } else {
+        saveErrorShownRef.current = false;
+        failedWritesRef.current = [];
+        setSaveError(null);
+        closeSaveErrorIncident();
+      }
       keptLossRef.current = left;
       const saveFailed = counts.failed > 0 || !after;
       setSaveLoss({

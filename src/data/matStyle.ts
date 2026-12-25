@@ -162,6 +162,8 @@ export interface MatStyle {
    * first card only, and every card's art grows into the room the others leave (artView.ts onceAspect).
    */
   onceFacts?: true;
+  /** Match the art (MIC-108 step 4): each pocket's paper and ink from its own card's art (artTone). */
+  match?: true;
 }
 
 /** Each field set, cleared with null, or left alone. */
@@ -181,6 +183,7 @@ export interface MatStylePatch {
   legible?: true | null;
   compact?: true | null;
   onceFacts?: true | null;
+  match?: true | null;
   /** Each section set, cleared with null, or left alone; the whole alignment cleared with null. */
   align?: { name?: MatAlign | null; rows?: MatAlign | null; dex?: MatAlign | null } | null;
 }
@@ -198,7 +201,7 @@ const FIELDS = new Set<string>(ALL_MAT_FIELDS);
  */
 export function normalizeMatStyle(value: unknown): MatStyle | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const raw = value as { paper?: unknown; picture?: unknown; ink?: unknown; font?: unknown; fields?: unknown; name?: unknown; spread?: unknown; halo?: unknown; scrim?: unknown; autoInk?: unknown; align?: unknown; adapt?: unknown; pictureOff?: unknown; legible?: unknown; compact?: unknown; onceFacts?: unknown };
+  const raw = value as { paper?: unknown; picture?: unknown; ink?: unknown; font?: unknown; fields?: unknown; name?: unknown; spread?: unknown; halo?: unknown; scrim?: unknown; autoInk?: unknown; align?: unknown; adapt?: unknown; pictureOff?: unknown; legible?: unknown; compact?: unknown; onceFacts?: unknown; match?: unknown };
   const out: MatStyle = {};
   if (raw.name === 'clean' || raw.name === 'none') out.name = raw.name;
   if (raw.halo === 'thin' || raw.halo === 'wide') out.halo = raw.halo;
@@ -217,6 +220,7 @@ export function normalizeMatStyle(value: unknown): MatStyle | undefined {
   if (raw.legible === true) out.legible = true;
   if (raw.compact === true) out.compact = true;
   if (raw.onceFacts === true) out.onceFacts = true;
+  if (raw.match === true) out.match = true;
   if (typeof raw.ink === 'string' && HEX.test(raw.ink) && raw.ink.toLowerCase() !== DEFAULT_MAT_INK) out.ink = raw.ink.toLowerCase();
   if (typeof raw.font === 'string' && FONTS.has(raw.font) && raw.font !== 'serif') out.font = raw.font as MatFont;
   if (Array.isArray(raw.fields)) {
@@ -245,7 +249,7 @@ function normalizeAlign(value: unknown): MatAlignment | undefined {
 /** Merge a change into a style: null clears a field, undefined leaves it. Normalised on the way out. */
 export function withMatStyle(current: MatStyle | undefined | null, patch: MatStylePatch): MatStyle | undefined {
   const next: Record<string, unknown> = { ...(current ?? {}) };
-  for (const key of ['paper', 'picture', 'ink', 'font', 'fields', 'name', 'spread', 'halo', 'scrim', 'autoInk', 'adapt', 'pictureOff', 'legible', 'compact', 'onceFacts'] as const) {
+  for (const key of ['paper', 'picture', 'ink', 'font', 'fields', 'name', 'spread', 'halo', 'scrim', 'autoInk', 'adapt', 'pictureOff', 'legible', 'compact', 'onceFacts', 'match'] as const) {
     if (patch[key] === undefined) continue;
     if (patch[key] === null) delete next[key];
     else next[key] = patch[key];
@@ -431,10 +435,12 @@ export interface MatPalette {
  * the brightness under this mat's text (luminanceUnder) for a style whose ink follows the
  * picture; without it, or without that style, the chosen ink stands.
  */
-export function matPalette(mat: MatStyle | undefined, luminance?: number, page?: PageFit): MatPalette {
+export function matPalette(mat: MatStyle | undefined, luminance?: number, page?: PageFit, tone?: ArtTone): MatPalette {
   mat = drawnMat(mat);
-  const paper = mat?.paper ?? DEFAULT_MAT_PAPER;
-  let ink = mat?.ink ?? DEFAULT_MAT_INK;
+  // Match the art: this pocket's own paper and ink, read from its card (artTone).
+  const matched = mat?.match && tone ? tone : undefined;
+  const paper = matched?.paper ?? mat?.paper ?? DEFAULT_MAT_PAPER;
+  let ink = matched?.ink ?? mat?.ink ?? DEFAULT_MAT_INK;
   let ground = paper;
   if (mat?.autoInk && mat.picture && luminance !== undefined) {
     const dark = wantsDarkInk(luminance);
@@ -465,6 +471,35 @@ export function matPalette(mat: MatStyle | undefined, luminance?: number, page?:
     rule: full ? ink : mix(ink, ground, legible ? 0.7 : 0.8),
     watermark: fit?.watermark ?? mix(ink, ground, legible ? DEX_LEGIBLE : 0.94),
   };
+}
+
+/** A card's paper and ink for Match the art. */
+export interface ArtTone {
+  paper: string;
+  ink: string;
+}
+
+/**
+ * MATCH THE ART (MIC-108 step 4): a paper in the colour of a card's illustration and the ink that
+ * reads on it. `rgb` is the art window's pixels, three bytes each, small (the app's canvas or
+ * the share renderer's sharp). Colourful pixels count more than grey ones, so a Charmander reads
+ * orange rather than the brown average of orange and sky. A light art gets a pale paper and
+ * black ink, a dark one a deep paper and cream ink; both stand 7:1.
+ */
+export function artTone(rgb: ArrayLike<number>): ArtTone | undefined {
+  let r = 0, g = 0, b = 0, wsum = 0;
+  for (let i = 0; i + 2 < rgb.length; i += 3) {
+    const R = rgb[i], G = rgb[i + 1], B = rgb[i + 2];
+    const mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+    const sat = mx ? (mx - mn) / mx : 0;
+    const w = 0.1 + sat * sat;
+    r += R * w; g += G * w; b += B * w; wsum += w;
+  }
+  if (!wsum) return undefined;
+  const hex = '#' + [r, g, b].map((v) => Math.round(v / wsum).toString(16).padStart(2, '0')).join('');
+  const light = greyOf(hex) >= 0.42;
+  const paper = light ? mix(hex, '#ffffff', 0.55) : mix(hex, '#000000', 0.4);
+  return { paper, ink: light ? LOOK_BLACK : LOOK_CREAM };
 }
 
 /** How faint a look's dex watermark starts: a background detail, but one that shows (0.94 is the stock card's). */
@@ -582,13 +617,14 @@ export function dexWatermark(ink: string, ground: string, under: number, from = 
 }
 
 /** THE LOOKS (MIC-108, owner 2026-12-25): whole mat styles one tap away, every setting editable after. */
-export type MatLook = 'daylight' | 'midnight' | 'gallery' | 'paper';
+export type MatLook = 'daylight' | 'midnight' | 'gallery' | 'paper' | 'match';
 
 export const MAT_LOOKS: { id: MatLook; label: string; blurb: string }[] = [
   { id: 'daylight', label: 'Daylight', blurb: 'A light scrim and black text over one picture across the page.' },
   { id: 'midnight', label: 'Midnight', blurb: 'A dark scrim and white text over one picture across the page.' },
   { id: 'gallery', label: 'Gallery', blurb: 'Bigger art, the name centred with the set and number under it, no table.' },
   { id: 'paper', label: 'Paper', blurb: 'Plain cream and black text, no picture. The least ink to print.' },
+  { id: 'match', label: 'Match the art', blurb: 'Each card on paper in its own art\u2019s colour, with the ink that reads on it.' },
 ];
 
 export const LOOK_CREAM = '#f6f3ea';
@@ -602,8 +638,9 @@ export const MIDNIGHT_SCRIM = 0.6;
  * when there has never been one. Gallery only changes the lines.
  */
 export function lookPatch(look: MatLook, current: MatStyle | undefined, fallbackPicture?: string): MatStylePatch {
-  if (look === 'gallery') return { fields: ['set', 'number'], compact: true, onceFacts: null, legible: true };
-  if (look === 'paper') return { paper: LOOK_CREAM, ink: LOOK_BLACK, autoInk: null, halo: null, fields: null, compact: null, onceFacts: true, legible: true, pictureOff: current?.picture ? true : null };
+  if (look === 'match') return { match: true, paper: null, ink: null, autoInk: null, halo: null, fields: null, compact: null, onceFacts: null, legible: true, pictureOff: current?.picture ? true : null };
+  if (look === 'gallery') return { fields: ['set', 'number'], compact: true, onceFacts: null, match: null, legible: true };
+  if (look === 'paper') return { paper: LOOK_CREAM, ink: LOOK_BLACK, autoInk: null, halo: null, fields: null, compact: null, onceFacts: true, match: null, legible: true, pictureOff: current?.picture ? true : null };
   const picture = current?.picture ?? fallbackPicture;
   const day = look === 'daylight';
   return {
@@ -617,6 +654,7 @@ export function lookPatch(look: MatLook, current: MatStyle | undefined, fallback
     fields: null,
     compact: null,
     onceFacts: true,
+    match: null,
     scrim: day ? 0.5 : MIDNIGHT_SCRIM,
     adapt: true,
     legible: true,
@@ -626,6 +664,7 @@ export function lookPatch(look: MatLook, current: MatStyle | undefined, fallback
 /** Which look a style is, if it is exactly one (for the Looks row's highlight). */
 export function lookOf(mat: MatStyle | undefined): MatLook | undefined {
   if (!mat) return undefined;
+  if (mat.match) return 'match';
   if (mat.compact) return 'gallery';
   const ink = mat.ink ?? DEFAULT_MAT_INK;
   const paper = mat.paper ?? DEFAULT_MAT_PAPER;

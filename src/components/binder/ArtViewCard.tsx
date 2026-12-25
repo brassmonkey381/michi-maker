@@ -14,6 +14,9 @@ import { ART_WINDOW, coverPlacement, cutFor, galleryLine, NAME_MIN_SCALE, nameFi
 import { drawnMat, luminanceUnder, matFieldOfRow, matName, matPalette, matShows, withAlphaHex, type MatAlign, type MatStyle, pageFitFor, type PageFit } from '@/data/matStyle';
 import type { CatalogCard } from '@/lib/catalog';
 import { useFontsTick } from '@/lib/fontsTick';
+import { cardThumbUrl } from 'tcgscan-browse';
+
+import { useArtTone } from '@/lib/artTone';
 import { usePictureLuminance } from '@/lib/pictureLuminance';
 
 const ALIGN_ITEMS: Record<MatAlign, 'flex-start' | 'center' | 'flex-end'> = { left: 'flex-start', center: 'center', right: 'flex-end' };
@@ -90,7 +93,9 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice,
     sample && box.w > 0 ? luminanceUnder(sample, slice ? { width: slice.width, height: slice.height } : { width: box.w, height: box.h }, { ...r, left: (slice ? -slice.left : 0) + r.left, top: (slice ? -slice.top : 0) + r.top }) : undefined;
   const luminance = under({ left: margin, top: margin + windowH, width: windowW, height: Math.max(1, box.h - margin - windowH) });
   const ownFit = !pageFit && drawn?.adapt && sample && box.w > 0 ? pageFitFor(drawn, sample, [slice], box.w, box.h) : undefined;
-  const pal = matPalette(mat, luminance, pageFit ?? ownFit);
+  // MIC-108 step 4: Match the art reads this card's own art window.
+  const tone = useArtTone(drawn?.match && card ? cardThumbUrl(card.id, 640) : undefined, rect);
+  const pal = matPalette(mat, luminance, pageFit ?? ownFit, tone ?? undefined);
   const family = Fonts[pal.font];
   const all = stockCardText(card, '');
   const text = {

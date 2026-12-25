@@ -317,6 +317,52 @@ async function loadArt(pages, binder) {
  * awaiting) can read it.
  */
 const LUMINANCE = new Map();
+/**
+ * MATCH THE ART (matStyle.ts artTone, MIC-108 step 4): each card's paper and ink, from its art
+ * window shrunk to 32px wide with sharp, as the app's canvas reads it. Keyed by the card's image url.
+ */
+const TONE = new Map();
+async function sampleTones(pages, manifest) {
+  const urls = new Set();
+  for (const page of pages) {
+    if (!page.matStyle || !page.matStyle.match || page.art_view !== 'window') continue;
+    for (const s of page.binder_slots || []) if (s.card_id) { const u = manifestUrl(manifest, s.card_id, 'image'); if (u) urls.add(u); }
+  }
+  await Promise.all(
+    [...urls].filter((u) => !TONE.has(u)).map(async (u) => {
+      try {
+        const res = await fetch(u);
+        if (!res.ok) return;
+        const buf = Buffer.from(await res.arrayBuffer());
+        const meta = await sharp(buf).metadata();
+        if (!meta.width || !meta.height) return;
+        const left = Math.round(ART_WINDOW.x0 * meta.width), top = Math.round(ART_WINDOW.y0 * meta.height);
+        const width = Math.max(1, Math.round((ART_WINDOW.x1 - ART_WINDOW.x0) * meta.width)), height = Math.max(1, Math.round((ART_WINDOW.y1 - ART_WINDOW.y0) * meta.height));
+        const lh = Math.max(1, Math.round((32 * height) / width));
+        const rgb = await sharp(buf).extract({ left, top, width, height }).resize(32, lh, { fit: 'fill' }).removeAlpha().raw().toBuffer();
+        const t = artTone(rgb);
+        if (t) TONE.set(u, t);
+      } catch {
+        /* the pocket keeps the look's plain paper */
+      }
+    }),
+  );
+}
+/** matStyle.ts artTone, copied: keep in step. */
+function artTone(rgb) {
+  let r = 0, g = 0, b = 0, wsum = 0;
+  for (let i = 0; i + 2 < rgb.length; i += 3) {
+    const R = rgb[i], G = rgb[i + 1], B = rgb[i + 2];
+    const mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+    const sat = mx ? (mx - mn) / mx : 0;
+    const w = 0.1 + sat * sat;
+    r += R * w; g += G * w; b += B * w; wsum += w;
+  }
+  if (!wsum) return undefined;
+  const hex = '#' + [r, g, b].map((v) => Math.round(v / wsum).toString(16).padStart(2, '0')).join('');
+  const light = greyOf(hex) >= 0.42;
+  return { paper: light ? mixHex(hex, '#ffffff', 0.55) : mixHex(hex, '#000000', 0.4), ink: light ? '#111114' : '#f6f3ea' };
+}
 async function sampleLuminance(pages, art) {
   for (const page of pages) {
     const mat = page.matStyle;
@@ -530,6 +576,7 @@ function normalizeMat(raw) {
   if (raw.legible === true) out.legible = true;
   if (raw.compact === true) out.compact = true;
   if (raw.onceFacts === true) out.onceFacts = true;
+  if (raw.match === true) out.match = true;
   if (out.picture && raw.pictureOff === true) {
     delete out.picture;
     delete out.spread;
@@ -566,9 +613,10 @@ function attachStyles(pages, binder) {
 }
 
 /** The mat's colours, as matStyle.ts matPalette cuts them from the ink and the paper. */
-function matPalette(mat, luminance, page) {
-  const paper = (mat && mat.paper) || DEFAULT_MAT_PAPER;
-  let ink = (mat && mat.ink) || DEFAULT_MAT_INK;
+function matPalette(mat, luminance, page, tone) {
+  const matched = mat && mat.match && tone ? tone : null;
+  const paper = (matched && matched.paper) || (mat && mat.paper) || DEFAULT_MAT_PAPER;
+  let ink = (matched && matched.ink) || (mat && mat.ink) || DEFAULT_MAT_INK;
   // The ground the ink is read against: the paper, or with a following ink the opposite of the
   // ink it chose. The outline, the scrim and the faded cuts use it.
   let ground = paper;
@@ -819,7 +867,7 @@ function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice, fit,
   const luminance = reads ? luminanceUnder(LUMINANCE.get(picture), lumBox, textBlock) : undefined;
   // MIC-108: the page's one Auto fit (pageGrid reads it), or this card's own when it has none.
   const ownFit = !fit && picture && mat && mat.adapt && LUMINANCE.get(picture) ? pageFitFor(mat, LUMINANCE.get(picture), [slice], cw, chh) : undefined;
-  const pal = matPalette(mat, luminance, fit || ownFit);
+  const pal = matPalette(mat, luminance, fit || ownFit, art ? TONE.get(art.src) : undefined);
   const family = pal.family;
   const text = stockText(fact, mat);
   if (grown) text.rows = text.rows.filter((r) => !once.shared.has(r.label));
@@ -2327,6 +2375,7 @@ module.exports = async (req, res) => {
         // own art_view is read where the pocket is drawn (pageGrid).
         attachStyles(pages, binder);
         const [art] = await Promise.all([loadArt(pages, look ? binder : null), loadFacts(pages)]);
+        if (look) await sampleTones(pages, manifest);
         // Only compose when at least one pocket actually resolves to an image — otherwise
         // an all-blank page is worse than the cover fallback.
         const anyImage = pages.some((page) =>
@@ -2390,6 +2439,7 @@ module.exports.__tooling = {
   pickPages,
   loadArt,
   loadFacts,
+  sampleTones,
   render,
   blurBackdrop,
   backdropSource,

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ALL_MAT_FIELDS, dexWatermark, drawnMat, lookOf, lookPatch, pageFit, scrimNeed, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
+import { ALL_MAT_FIELDS, dexWatermark, drawnMat, lookOf, lookPatch, pageFit, scrimNeed, artTone, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
 
 test('an empty or bad value is no style', () => {
   assert.equal(normalizeMatStyle(undefined), undefined);
@@ -247,4 +247,21 @@ test('the dex watermark stands out on a pale patch and stays faint where it alre
   const usual = '#' + [0x11, 0x11, 0x14].map((v, i) => Math.round(v + ([0xf6, 0xf3, 0xea][i] - v) * 0.94).toString(16).padStart(2, '0')).join('');
   assert.notEqual(pale, usual);
   assert.equal(dexWatermark('#111114', '#f6f3ea', 0.3), usual);
+});
+
+test('Match the art: the paper follows the art, colourful pixels first, and the ink reads on it (MIC-108)', () => {
+  const lum = (h: string) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  // Half bright orange, half grey sky: the paper leans orange.
+  const px = [...Array(50)].flatMap(() => [240, 120, 30]).concat([...Array(50)].flatMap(() => [128, 128, 128]));
+  const t = artTone(px)!;
+  assert.ok(parseInt(t.paper.slice(1, 3), 16) > parseInt(t.paper.slice(5, 7), 16) + 30, `orange paper: ${t.paper}`);
+  for (const c of [[240, 120, 30], [20, 30, 90], [250, 250, 245], [10, 10, 10], [60, 160, 60]]) {
+    const tone = artTone([...Array(10)].flatMap(() => c))!;
+    assert.ok(ratio(tone.paper, tone.ink) >= 7, `${c} ${tone.paper} on ${tone.ink}: ${ratio(tone.paper, tone.ink).toFixed(1)}`);
+  }
+  assert.equal(artTone([]), undefined);
+  const m = withMat({ picture: PIC }, lookPatch('match', { picture: PIC }));
+  assert.equal(lookOf(m), 'match');
+  assert.equal(palette(m, undefined, undefined, t).paper, t.paper);
 });

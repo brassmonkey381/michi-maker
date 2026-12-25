@@ -25,67 +25,19 @@
  */
 import { getApiKey, getApiUrl } from 'tcgscan-browse';
 
-import type { StoryCard, ThemeScore } from '@/data/storyBinder';
+import type { ThemeScore } from '@/data/storyBinder';
 import type { StoryTheme } from '@/data/storyThemes';
+import {
+  scoreThemeOutcome,
+  scoreThemesBounded as scoreThemesBoundedCore,
+  type ScoreManyOptions,
+  type ScoreManyResult,
+  type ScoreOptions,
+} from '@/lib/themeScoresCore';
 
-/** A scored row as the RPC returns it. Snake case: this is the wire, not the domain. */
-interface ScoreRow {
-  id: string | number;
-  name?: string | null;
-  rarity?: string | null;
-  illustrator?: string | null;
-  evolution_line?: string[] | null;
-  language?: string | null;
-  score: number | string;
-  hits?: string[] | null;
-  qualifies?: boolean | null;
-}
+export { POOL_CHUNK, byRank, type ScoreManyOptions, type ScoreManyResult, type ScoreOptions, type ThemeOutcome } from '@/lib/themeScoresCore';
 
-export interface ScoreOptions {
-  /** Owned card ids. Omitted or null scores the whole catalog. */
-  pool?: ReadonlySet<string> | null;
-  /** Language bound; omitted is unconstrained. */
-  languages?: string[];
-  /**
-   * How many scored cards to ask for.
-   *
-   * HIGHER THAN THE PAGE NEEDS, on purpose. The rarity filter still runs on this side, because
-   * `isPictureRarity` is a display judgement about printings rather than anything the tag data
-   * knows, so a limit tuned to the number of pockets would be cut down again after it arrived.
-   */
-  limit?: number;
-}
-
-function body(theme: StoryTheme, opts: ScoreOptions): Record<string, unknown> {
-  const out: Record<string, unknown> = {
-    p_want: theme.want,
-    p_bonus: theme.bonus ?? [],
-    p_avoid: theme.avoid ?? [],
-    p_limit: opts.limit ?? 400,
-  };
-  // Sent only when constrained: null means the whole catalog, and an empty array would mean
-  // "nothing qualifies", which is a different and much quieter kind of wrong.
-  if (opts.pool && opts.pool.size > 0) out.p_pool = [...opts.pool];
-  if (opts.languages?.length) out.p_lang = opts.languages;
-  return out;
-}
-
-function toScore(r: ScoreRow): ThemeScore {
-  const card: StoryCard = {
-    id: String(r.id),
-    name: r.name ?? '',
-    rarity: r.rarity ?? '',
-    illustrator: r.illustrator ?? undefined,
-    evolutionLine: r.evolution_line ?? undefined,
-    language: r.language ?? undefined,
-  };
-  return {
-    card,
-    score: Number(r.score) || 0,
-    hits: r.hits ?? [],
-    qualifies: Boolean(r.qualifies),
-  };
-}
+const api = () => ({ url: getApiUrl(), key: getApiKey() });
 
 /**
  * Every card that belongs to `theme`, best first, already scored.
@@ -96,29 +48,17 @@ function toScore(r: ScoreRow): ThemeScore {
  * that is the same outcome the corpus read had when it was refused.
  */
 export async function scoreTheme(theme: StoryTheme, opts: ScoreOptions = {}): Promise<ThemeScore[]> {
-  const url = getApiUrl();
-  const key = getApiKey();
-  if (!url || !key || theme.want.length === 0) return [];
-  try {
-    const res = await fetch(`${url}/rpc/score_cards_by_theme`, {
-      method: 'POST',
-      headers: { apikey: key, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body(theme, opts)),
-    });
-    if (!res.ok) return [];
-    const rows = (await res.json()) as ScoreRow[] | null;
-    return Array.isArray(rows) ? rows.map(toScore) : [];
-  } catch {
-    return [];
-  }
+  return (await scoreThemeOutcome(theme, opts, api())).scores;
 }
 
-/** Several themes at once. Sequential on purpose: see the note in StoryBinderSheet about why a
- *  session is a handful of calls rather than one per interaction. */
+/** Several themes, a few at a time, aligned to the input, never waiting past the deadline (themeScoresCore). */
+export function scoreThemesBounded(themes: readonly StoryTheme[], opts: ScoreManyOptions = {}): Promise<ScoreManyResult> {
+  return scoreThemesBoundedCore(themes, opts, api());
+}
+
+/** Several themes at once, in order. Kept for Story binder; see scoreThemesBounded for limits and progress. */
 export async function scoreThemes(themes: readonly StoryTheme[], opts: ScoreOptions = {}): Promise<ThemeScore[][]> {
-  const out: ThemeScore[][] = [];
-  for (const theme of themes) out.push(await scoreTheme(theme, opts));
-  return out;
+  return (await scoreThemesBounded(themes, opts)).lists;
 }
 
 /**

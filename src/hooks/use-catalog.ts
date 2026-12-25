@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 
 import {
   getCatalog,
@@ -31,6 +31,8 @@ export interface UseCatalog {
    * this" note instead of a spinner that never resolves.
    */
   guestGated: boolean;
+  /** MIC-022: try a failed load again (the kit clears its cache on failure, so this is a fresh load). */
+  retry: () => void;
 }
 
 /**
@@ -60,6 +62,7 @@ export function useCatalog(enabled = true): UseCatalog {
   useSyncExternalStore(subscribeOtherGame, otherGameVersion, otherGameVersion);
   const { status, progress } = useCatalogStatus();
   const [error, setError] = useState<Error | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   // TIER GATE (DATA-PROTECTION-PLAN): the full offline catalog is a signed-up perk. Guests
   // never request it — they browse via server search (cold mode) and binder images resolve
@@ -83,9 +86,13 @@ export function useCatalog(enabled = true): UseCatalog {
     return () => {
       cancelled = true;
     };
-  }, [catalog, wantLoad]);
+  }, [catalog, wantLoad, attempt]);
 
   // Derived: we're loading while a load is actually wanted, not yet resolved, and no error.
   const loading = wantLoad && !catalog && !error;
-  return { catalog, loading, error, status, progress, guestGated };
+  const retry = useCallback(() => {
+    setError(null);
+    setAttempt((n) => n + 1);
+  }, []);
+  return { catalog, loading, error, status, progress, guestGated, retry };
 }

@@ -37,7 +37,7 @@ import { track, trackCapGate, trackCapGateDismissed } from '@/lib/analytics';
 import { usePriceSummary } from '@/lib/prices';
 import type { ThemeScore } from '@/data/storyBinder';
 import { STORY_THEMES } from '@/data/storyThemes';
-import { scoreThemes } from '@/lib/themeScores';
+import { scoreThemesBounded } from '@/lib/themeScores';
 import { useBinders } from '@/store/binders';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
 import { Checklist, Field, Segmented } from '@/components/ui/modal/ModalParts';
@@ -46,6 +46,19 @@ import { flag } from '@/lib/flags';
 
 /** MIC-086 ('dev'): the build wizard on the one modal shell; the Build button pinned in the footer. */
 const MODAL_SHELL = flag('modal-shell');
+
+/**
+ * MIC-022 (Brian, 2026-12-24: "why does BUILD BINDER take so long now / time out?"). The theme scores used to be 45
+ * whole-catalog calls in a row with no limit: measured 20 calls in 60.6 s, 14 of them refused by the server's own
+ * statement timeout. Now they are scored over the free cards only (about 0.25 s each), five at a time, each call
+ * given up after THEME_CALL_MS and the whole pass after THEME_DEADLINE_MS. A theme not back in time is a scene page
+ * the plan goes ahead without; nothing arrives later to change a plan already on screen.
+ */
+const THEME_CALL_MS = 6000;
+const THEME_DEADLINE_MS = 12000;
+const THEME_CONCURRENCY = 5;
+/** Evolution lines feed evolution pages: waited for, but never past this. */
+const EVO_DEADLINE_MS = 6000;
 
 export function BuildBinderSheet({
   visible,
@@ -69,7 +82,7 @@ export function BuildBinderSheet({
   asDemo?: boolean;
 }) {
   const store = useBinders();
-  const { catalog, guestGated } = useCatalog(visible);
+  const { catalog, guestGated, error: catalogError, retry: retryCatalog, status: catalogStatus, progress: catalogProgress } = useCatalog(visible);
   // Prices power the Chase board (most-valuable-first page). The summary is a shared
   // load-once fetch that resolves well before the catalog parse; if it ever fails the plan
   // simply proposes without a chase page rather than blocking the wizard.
@@ -81,11 +94,18 @@ export function BuildBinderSheet({
   // RPC's 50-id cap, cached forever — and feed it into proposePages. Fails soft to an empty map.
   const freeIdsKey = useMemo(() => freeCards.map((f) => f.id).join(','), [freeCards]);
   const [evoLines, setEvoLines] = useState<ReadonlyMap<string, string[]>>(new Map());
+  // Waited for so the plan does not grow evolution pages after it is shown (MIC-022), but never past EVO_DEADLINE_MS.
+  const [evoKey, setEvoKey] = useState<string | null>(null);
+  const evoDone = evoKey === freeIdsKey || !freeIdsKey;
   useEffect(() => {
-    if (!visible) return;
-    const ids = freeIdsKey ? freeIdsKey.split(',') : [];
-    if (ids.length === 0) return;
+    if (!visible || evoKey === freeIdsKey || !freeIdsKey) return;
+    const ids = freeIdsKey.split(',');
     let active = true;
+    const finish = () => {
+      if (active) setEvoKey(freeIdsKey);
+      active = false;
+    };
+    const timer = setTimeout(finish, EVO_DEADLINE_MS);
     const chunks: string[][] = [];
     for (let i = 0; i < ids.length; i += 50) chunks.push(ids.slice(i, i + 50));
     Promise.all(chunks.map((c) => fetchCardDetail(c).catch((): Record<string, CardDetail> => ({}))))
@@ -94,43 +114,56 @@ export function BuildBinderSheet({
         const m = new Map<string, string[]>();
         for (const r of results)
           for (const [id, d] of Object.entries(r)) if (d.evolutionLine.length > 0) m.set(id, d.evolutionLine);
-        if (m.size > 0) setEvoLines(m);
+        setEvoLines(m);
+        finish();
       })
-      .catch(() => {});
+      .catch(finish);
     return () => {
       active = false;
+      clearTimeout(timer);
     };
-  }, [visible, freeIdsKey]);
+  }, [visible, freeIdsKey, evoKey]);
 
   // The page the binder is being built for. It changes the plan, not just the drawing: a cluster
   // fills one page, so a 3×4 gathers twelve-card themes where a 3×3 gathers nine.
   const [shape, setShape] = useState<PageShape>(DEFAULT_SHAPE);
 
-  // Scored candidates per story theme (lib/themeScores): null while the read is in flight, so the
-  // plan waits for it rather than proposing without scene pages and then changing under the user.
-  // A refused read settles to an empty map and the plan goes ahead with none.
-  const [themeScores, setThemeScores] = useState<ThemeScore[][] | null>(null);
+  // Scored candidates per story theme (lib/themeScores), over THE FREE CARDS ONLY: null while the read is in flight,
+  // so the plan waits for it rather than proposing without scene pages and then changing under the user. Keyed by the
+  // free cards, so it is scored again when they change; kept across openings otherwise.
+  const pool = useMemo(() => new Set(freeIdsKey ? freeIdsKey.split(',') : []), [freeIdsKey]);
+  const [themeRun, setThemeRun] = useState<{ key: string | null; lists: ThemeScore[][] | null; done: number }>({ key: null, lists: null, done: 0 });
+  const themeScores = themeRun.key === freeIdsKey ? themeRun.lists : null;
+  const themesDone = themeRun.key === freeIdsKey ? themeRun.done : 0;
   useEffect(() => {
-    if (!visible || themeScores) return;
-    let live = true;
-    // Every story theme at once, because the wizard ranks them against each other to decide which
-    // scene pages a collection can actually fill. Scoring is server-side now (the tag corpus is
-    // not downloadable), so this is one pass of calls per opening rather than one corpus read.
-    scoreThemes(STORY_THEMES).then((lists) => { if (live) setThemeScores(lists); });
-    return () => { live = false; };
-  }, [visible, themeScores]);
+    if (!visible || (themeRun.key === freeIdsKey && themeRun.lists)) return;
+    const ctl = new AbortController();
+    scoreThemesBounded(STORY_THEMES, {
+      pool,
+      concurrency: THEME_CONCURRENCY,
+      timeoutMs: THEME_CALL_MS,
+      deadlineMs: THEME_DEADLINE_MS,
+      signal: ctl.signal,
+      onProgress: (done) => {
+        if (!ctl.signal.aborted) setThemeRun((r) => (r.key === freeIdsKey && r.lists ? r : { key: freeIdsKey, lists: null, done }));
+      },
+    }).then((res) => {
+      if (!ctl.signal.aborted) setThemeRun({ key: freeIdsKey, lists: res.lists, done: STORY_THEMES.length });
+    });
+    return () => ctl.abort();
+    // themeRun is read only to skip a pass already done; re-running on its every progress tick would restart it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, freeIdsKey, pool]);
 
   const rawPlan = useMemo(
     () =>
-      visible && catalog && themeScores
+      visible && catalog && themeScores && evoDone
         ? proposePages(freeCards, catalog, priceSummary, evoLines, shape, themeScores)
         : null,
-    [visible, catalog, priceSummary, freeCards, evoLines, shape, themeScores],
+    [visible, catalog, priceSummary, freeCards, evoLines, shape, themeScores, evoDone],
   );
-  // Hold the "Reading your collection…" state for a deliberate minimum so the build
-  // animation is actually seen — the plan itself computes near-instantly on a warm catalog.
-  // (Effective wait = max(catalog load, this floor).) Tune or drop MIN_LOADER_MS freely.
-  const MIN_LOADER_MS = 3500;
+  // A short floor so a warm open does not flash the loader for one frame (was 3.5 s; MIC-022 cut it).
+  const MIN_LOADER_MS = 600;
   const [minElapsed, setMinElapsed] = useState(false);
   useEffect(() => {
     if (!visible) return;
@@ -141,6 +174,47 @@ export function BuildBinderSheet({
     };
   }, [visible]);
   const plan = rawPlan && minElapsed ? rawPlan : null;
+
+  // What the loader shows while it waits: the three reads, each with where it is (MIC-022).
+  const catalogFailed = !catalog && !!catalogError;
+  const catalogFrac = catalog ? 1 : catalogStatus === 'parsing' ? 0.5 + 0.5 * (catalogProgress || 0) : 0.15;
+  const themeFrac = themeScores ? 1 : themesDone / STORY_THEMES.length;
+  const progressFrac = Math.min(1, catalogFrac * 0.5 + themeFrac * 0.4 + (evoDone ? 0.1 : 0));
+  const steps = [
+    { key: 'catalog', label: 'Card catalog', state: catalog ? 'Ready' : catalogStatus === 'parsing' ? `Indexing ${Math.round((catalogProgress || 0) * 100)}%` : 'Loading…' },
+    { key: 'themes', label: 'Theme pages', state: themeScores ? 'Ready' : `${themesDone} of ${STORY_THEMES.length}` },
+    { key: 'evo', label: 'Evolution lines', state: evoDone ? 'Ready' : 'Loading…' },
+  ];
+  const loaderView = catalogFailed ? (
+    <View style={styles.center} testID="build-error">
+      <ThemedText type="smallBold">Couldn’t load the card catalog.</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary" style={styles.centerText}>
+        Check your connection, then try again.
+      </ThemedText>
+      <Pressable onPress={retryCatalog} accessibilityRole="button" testID="build-retry" style={({ pressed }) => [styles.retry, pressed && { opacity: 0.7 }]}>
+        <Text style={styles.retryText}>Try again</Text>
+      </Pressable>
+    </View>
+  ) : (
+    <View style={styles.center} testID="build-loading">
+      <LogoLoader label="Reading your collection…" />
+      <View style={styles.bar} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progressFrac * 100) }}>
+        <View style={[styles.barFill, { width: `${Math.round(progressFrac * 100)}%` }]} />
+      </View>
+      <View style={styles.steps}>
+        {steps.map((st) => (
+          <View key={st.key} style={styles.step} testID={`build-step-${st.key}`}>
+            <ThemedText type="small" themeColor="textSecondary">
+              {st.label}
+            </ThemedText>
+            <ThemedText type="small" style={st.state === 'Ready' ? styles.stepDone : undefined}>
+              {st.state === 'Ready' ? '✓ Ready' : st.state}
+            </ThemedText>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
 
   // Ticked theme pages (default: all proposed) + the bulk sweep toggle.
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
@@ -240,9 +314,7 @@ export function BuildBinderSheet({
         {guestGated ? (
           <SignInPerk surface="build_sheet" message="Building from your collection reads the full card catalog. Create a free account to use it." />
         ) : !plan ? (
-          <View style={styles.center}>
-            <LogoLoader label="Reading your collection…" />
-          </View>
+          loaderView
         ) : !ready ? (
           <Checklist items={[{ tone: 'info', text: 'Nothing left to place. Every owned copy is already in a binder.' }]} />
         ) : (
@@ -316,9 +388,7 @@ export function BuildBinderSheet({
             {guestGated ? (
               <SignInPerk surface="build_sheet" message="Building from your collection reads the full card catalog. Create a free account to use it." />
             ) : !plan ? (
-              <View style={styles.center}>
-                <LogoLoader label="Reading your collection…" />
-              </View>
+              loaderView
             ) : plan.proposals.length === 0 && plan.bulk.length === 0 ? (
               <ThemedText type="small" themeColor="textSecondary">
                 Nothing left to place. Every owned copy is already in a binder.
@@ -493,6 +563,14 @@ const styles = StyleSheet.create({
   sub: { lineHeight: 20 },
   trimNote: { lineHeight: 18, fontStyle: 'italic' },
   center: { paddingVertical: Spacing.four, alignItems: 'center', gap: Spacing.two },
+  centerText: { textAlign: 'center' },
+  bar: { width: '100%', maxWidth: 280, height: 6, borderRadius: 3, backgroundColor: Palette.hairlineStrong, overflow: 'hidden' },
+  barFill: { height: 6, borderRadius: 3, backgroundColor: Palette.accent },
+  steps: { width: '100%', maxWidth: 280, gap: 2 },
+  step: { flexDirection: 'row', justifyContent: 'space-between', minHeight: 22, alignItems: 'center' },
+  stepDone: { color: Palette.success },
+  retry: { minHeight: 44, justifyContent: 'center', paddingHorizontal: Spacing.four, borderRadius: Radius.pill, backgroundColor: Palette.accent, marginTop: Spacing.one },
+  retryText: { color: Palette.accentText, fontSize: FontSize.control, fontWeight: Weight.bold },
   list: { maxHeight: 380 },
   row: {
     flexDirection: 'row',

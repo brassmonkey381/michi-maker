@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  GALLERY_ASPECT,
+  onceAspect,
+  sharedLabels,
   ART_FULL_GAP_OVER_W,
   ART_FULL_H_OVER_W,
   ART_FULL_TRIM,
@@ -224,4 +227,20 @@ test('no corner (no HP and no rarity, or a small pocket): the name only shrinks'
 test('nothing measured yet: today\'s layout', () => {
   assert.deepEqual(nameFit(0, 50, 250, 6), { stacked: false, scale: 1 });
   assert.deepEqual(nameFit(200, 50, 0, 6), { stacked: false, scale: 1 });
+});
+
+test('shared facts: the labels every card has with the same value (MIC-108 step 3)', () => {
+  const a = [{ label: 'Series', value: 'SV' }, { label: 'Set', value: 'Surging Sparks' }, { label: 'Number', value: '1/191' }];
+  const b = [{ label: 'Series', value: 'SV' }, { label: 'Set', value: 'Surging Sparks' }, { label: 'Number', value: '2/191' }];
+  const c = [{ label: 'Series', value: 'SV' }, { label: 'Set', value: 'Paldea Evolved' }, { label: 'Number', value: '2/191' }];
+  assert.deepEqual([...sharedLabels([a, b])], ['Series', 'Set']);
+  assert.deepEqual([...sharedLabels([a, b, c])], ['Series']);
+  assert.equal(sharedLabels([a]).size, 0, 'one card shares nothing');
+});
+
+test('the shared-facts art box grows with the rows it frees, up to Gallery', () => {
+  const w = 300, h = 419;
+  assert.equal(onceAspect(ART_WINDOW, w, h, 8), rectAspect(ART_WINDOW), 'never shorter than the window');
+  assert.ok(onceAspect(ART_WINDOW, w, h, 3) > onceAspect(ART_WINDOW, w, h, 4));
+  assert.equal(onceAspect(ART_WINDOW, w, h, 1), GALLERY_ASPECT);
 });

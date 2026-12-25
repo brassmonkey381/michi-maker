@@ -157,6 +157,11 @@ export interface MatStyle {
    * 078/191"), no table, and the art taller to fill the card.
    */
   compact?: true;
+  /**
+   * MIC-108 step 3: facts every card on the page shares (Series, Set, Released...) print on the
+   * first card only, and every card's art grows into the room the others leave (artView.ts onceAspect).
+   */
+  onceFacts?: true;
 }
 
 /** Each field set, cleared with null, or left alone. */
@@ -175,6 +180,7 @@ export interface MatStylePatch {
   pictureOff?: true | null;
   legible?: true | null;
   compact?: true | null;
+  onceFacts?: true | null;
   /** Each section set, cleared with null, or left alone; the whole alignment cleared with null. */
   align?: { name?: MatAlign | null; rows?: MatAlign | null; dex?: MatAlign | null } | null;
 }
@@ -192,7 +198,7 @@ const FIELDS = new Set<string>(ALL_MAT_FIELDS);
  */
 export function normalizeMatStyle(value: unknown): MatStyle | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const raw = value as { paper?: unknown; picture?: unknown; ink?: unknown; font?: unknown; fields?: unknown; name?: unknown; spread?: unknown; halo?: unknown; scrim?: unknown; autoInk?: unknown; align?: unknown; adapt?: unknown; pictureOff?: unknown; legible?: unknown; compact?: unknown };
+  const raw = value as { paper?: unknown; picture?: unknown; ink?: unknown; font?: unknown; fields?: unknown; name?: unknown; spread?: unknown; halo?: unknown; scrim?: unknown; autoInk?: unknown; align?: unknown; adapt?: unknown; pictureOff?: unknown; legible?: unknown; compact?: unknown; onceFacts?: unknown };
   const out: MatStyle = {};
   if (raw.name === 'clean' || raw.name === 'none') out.name = raw.name;
   if (raw.halo === 'thin' || raw.halo === 'wide') out.halo = raw.halo;
@@ -210,6 +216,7 @@ export function normalizeMatStyle(value: unknown): MatStyle | undefined {
   if (out.picture && raw.pictureOff === true) out.pictureOff = true;
   if (raw.legible === true) out.legible = true;
   if (raw.compact === true) out.compact = true;
+  if (raw.onceFacts === true) out.onceFacts = true;
   if (typeof raw.ink === 'string' && HEX.test(raw.ink) && raw.ink.toLowerCase() !== DEFAULT_MAT_INK) out.ink = raw.ink.toLowerCase();
   if (typeof raw.font === 'string' && FONTS.has(raw.font) && raw.font !== 'serif') out.font = raw.font as MatFont;
   if (Array.isArray(raw.fields)) {
@@ -238,7 +245,7 @@ function normalizeAlign(value: unknown): MatAlignment | undefined {
 /** Merge a change into a style: null clears a field, undefined leaves it. Normalised on the way out. */
 export function withMatStyle(current: MatStyle | undefined | null, patch: MatStylePatch): MatStyle | undefined {
   const next: Record<string, unknown> = { ...(current ?? {}) };
-  for (const key of ['paper', 'picture', 'ink', 'font', 'fields', 'name', 'spread', 'halo', 'scrim', 'autoInk', 'adapt', 'pictureOff', 'legible', 'compact'] as const) {
+  for (const key of ['paper', 'picture', 'ink', 'font', 'fields', 'name', 'spread', 'halo', 'scrim', 'autoInk', 'adapt', 'pictureOff', 'legible', 'compact', 'onceFacts'] as const) {
     if (patch[key] === undefined) continue;
     if (patch[key] === null) delete next[key];
     else next[key] = patch[key];
@@ -538,10 +545,10 @@ export function pageFit(mat: MatStyle, text: readonly number[], dex: readonly nu
  * Where a stock card `w` by `h` puts its text block and its dex corner, in its own coordinates
  * (ArtViewCard StockCard: 7% margins, the window's height, the dex in the bottom 62 of 300 units).
  */
-export function stockCardRects(w: number, h: number, dexSide?: MatAlign, compact = false): { text: MatRect; dex: MatRect } {
+export function stockCardRects(w: number, h: number, dexSide?: MatAlign, aspect = ART_WINDOW_H_OVER_W): { text: MatRect; dex: MatRect } {
   const m = Math.round(w * 0.07);
   const ww = Math.max(0, w - m * 2);
-  const wh = ww * (compact ? Math.max(ART_WINDOW_H_OVER_W, GALLERY_ASPECT) : ART_WINDOW_H_OVER_W);
+  const wh = ww * aspect;
   const u = w / 300;
   const dw = ww * 0.5;
   const dl = dexSide === 'left' ? m : dexSide === 'center' ? m + (ww - dw) / 2 : m + ww - dw;
@@ -552,8 +559,8 @@ export function stockCardRects(w: number, h: number, dexSide?: MatAlign, compact
  * pageFit for a page's stock cards, each `w` by `h`. `slices` holds one entry per card: its slice
  * of a page-wide picture (spreadSlice), or undefined when the picture sits whole in every pocket.
  */
-export function pageFitFor(mat: MatStyle, sample: LuminanceSample, slices: readonly (MatRect | undefined)[], w: number, h: number): PageFit {
-  const r = stockCardRects(w, h, mat.align?.dex, !!mat.compact);
+export function pageFitFor(mat: MatStyle, sample: LuminanceSample, slices: readonly (MatRect | undefined)[], w: number, h: number, aspect?: number): PageFit {
+  const r = stockCardRects(w, h, mat.align?.dex, aspect ?? (mat.compact ? Math.max(ART_WINDOW_H_OVER_W, GALLERY_ASPECT) : ART_WINDOW_H_OVER_W));
   const at = (sl: MatRect | undefined, x: MatRect) =>
     luminanceUnder(sample, sl ? { width: sl.width, height: sl.height } : { width: w, height: h }, { ...x, left: (sl ? -sl.left : 0) + x.left, top: (sl ? -sl.top : 0) + x.top });
   const all = slices.length ? slices : [undefined];
@@ -595,8 +602,8 @@ export const MIDNIGHT_SCRIM = 0.6;
  * when there has never been one. Gallery only changes the lines.
  */
 export function lookPatch(look: MatLook, current: MatStyle | undefined, fallbackPicture?: string): MatStylePatch {
-  if (look === 'gallery') return { fields: ['set', 'number'], compact: true, legible: true };
-  if (look === 'paper') return { paper: LOOK_CREAM, ink: LOOK_BLACK, autoInk: null, halo: null, fields: null, compact: null, legible: true, pictureOff: current?.picture ? true : null };
+  if (look === 'gallery') return { fields: ['set', 'number'], compact: true, onceFacts: null, legible: true };
+  if (look === 'paper') return { paper: LOOK_CREAM, ink: LOOK_BLACK, autoInk: null, halo: null, fields: null, compact: null, onceFacts: true, legible: true, pictureOff: current?.picture ? true : null };
   const picture = current?.picture ?? fallbackPicture;
   const day = look === 'daylight';
   return {
@@ -609,6 +616,7 @@ export function lookPatch(look: MatLook, current: MatStyle | undefined, fallback
     halo: null,
     fields: null,
     compact: null,
+    onceFacts: true,
     scrim: day ? 0.5 : MIDNIGHT_SCRIM,
     adapt: true,
     legible: true,

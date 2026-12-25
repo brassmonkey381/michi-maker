@@ -197,6 +197,30 @@ export function stockWindowAspect(rect: Rect, compact: boolean): number {
   return compact ? Math.max(a, GALLERY_ASPECT) : a;
 }
 
+/**
+ * FACTS EVERY CARD SHARES (MIC-108 step 3): the row labels whose value is the same on every stock
+ * card of the page (a page of one set shares Series, Set and Released). Needs two cards or more.
+ */
+export function sharedLabels(cards: readonly (readonly { label: string; value: string }[])[]): Set<string> {
+  const out = new Set<string>();
+  if (cards.length < 2) return out;
+  for (const r of cards[0]) if (cards.every((c) => c.some((x) => x.label === r.label && x.value === r.value))) out.add(r.label);
+  return out;
+}
+
+/**
+ * The art box for a page that shows its shared facts once: as tall as the card leaves room for,
+ * with the name and `rowsLeft` table rows under it (StockCard's measures, in 300ths of the width),
+ * never shorter than the rectangle and never taller than Gallery's.
+ */
+export function onceAspect(rect: Rect, w: number, h: number, rowsLeft: number): number {
+  const u = w / 300;
+  const margin = Math.round(w * 0.07);
+  const ww = Math.max(1, w - margin * 2);
+  const room = h - margin - (38 + 18 + 14) * u - 24 * u - rowsLeft * 24 * u;
+  return Math.min(GALLERY_ASPECT, Math.max(rectAspect(rect), room / ww));
+}
+
 /** Gallery's one small line under the name: "Surging Sparks · 078/191", from the rows it shows. */
 export function galleryLine(rows: readonly { label: string; value: string }[]): string {
   return rows

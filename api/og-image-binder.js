@@ -529,6 +529,7 @@ function normalizeMat(raw) {
   if (out.picture && raw.adapt === true) out.adapt = true;
   if (raw.legible === true) out.legible = true;
   if (raw.compact === true) out.compact = true;
+  if (raw.onceFacts === true) out.onceFacts = true;
   if (out.picture && raw.pictureOff === true) {
     delete out.picture;
     delete out.spread;
@@ -791,7 +792,7 @@ function coverWindowPlacement(boxW, boxH) {
  * card, no rescaling, and under it the name, a type and stage line, and the references in a ruled
  * table, as many rows as fit. The pocket's ring or sleeve sits round it as round any card.
  */
-function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice, fit) {
+function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice, fit, once) {
   const ring = wear ? wear.ring : 0;
   const cw = w - ring * 2;
   const chh = hgt - ring * 2;
@@ -799,7 +800,9 @@ function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice, fit)
   const windowW = Math.max(0, cw - margin * 2);
   // GALLERY (matStyle.ts compact, MIC-108): a taller art box, then the name and one small line, centred.
   const compact = !!(mat && mat.compact);
-  const windowH = windowW * (compact ? Math.max(ART_WINDOW_H_OVER_W, GALLERY_ASPECT) : ART_WINDOW_H_OVER_W);
+  // MIC-108 step 3: on a page that shows its shared facts once, every card but the first grows its art.
+  const grown = !!once && !once.first;
+  const windowH = windowW * (grown ? once.aspect : compact ? Math.max(ART_WINDOW_H_OVER_W, GALLERY_ASPECT) : ART_WINDOW_H_OVER_W);
   const unit = cw / 300;
   const nameSize = Math.max(8, 27 * unit);
   const rowSize = Math.max(6, 12.5 * unit);
@@ -819,6 +822,7 @@ function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice, fit)
   const pal = matPalette(mat, luminance, fit || ownFit);
   const family = pal.family;
   const text = stockText(fact, mat);
+  if (grown) text.rows = text.rows.filter((r) => !once.shared.has(r.label));
   const rows = text.rows.slice(0, Math.max(0, Math.floor(spare / rowH)));
   // THE OUTLINE (matStyle.ts halo): four offset shadows in the ground colour make a ring Satori
   // can draw; the wide one is twice the size (and the small lines in full ink, from the palette).
@@ -896,7 +900,7 @@ function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice, fit)
       kids.push(h('div', { style: { display: 'flex', position: 'absolute', left: 0, top: Math.round(from) + fade, width: cw, height: Math.max(0, Math.round(chh - from) - fade), backgroundColor: alphaHex(pal.ground, pal.scrim) } }));
     }
   }
-  kids.push(h('div', { style: { display: 'flex', position: 'absolute', left: margin, top: margin, width: windowW, height: Math.round(windowH), overflow: 'hidden', backgroundColor: '#000' } }, art ? [artWindowImg(art.src, windowW, 'window', compact ? windowH : undefined)] : []));
+  kids.push(h('div', { style: { display: 'flex', position: 'absolute', left: margin, top: margin, width: windowW, height: Math.round(windowH), overflow: 'hidden', backgroundColor: '#000' } }, art ? [artWindowImg(art.src, windowW, 'window', compact || grown ? windowH : undefined)] : []));
   if (text.dex) {
     // The dex number, large and a shade above the paper, in the bottom corner; under the rows.
     const at = align.dex === 'left' ? { left: margin } : align.dex === 'center' ? { left: margin, width: windowW, justifyContent: 'center' } : { right: margin };
@@ -1194,6 +1198,23 @@ function pageGrid(page, cw, ch, manifest, art, look) {
   const fit = sample
     ? pageFitFor(mat, sample, (page.binder_slots || []).filter((s) => s.card_id).map((s) => sliceAt(Math.trunc(s.row_index), Math.trunc(s.col_index))), cw, ch)
     : undefined;
+  // MIC-108 step 3 (artView.ts sharedLabels, onceAspect): facts every stock card shares, on the first only.
+  let once = null;
+  if (mat && mat.onceFacts && !mat.compact && windowed && page.facts) {
+    const cards = (page.binder_slots || [])
+      .filter((s) => s.card_id && page.facts.get(String(s.card_id)))
+      .sort((a, b) => a.row_index - b.row_index || a.col_index - b.col_index)
+      .map((s) => ({ id: `${s.row_index}:${s.col_index}`, rows: stockText(page.facts.get(String(s.card_id)), mat).rows }));
+    const shared = new Set();
+    if (cards.length > 1) for (const r of cards[0].rows) if (cards.every((c) => c.rows.some((x) => x.label === r.label && x.value === r.value))) shared.add(r.label);
+    if (shared.size) {
+      const left = Math.max(...cards.map((c) => c.rows.filter((r) => !shared.has(r.label)).length));
+      const u = cw / 300;
+      const m = Math.round(cw * 0.07);
+      const room = ch - m - 70 * u - 24 * u - left * 24 * u;
+      once = { shared, firstId: cards[0].id, aspect: Math.min(GALLERY_ASPECT, Math.max(ART_WINDOW_H_OVER_W, room / Math.max(1, cw - m * 2))) };
+    }
+  }
   const covered = new Set();
   const boxes = [];
   for (const s of page.binder_slots || []) {
@@ -1212,7 +1233,7 @@ function pageGrid(page, cw, ch, manifest, art, look) {
     const stock = windowedHere && a && !a.artwork && !a.hero && !isFullArtFact(fact);
     boxes.push(
       stock
-        ? stockCard(c * colStep, r * rowStep, cs * cw + (cs - 1) * GAP, rs * ch + (rs - 1) * GAP, a, fact, look ? pocketWear(look, s, a, cw) : null, mat, matPicture, sliceAt(r, c), fit)
+        ? stockCard(c * colStep, r * rowStep, cs * cw + (cs - 1) * GAP, rs * ch + (rs - 1) * GAP, a, fact, look ? pocketWear(look, s, a, cw) : null, mat, matPicture, sliceAt(r, c), fit, once ? { ...once, first: `${s.row_index}:${s.col_index}` === once.firstId } : null)
         : pocket(
             c * colStep,
             r * rowStep,

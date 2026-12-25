@@ -71,10 +71,10 @@ import {
   type ArtRole,
 } from '@/data/artTemplates';
 import { AboutHoverCard } from '@/components/binder/AboutPopup';
-import { ArtWindow, StockCard } from '@/components/binder/ArtViewCard';
+import { ArtWindow, StockCard, type OnceFacts } from '@/components/binder/ArtViewCard';
 import { cellWidthFor, gapFor } from '@/data/binderLayout';
-import { cardFrame, connectedCut, resolveArtView, WINDOW_CUT, type ArtView, type FrameTable, type SheetCut } from '@/data/artView';
-import { drawnMat, pageFitFor, resolveMatStyle, spreadSlice, type MatStyle, type PageFit } from '@/data/matStyle';
+import { ART_WINDOW, cardFrame, connectedCut, onceAspect, resolveArtView, sharedLabels, stockCardText, WINDOW_CUT, type ArtView, type FrameTable, type SheetCut } from '@/data/artView';
+import { drawnMat, matFieldOfRow, matShows, pageFitFor, resolveMatStyle, spreadSlice, type MatStyle, type PageFit } from '@/data/matStyle';
 import { usePictureLuminance } from '@/lib/pictureLuminance';
 import { useFrames } from '@/hooks/use-frames';
 import { insideEdgePairStarts, pocketOpening } from '@/data/binderPhysics';
@@ -586,11 +586,23 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
   // MIC-108 (owner, 2026-12-25: "make all scrim uniform"): an Auto mat's ONE scrim for the page,
   // read under every stock card's text and dex corner, so every pocket matches.
   const fitSample = usePictureLuminance(pageView === 'window' && !connected && mat?.picture && mat.adapt ? mat.picture : undefined);
+  // MIC-108 step 3: facts every stock card shares, shown on the first card only; the art grows.
+  const once = useMemo(() => {
+    if (!mat?.onceFacts || mat.compact || pageView !== 'window' || connected || !(cellW > 0)) return undefined;
+    const cards = page.slots
+      .filter((s) => s.type === 'card' && s.cardId)
+      .sort((a, b) => a.row - b.row || a.col - b.col)
+      .map((s) => ({ id: s.id, rows: stockCardText(resolveCatalogCardWith(catalog, s.cardId)).rows.filter((r) => { const f = matFieldOfRow(r.label); return !f || matShows(mat, f); }) }));
+    const shared = sharedLabels(cards.map((c) => c.rows));
+    if (!shared.size) return undefined;
+    const left = Math.max(...cards.map((c) => c.rows.filter((r) => !shared.has(r.label)).length));
+    return { shared, firstId: cards[0].id, aspect: onceAspect(ART_WINDOW, cellW - ringPad * 2, cellH - ringPad * 2, left) };
+  }, [mat, pageView, connected, cellW, cellH, ringPad, page.slots, catalog]);
   const pageFit = useMemo(() => {
     if (!fitSample || !mat || !(cellW > 0)) return undefined;
     const cards = page.slots.filter((s) => s.type === 'card');
-    return pageFitFor(mat, fitSample, cards.map((s) => (spread ? spreadSlice(s.row, s.col, colStep, rowStep, innerW, innerH) : undefined)), cellW - ringPad * 2, cellH - ringPad * 2);
-  }, [fitSample, mat, page.slots, spread, colStep, rowStep, innerW, innerH, cellW, cellH, ringPad]);
+    return pageFitFor(mat, fitSample, cards.map((s) => (spread ? spreadSlice(s.row, s.col, colStep, rowStep, innerW, innerH) : undefined)), cellW - ringPad * 2, cellH - ringPad * 2, once?.aspect);
+  }, [fitSample, mat, page.slots, spread, colStep, rowStep, innerW, innerH, cellW, cellH, ringPad, once]);
 
   const box = (row: number, col: number, rowSpan: number, colSpan: number): BoxStyle => ({
     position: 'absolute',
@@ -735,6 +747,7 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
               frames={frames}
               mat={mat}
               pageFit={pageFit}
+              once={once ? { shared: once.shared, aspect: once.aspect, first: slot.id === once.firstId } : undefined}
               matSlice={spread ? spreadSlice(slot.row, slot.col, colStep, rowStep, innerW, innerH) : undefined}
               price={slot.cardId ? priceFor(priceSummary, slot.cardId, variantOf?.(slot)) : undefined}
             chipScale={chipScale}
@@ -1265,6 +1278,7 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
               frames={frames}
               mat={mat}
               pageFit={pageFit}
+              once={once ? { shared: once.shared, aspect: once.aspect, first: dragged.id === once.firstId } : undefined}
               matSlice={spread ? spreadSlice(dragged.row, dragged.col, colStep, rowStep, innerW, innerH) : undefined}
               price={dragged.cardId ? priceFor(priceSummary, dragged.cardId, variantOf?.(dragged)) : undefined}
             chipScale={chipScale}
@@ -2105,7 +2119,10 @@ function SlotContent({
   mat,
   matSlice,
   pageFit,
+  once,
 }: {
+  /** Facts the page shows once (MIC-108 step 3). */
+  once?: OnceFacts;
   /** The page's one Auto scrim (matStyle.ts pageFit), when the mat is Auto. */
   pageFit?: PageFit;
   /** The page shows its cards as their artwork (artView.ts): a stock card, or windows edge to edge. */
@@ -2288,6 +2305,7 @@ function SlotContent({
           frame={frame}
           mat={mat}
           pageFit={pageFit}
+          once={once}
           slice={matSlice}
           radius={Math.max(0, radius - ringPad)}
           small={small}

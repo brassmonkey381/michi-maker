@@ -181,9 +181,9 @@ const palette = matPalette;
 const PIC = 'https://example.com/sunset.jpg';
 const SUN = 'https://example.com/preset-sunset.jpg';
 
-test('Daylight and Midnight: one picture across the page, scrim per pocket; they read back as themselves', () => {
+test('Daylight and Midnight: one picture across the page, shared facts once; they read back as themselves', () => {
   const day = withMat({ picture: PIC }, lookPatch('daylight', { picture: PIC }));
-  assert.deepEqual(day, { picture: PIC, spread: 'page', paper: '#f6f3ea', ink: '#111114', scrim: 0.5, adapt: true, legible: true });
+  assert.deepEqual(day, { picture: PIC, spread: 'page', paper: '#f6f3ea', ink: '#111114', scrim: 0.5, adapt: true, legible: true, onceFacts: true });
   assert.equal(lookOf(day), 'daylight');
   const night = withMat(day, lookPatch('midnight', day));
   assert.equal(night?.paper, undefined, 'the stock black paper is not stored');

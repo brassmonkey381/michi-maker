@@ -7,7 +7,11 @@
  */
 import { Linking, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { useLocalSearchParams, useRouter } from 'expo-router';
+
+import { SetsTab } from '@/components/coverage/SetsTab';
 import { PageShell } from '@/components/layout/PageShell';
+import { Segmented } from '@/components/ui/modal/ModalParts';
 import { ThemedText } from '@/components/themed-text';
 import { Breakpoints, FontSize, MaxContentWidthDoc, Palette, Spacing, Weight } from '@/constants/theme';
 import {
@@ -55,14 +59,42 @@ function GameName({ r }: { r: CoverageRow }) {
 export default function CoverageScreen() {
   const { width } = useWindowDimensions();
   const wide = width >= Breakpoints.phone;
+  // MIC-102: two tabs, the feature table and the sets calendar. ?tab=sets links straight to the second.
+  const router = useRouter();
+  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
+  const sets = tabParam === 'sets';
+  const setTab = (t: 'features' | 'sets') => router.setParams({ tab: t === 'sets' ? 'sets' : undefined });
 
   return (
     <PageShell
       title="Coverage"
-      description="Which search, page fill and scanning features are live for each trading card game on Michi-Maker."
+      description="Which search, page fill and scanning features are live for each trading card game on Michi-Maker, and the latest and upcoming sets for each."
       maxWidth={MaxContentWidthDoc}
-      heading="What works for each game"
-      lede="You can build binders for every game below. This table shows which search, page fill and scanning features are fully live for each game, and which are still being filled in.">
+      heading={sets ? 'Latest and upcoming sets' : 'What works for each game'}
+      lede={
+        sets
+          ? 'The newest set out for each game, and the ones coming next with their release dates. Dates update on their own as each game announces them.'
+          : 'You can build binders for every game below. This table shows which search, page fill and scanning features are fully live for each game, and which are still being filled in.'
+      }>
+      <View style={styles.tabs}>
+        <Segmented
+          value={sets ? 'sets' : 'features'}
+          options={[
+            { value: 'features', label: 'Features' },
+            { value: 'sets', label: 'Sets' },
+          ]}
+          onChange={setTab}
+          testID="coverage-tab"
+        />
+      </View>
+      {sets ? <SetsTab /> : <FeaturesTab wide={wide} />}
+    </PageShell>
+  );
+}
+
+function FeaturesTab({ wide }: { wide: boolean }) {
+  return (
+    <>
       <ThemedText type="small" themeColor="textSecondary" style={styles.eyebrow}>
         FEATURE COVERAGE · {fmtDate(COVERAGE_AS_OF).toUpperCase()}
       </ThemedText>
@@ -148,12 +180,13 @@ export default function CoverageScreen() {
           </ThemedText>
         </Pressable>
       ) : null}
-    </PageShell>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  tabs: { marginBottom: Spacing.four, maxWidth: 360 },
   eyebrow: { letterSpacing: 1.2, fontWeight: Weight.semibold, color: Palette.accent },
 
   table: {

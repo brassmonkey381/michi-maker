@@ -20,6 +20,8 @@ export const SAVE_ERROR_EVENTS = {
   reload: 'save_error.reload',
   dismissed: 'save_error.dismissed',
   reloadFailed: 'save_error.reload_failed',
+  /** What the comparison found: counts only (cards, art, other) and whether it was checked against the server. */
+  checked: 'save_error.checked',
 } as const;
 export type SaveErrorEventName = (typeof SAVE_ERROR_EVENTS)[keyof typeof SAVE_ERROR_EVENTS];
 
@@ -69,6 +71,9 @@ export function classifySaveError(error: unknown, online: boolean | null): { err
 export interface SaveErrorTag {
   edit: string;
   binder_id: string | null;
+  /** The call's arguments, kept IN MEMORY so the banner can say what the write was carrying (saveLoss.ts). Never
+   *  sent: events take only `edit` and `binder_id`. */
+  args?: readonly unknown[];
 }
 const TAG = '__michiSaveTag';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -99,7 +104,7 @@ export function tagRepoErrors<T extends Record<string, unknown>>(mod: T): T {
       const tag = (error: unknown) => {
         try {
           if (error && typeof error === 'object' && !(TAG in error)) {
-            Object.defineProperty(error, TAG, { value: { edit: name, binder_id: binderOf(name, args) }, enumerable: false });
+            Object.defineProperty(error, TAG, { value: { edit: name, binder_id: binderOf(name, args), args }, enumerable: false });
           }
         } catch { /* a frozen error just goes untagged */ }
         return error;
@@ -162,6 +167,7 @@ export function followEvent(
   id: string,
   at: string,
   error?: unknown,
+  extra?: Record<string, string | number | boolean | null>,
 ): QueuedEvent {
   const p = incident.props;
   const props: QueuedEvent['props'] = {
@@ -178,6 +184,7 @@ export function followEvent(
     props.error_class = error_class;
     props.code = code;
   }
+  if (extra) Object.assign(props, extra);
   return { event_id: id, uid: incident.uid, name, at, props };
 }
 

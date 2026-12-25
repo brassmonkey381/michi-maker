@@ -6,6 +6,8 @@
  *   save_error.reload         { incident_id, edit, binder_id, online, platform, guest, seconds_since_shown }
  *   save_error.dismissed      { ...same as reload }
  *   save_error.reload_failed  { ...same as reload, error_class, code }
+ *   save_error.checked        { ...same as reload, cards, art, other, basis: 'server' | 'guess' }
+ *                             (what the comparison found, counts only; sent again only when the counts change)
  * `ts` is when it happened on the device, even when it was sent later; `id` is minted on the device.
  *
  * Every event is stored on the device before it is sent, so a failure while offline arrives once the device is back:
@@ -24,6 +26,7 @@ import {
   type QueuedEvent,
   type SaveErrorContext,
 } from '@/lib/saveErrorTracking';
+import { lossCounts, type LossItem } from '@/lib/saveLoss';
 
 const KEY = 'michi.saveErrorQueue.v1';
 
@@ -85,14 +88,26 @@ export function reportSaveErrorShown(error: unknown, key: string | null): void {
   });
 }
 
-function follow(name: typeof SAVE_ERROR_EVENTS.reload | typeof SAVE_ERROR_EVENTS.dismissed | typeof SAVE_ERROR_EVENTS.reloadFailed, error?: unknown) {
+function follow(name: Exclude<(typeof SAVE_ERROR_EVENTS)[keyof typeof SAVE_ERROR_EVENTS], 'save_error.shown'>, error?: unknown, extra?: Record<string, string | number | boolean | null>) {
   safe(() => {
     if (!current) return;
-    void queue.enqueue(followEvent(name, current, ctx(), uuid(), new Date().toISOString(), error));
+    void queue.enqueue(followEvent(name, current, ctx(), uuid(), new Date().toISOString(), error, extra));
   });
 }
 export const reportSaveErrorReload = () => follow(SAVE_ERROR_EVENTS.reload);
 export const reportSaveErrorReloadFailed = (error: unknown) => follow(SAVE_ERROR_EVENTS.reloadFailed, error);
+let lastChecked = '';
+/** The comparison's answer, as counts. No names, places or art links: those stay on the screen. */
+export function reportSaveLoss(items: readonly LossItem[], basis: 'server' | 'guess'): void {
+  safe(() => {
+    if (!current) return;
+    const c = lossCounts(items);
+    const sig = `${current.event_id}|${basis}|${c.cards}|${c.art}|${c.other}`;
+    if (sig === lastChecked) return;
+    lastChecked = sig;
+    follow(SAVE_ERROR_EVENTS.checked, undefined, { cards: c.cards, art: c.art, other: c.other, basis });
+  });
+}
 export function reportSaveErrorDismissed(): void {
   follow(SAVE_ERROR_EVENTS.dismissed);
   current = null;

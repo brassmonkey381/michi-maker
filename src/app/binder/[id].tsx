@@ -44,6 +44,7 @@ import { useBinders } from '@/store/binders';
 import { PocketsArt, StatePanel } from 'tcgscan-ui';
 import { AuthSheet } from '@/components/auth/AuthSheet';
 import { PageShell } from '@/components/layout/PageShell';
+import { SaveErrorBanner } from '@/components/binder/SaveErrorBanner';
 import { StateSignInHint } from '@/components/layout/StateSignInHint';
 
 /** MIC-045 M3 ('dev'): a binder that cannot open says so in the kit's StatePanel, inside the page shell. */
@@ -316,6 +317,8 @@ function BinderUnavailable() {
   const [authOpen, setAuthOpen] = useState(false);
   return (
     <PageShell>
+      {/* MIC-100: a binder whose creation never saved is gone after Reload; the list of what to put back stays here. */}
+      <SaveErrorBanner />
       <StatePanel
         art={<PocketsArt badge="lock" />}
         title="We can’t open this binder"

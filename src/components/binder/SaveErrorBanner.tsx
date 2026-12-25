@@ -11,36 +11,109 @@
  * server's copy, which is what a refresh would have given anyway — better to see the real state
  * now than to keep editing a screen that is quietly fictional.
  */
-import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
-import { ThemedText } from '@/components/themed-text';
-import { FontSize, Palette, Radius, Spacing } from '@/constants/theme';
+import { ThemedText } from "@/components/themed-text";
+import { FontSize, Palette, Radius, Spacing } from "@/constants/theme";
+import { fetchCardsByIds } from "tcgscan-browse";
+
+import { resolveCardWith } from "@/data/cardResolver";
+import { useCatalog } from "@/hooks/use-catalog";
 import {
   closeSaveErrorIncident,
   reportSaveErrorDismissed,
   reportSaveErrorReload,
   reportSaveErrorReloadFailed,
-} from '@/lib/saveErrorReporter';
-import { useBinders } from '@/store/binders';
+} from "@/lib/saveErrorReporter";
+import { summarize } from "@/lib/saveLoss";
+import { useBinders } from "@/store/binders";
 
+/**
+ * MIC-100 (Brian, 2026-12-24): the banner names what the failed saves left behind, from the store's comparison of
+ * the screen with the server's copy (src/lib/saveLoss.ts). At most 3 names, then "and N more" with Show all. The
+ * list outlives a Reload, until dismissed, so the cards can be put back. No "save again": it could overwrite newer
+ * work from another device.
+ */
 export function SaveErrorBanner() {
-  const { saveError, clearSaveError, refreshUserBinders } = useBinders();
+  const {
+    saveError,
+    clearSaveError,
+    refreshUserBinders,
+    saveLoss,
+    settleSaveLoss,
+    markReloaded,
+  } = useBinders();
   const [reloading, setReloading] = useState(false);
-  // MIC-100: a reload that fails keeps the banner (it is still true) and says so; the button stays to try again.
+  // A reload that fails keeps the banner (it is still true) and says so; the button stays to try again.
   const [reloadFailed, setReloadFailed] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const items = useMemo(() => saveLoss?.items ?? [], [saveLoss]);
+  // Names: the full catalog when this screen already has it (passive, never forces the 25 MB load), else the same
+  // by-id lookup guests use (fetchCardsByIds over the public columns), only for the ids on this list.
+  const { catalog } = useCatalog(false);
+  const [fetched, setFetched] = useState<Record<string, string>>({});
+  const missingKey = useMemo(
+    () =>
+      [
+        ...new Set(
+          items
+            .filter(
+              (it) =>
+                it.what === "card" &&
+                it.cardId &&
+                !resolveCardWith(catalog, it.cardId),
+            )
+            .map((it) => it.cardId!),
+        ),
+      ].join(","),
+    [items, catalog],
+  );
+  useEffect(() => {
+    if (!missingKey) return;
+    let live = true;
+    fetchCardsByIds(missingKey.split(","))
+      .then((cards) => {
+        if (live)
+          setFetched((m) => ({
+            ...m,
+            ...Object.fromEntries(cards.map((c) => [c.id, c.name])),
+          }));
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [missingKey]);
 
-  if (!saveError) return null;
+  const checking = !!saveError && (!saveLoss || saveLoss.status === "checking");
+  const allSaved =
+    !checking &&
+    saveLoss?.status === "done" &&
+    saveLoss.basis === "server" &&
+    items.length === 0;
+  const reloaded = !saveError && !!saveLoss?.reloaded && items.length > 0;
+  if (!saveError && !reloaded) return null;
 
-  const reload = () => {
+  const nameOf = (id: string) =>
+    resolveCardWith(catalog, id)?.name ?? fetched[id];
+  const sum = items.length ? summarize(items, saveLoss!.basis, nameOf) : null;
+
+  const reload = async () => {
     setReloading(true);
     reportSaveErrorReload();
+    // Take the list BEFORE the screen is replaced: a comparison still running must finish against this screen.
+    try {
+      await settleSaveLoss();
+    } catch {
+      /* the reload still goes */
+    }
     refreshUserBinders().then(
       () => {
         setReloading(false);
         setReloadFailed(false);
         closeSaveErrorIncident();
-        clearSaveError();
+        markReloaded();
       },
       (error: unknown) => {
         reportSaveErrorReloadFailed(error);
@@ -52,45 +125,123 @@ export function SaveErrorBanner() {
   const dismiss = () => {
     reportSaveErrorDismissed();
     setReloadFailed(false);
+    setShowAll(false);
     clearSaveError();
   };
 
+  const title = checking
+    ? "A change didn’t save"
+    : allSaved
+      ? "Everything is saved"
+      : sum
+        ? sum.headline
+        : "A change didn’t save";
+  let body: string;
+  if (reloadFailed)
+    body =
+      "The reload didn’t work either. Check your connection, then try again.";
+  else if (checking) body = "Checking what was affected…";
+  else if (allSaved)
+    body =
+      "A save reported an error, but the server has everything you see here.";
+  else if (reloaded) body = "Now showing the saved copy. Put these back:";
+  else if (saveLoss?.basis === "guess")
+    body =
+      "Couldn’t reach the server to check. Reload shows what’s saved; this list stays.";
+  else
+    body =
+      "Reload shows what’s saved. This list stays so you can put them back.";
+  const showReload = !reloaded && !allSaved;
+
   return (
-    <View style={styles.banner} testID="save-error-banner" accessibilityLiveRegion="polite">
-      <View style={styles.textCol}>
-        <ThemedText type="smallBold" style={styles.title}>
-          A change didn’t save
+    <View
+      style={styles.banner}
+      testID="save-error-banner"
+      accessibilityLiveRegion="polite"
+    >
+      <View style={styles.head}>
+        <ThemedText
+          type="smallBold"
+          style={styles.title}
+          testID="save-error-title"
+        >
+          {title}
         </ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.body}>
-          {reloadFailed
-            ? 'The reload didn’t work either. Check your connection, then try again.'
-            : 'What you see here may not match what’s saved. Reload to see the version on the server.'}
-        </ThemedText>
+        {showReload ? (
+          <Pressable
+            onPress={reload}
+            disabled={reloading}
+            accessibilityRole="button"
+            testID="save-error-reload"
+            style={({ pressed }) => [
+              styles.btn,
+              pressed && styles.pressed,
+              reloading && styles.pressed,
+            ]}
+          >
+            <ThemedText type="smallBold" style={styles.btnText}>
+              {reloading ? "Reloading…" : reloadFailed ? "Try again" : "Reload"}
+            </ThemedText>
+          </Pressable>
+        ) : null}
+        <Pressable
+          onPress={dismiss}
+          hitSlop={12}
+          accessibilityLabel="Dismiss"
+          accessibilityRole="button"
+          testID="save-error-dismiss"
+          style={styles.close}
+        >
+          <ThemedText type="smallBold" themeColor="textSecondary">
+            ✕
+          </ThemedText>
+        </Pressable>
       </View>
-      <Pressable
-        onPress={reload}
-        disabled={reloading}
-        accessibilityRole="button"
-        testID="save-error-reload"
-        style={({ pressed }) => [styles.btn, pressed && styles.pressed, reloading && styles.pressed]}>
-        <ThemedText type="smallBold" style={styles.btnText}>
-          {reloading ? 'Reloading…' : reloadFailed ? 'Try again' : 'Reload'}
+      {sum && !checking ? (
+        <ThemedText type="small" style={styles.names} testID="save-error-names">
+          {sum.names}
         </ThemedText>
-      </Pressable>
-      <Pressable onPress={dismiss} hitSlop={12} accessibilityLabel="Dismiss" accessibilityRole="button" testID="save-error-dismiss" style={styles.close}>
-        <ThemedText type="smallBold" themeColor="textSecondary">
-          ✕
-        </ThemedText>
-      </Pressable>
+      ) : null}
+      <ThemedText type="small" themeColor="textSecondary" style={styles.body}>
+        {body}
+      </ThemedText>
+      {sum && !checking && showAll ? (
+        <ScrollView
+          style={styles.list}
+          nestedScrollEnabled
+          testID="save-error-list"
+        >
+          {sum.lines.map((line, i) => (
+            <ThemedText key={i} type="small" style={styles.line}>
+              {"• "}
+              {line}
+            </ThemedText>
+          ))}
+        </ScrollView>
+      ) : null}
+      {sum && !checking && (sum.more > 0 || showAll) ? (
+        <View style={styles.actions}>
+          {sum && !checking ? (
+            <Pressable
+              onPress={() => setShowAll((v) => !v)}
+              accessibilityRole="button"
+              testID="save-error-show-all"
+              style={styles.link}
+            >
+              <ThemedText type="smallBold" style={styles.linkText}>
+                {showAll ? "Hide list" : `Show all ${items.length}`}
+              </ThemedText>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
+    gap: Spacing.one,
     padding: Spacing.three,
     marginBottom: Spacing.three,
     borderRadius: Radius.lg,
@@ -98,13 +249,28 @@ const styles = StyleSheet.create({
     borderColor: Palette.danger,
     backgroundColor: Palette.dangerBg,
   },
-  textCol: { flex: 1, gap: 2 },
-  title: { color: Palette.danger },
+  head: { flexDirection: "row", alignItems: "center", gap: Spacing.two },
+  title: { flex: 1, color: Palette.danger },
+  names: { lineHeight: 20 },
   body: { lineHeight: 18 },
-  close: { minWidth: 32, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  list: { maxHeight: 180, marginTop: Spacing.one },
+  line: { lineHeight: 20 },
+  actions: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: Spacing.one,
+  },
+  link: { minHeight: 44, justifyContent: "center" },
+  linkText: { color: Palette.accent },
+  close: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   btn: {
     minHeight: 44,
-    justifyContent: 'center',
+    justifyContent: "center",
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.four,
     borderRadius: Radius.pill,

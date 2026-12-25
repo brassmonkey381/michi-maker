@@ -45,9 +45,9 @@ test('the repo wrapper tags which write failed, and the binder when the call nam
   assert.equal(await repo.ok(), 7);
   assert.equal(repo.sync(), 3);
   const a = await repo.upsertSlot('page-1').catch((x) => x);
-  assert.deepEqual(readTag(a), { edit: 'upsertSlot', binder_id: null });
+  assert.deepEqual(readTag(a), { edit: 'upsertSlot', binder_id: null, args: ['page-1'] });
   const b = await repo.updateBinder(B).catch((x) => x);
-  assert.deepEqual(readTag(b), { edit: 'updateBinder', binder_id: B });
+  assert.deepEqual(readTag(b), { edit: 'updateBinder', binder_id: B, args: [B] });
 });
 
 test('save_error.shown carries every field the studio segments on', () => {

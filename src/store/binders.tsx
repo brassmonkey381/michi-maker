@@ -33,8 +33,10 @@ import { deriveAttribution } from '@/data/artworkLibrary';
 import { activePin, withPinnedFeatured } from '@/data/featuredPin';
 import type { ComposePlacement } from '@/data/pageComposer';
 import * as rawRepo from '@/data/binderRepo';
-import { reportSaveErrorShown, saveSucceeded, setSaveErrorUser } from '@/lib/saveErrorReporter';
-import { tagRepoErrors } from '@/lib/saveErrorTracking';
+import { reportSaveErrorShown, reportSaveLoss, saveSucceeded, setSaveErrorUser } from '@/lib/saveErrorReporter';
+import { readTag, tagRepoErrors } from '@/lib/saveErrorTracking';
+import { bindersOfFailures, diffBinder, guessFromFailures, type FailedWrite, type LossItem } from '@/lib/saveLoss';
+
 import { slotSignature } from '@/data/savedSlices';
 import { pageSide, requiredPageSide } from '@/data/binderPhysics';
 import { withPageStyle, type PageStylePatch } from '@/data/pageStyle';
@@ -81,6 +83,18 @@ import { flag } from '@/lib/flags';
 
 /** MIC-100: the binder repo, with each failure tagged with the write that broke (saveErrorTracking). */
 const repo = tagRepoErrors(rawRepo);
+
+export interface SaveLoss {
+  status: 'checking' | 'done';
+  basis: 'server' | 'guess';
+  items: LossItem[];
+  /** The screen was reloaded since: it shows the server's copy now, and the list is what to put back. */
+  reloaded: boolean;
+}
+const lossSleep = (ms: number) => new Promise<void>((z) => setTimeout(z, ms));
+function lossTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+}
 
 /** MIC-034 auto names ('dev' flag): new binders start with their name and description unlocked. */
 const AUTO_NAMES = flag('auto-names');
@@ -196,6 +210,16 @@ interface BinderStore {
   saveError: string | null;
   /** Dismiss the save-failure notice (the user acknowledged it, or reloaded). */
   clearSaveError: () => void;
+  /**
+   * MIC-100: what the failed saves left behind, pocket by pocket (src/lib/saveLoss.ts): compared with the server's
+   * copy when it can be read ('server'), else what the failed writes were carrying ('guess'). Survives a Reload until
+   * dismissed, so the member can put those cards back. null: nothing failed.
+   */
+  saveLoss: SaveLoss | null;
+  /** Resolves once a comparison in progress has its answer (the banner waits on it before Reload replaces the screen). */
+  settleSaveLoss: () => Promise<void>;
+  /** A Reload worked: the error is gone, the list stays until dismissed. */
+  markReloaded: () => void;
   /** Why canEdit reads as it does, for the banner that explains it. */
   editLockStatus: EditLockStatus;
   /** Move editing to this tab on purpose. Bringing the tab forward already does this. */
@@ -657,8 +681,114 @@ export function BinderProvider({ children }: { children: ReactNode }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   // MIC-100: the banner reports once when it appears; a ref, because persist reads it from deep callbacks.
   const saveErrorShownRef = useRef(false);
+  // MIC-100: which pockets a failed save left behind. Every failure while the banner is up is collected; once the
+  // write chains go quiet the screen is compared with the server's copy (never replacing the screen), else guessed.
+  const [saveLoss, setSaveLoss] = useState<SaveLoss | null>(null);
+  const saveLossRef = useRef<SaveLoss | null>(null);
+  useEffect(() => {
+    saveLossRef.current = saveLoss;
+  }, [saveLoss]);
+  const failedWritesRef = useRef<FailedWrite[]>([]);
+  /** Items from before a Reload: the screen no longer shows them, so a later comparison could not find them again. */
+  const keptLossRef = useRef<LossItem[]>([]);
+  const presentRef = useRef(binders);
+  useEffect(() => {
+    presentRef.current = binders;
+  }, [binders]);
+  const lossCheck = useRef<{ timer: ReturnType<typeof setTimeout> | null; running: Promise<void> | null; again: boolean; gen: number }>({
+    timer: null,
+    running: null,
+    again: false,
+    gen: 0,
+  });
+  const runLossCheck = useCallback(async () => {
+    const gen = lossCheck.current.gen;
+    // Let saves still on their way finish first, so a write in flight is not called lost. Bounded: a hung request
+    // must not hold the answer forever.
+    const chains = writeChains.current;
+    for (let i = 0; i < 5 && chains.size; i++) await Promise.race([Promise.allSettled([...chains.values()]), lossSleep(8000)]);
+    const failures = [...failedWritesRef.current];
+    if (!failures.length) return;
+    const screen = presentRef.current.filter((b) => !b.isExample);
+    let fresh: LossItem[];
+    let basis: SaveLoss['basis'];
+    try {
+      if (!userId) throw new Error('no user');
+      const server = await lossTimeout(rawRepo.fetchUserBinders(userId), 10000);
+      const byId = new Map(server.map((b) => [b.id, b]));
+      const touched = bindersOfFailures(failures, screen);
+      for (const f of failures) if (f.edit === 'deleteBinder' && typeof f.args[0] === 'string') touched.add(f.args[0]);
+      const scope = touched.size ? screen.filter((b) => touched.has(b.id)) : screen;
+      fresh = scope.flatMap((b) => diffBinder(b, byId.get(b.id) ?? null));
+      for (const id of touched) {
+        const gone = byId.get(id);
+        if (gone && !screen.some((b) => b.id === id)) {
+          fresh.push({ key: `binder:${id}`, binderId: id, what: 'binder', kind: 'still_saved', removed: true, pockets: gone.pages.reduce((n, p) => n + p.slots.length, 0) });
+        }
+      }
+      basis = 'server';
+    } catch {
+      fresh = guessFromFailures(failures, screen);
+      basis = 'guess';
+    }
+    if (gen !== lossCheck.current.gen) return; // dismissed meanwhile
+    const seen = new Set(fresh.map((it) => it.key));
+    const items = [...keptLossRef.current.filter((it) => !seen.has(it.key)), ...fresh];
+    setSaveLoss((prev) => ({ status: 'done', basis, items, reloaded: prev?.reloaded ?? false }));
+    reportSaveLoss(items, basis);
+  }, [userId]);
+  const scheduleLossCheck = useCallback(() => {
+    const c = lossCheck.current;
+    setSaveLoss((prev) => (prev ? { ...prev, status: 'checking' } : { status: 'checking', basis: 'server', items: [], reloaded: false }));
+    if (c.timer) clearTimeout(c.timer);
+    c.timer = setTimeout(() => {
+      c.timer = null;
+      if (c.running) {
+        c.again = true;
+        return;
+      }
+      const go = async () => {
+        do {
+          c.again = false;
+          await runLossCheck();
+        } while (c.again);
+      };
+      c.running = go()
+        .catch(() => setSaveLoss((prev) => (prev ? { ...prev, status: 'done' } : prev)))
+        .finally(() => {
+          c.running = null;
+        });
+    }, 400);
+  }, [runLossCheck]);
+  // persist reads it from deep callbacks: a ref keeps persist's identity stable.
+  const scheduleLossCheckRef = useRef(scheduleLossCheck);
+  useEffect(() => {
+    scheduleLossCheckRef.current = scheduleLossCheck;
+  }, [scheduleLossCheck]);
+  const settleSaveLoss = useCallback(async () => {
+    const c = lossCheck.current;
+    for (let i = 0; i < 300 && (c.timer || c.running); i++) {
+      if (c.running) await c.running;
+      else await lossSleep(100);
+    }
+  }, []);
+  const markReloaded = useCallback(() => {
+    saveErrorShownRef.current = false;
+    failedWritesRef.current = [];
+    setSaveError(null);
+    const loss = saveLossRef.current;
+    keptLossRef.current = loss?.items ?? [];
+    setSaveLoss(loss && loss.items.length ? { ...loss, status: 'done', reloaded: true } : null);
+  }, []);
   const clearSaveError = useCallback(() => {
     saveErrorShownRef.current = false;
+    const c = lossCheck.current;
+    c.gen++;
+    if (c.timer) clearTimeout(c.timer);
+    c.timer = null;
+    failedWritesRef.current = [];
+    keptLossRef.current = [];
+    setSaveLoss(null);
     setSaveError(null);
   }, []);
   useEffect(() => {
@@ -716,6 +846,14 @@ export function BinderProvider({ children }: { children: ReactNode }) {
             reportSaveErrorShown(error, key === 'all' ? null : key);
           }
           setSaveError((prev) => prev ?? message);
+          // MIC-100: remember what this write was carrying, then compare once the chains go quiet. Never awaited.
+          try {
+            const tag = readTag(error);
+            if (failedWritesRef.current.length < 200) failedWritesRef.current.push({ edit: tag?.edit ?? 'unknown', args: tag?.args ?? [] });
+            scheduleLossCheckRef.current();
+          } catch {
+            /* naming what was lost never gets in the way of the save path */
+          }
         });
       chains.set(key, tail);
       // Drop an idle binder's chain rather than growing a map entry per binder for the session.
@@ -2971,6 +3109,9 @@ export function BinderProvider({ children }: { children: ReactNode }) {
       canEdit,
       saveError,
       clearSaveError,
+      saveLoss,
+      settleSaveLoss,
+      markReloaded,
       editLockStatus: editLock.status,
       takeOverEditing: editLock.takeOver,
       tier,
@@ -3042,6 +3183,9 @@ export function BinderProvider({ children }: { children: ReactNode }) {
       canEdit,
       saveError,
       clearSaveError,
+      saveLoss,
+      settleSaveLoss,
+      markReloaded,
       editLock,
       tier,
       limits,

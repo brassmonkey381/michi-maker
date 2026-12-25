@@ -328,6 +328,27 @@ export function stockCardText(card: Pick<CatalogCard, 'name' | 'seriesId' | 'set
   return { name: card.name || fallbackName, hp: card.hp ? `${card.hp} HP` : '', rarity: card.rarity ?? '', rows, dex };
 }
 
+/** The smallest a stock card's name is set before it is cut with "...": 65% of its size. */
+export const NAME_MIN_SCALE = 0.65;
+
+/**
+ * HOW THE STOCK CARD SETS ITS NAME (owner, 2026-12-25, MIC-107). `nameW` and `cornerW` are the
+ * name's and the HP-over-rarity corner's natural widths at full size, `room` the width under the
+ * window, `gap` the space between them. A name that fits beside the corner stays there. One that
+ * does not takes the whole line, and the HP and rarity go on one small line under it. A name too
+ * long even for the whole line shrinks to fit, down to NAME_MIN_SCALE, and only then is cut.
+ * Shared by the app (ArtViewCard), the share picture (api/og-image-binder.js copies it) and the
+ * printed mats (placeholderPdf.ts).
+ */
+export function nameFit(nameW: number, cornerW: number, room: number, gap: number): { stacked: boolean; scale: number } {
+  if (!(nameW > 0) || !(room > 0)) return { stacked: false, scale: 1 };
+  // 3% short of the room: type does not scale exactly, and a name set to the pixel runs over.
+  const scale = nameW <= room ? 1 : Math.max(NAME_MIN_SCALE, (room / nameW) * 0.97);
+  if (!(cornerW > 0)) return { stacked: false, scale };
+  if (nameW + gap + cornerW <= room * 0.97) return { stacked: false, scale: 1 };
+  return { stacked: true, scale };
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** "Aug 2019" from "2019-08-02"; the year alone when the month is missing; '' when there is no date. */

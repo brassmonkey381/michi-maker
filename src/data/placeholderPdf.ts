@@ -72,7 +72,7 @@ import {
 } from 'pdf-lib';
 
 // Relative, not '@/': this module is exercised by node --test (fillSheetPacking.test.ts).
-import { cardFrame, connectedCut, resolveArtView, stockCardText, type FrameTable, type Rect } from './artView.ts';
+import { cardFrame, connectedCut, nameFit, resolveArtView, stockCardText, type FrameTable, type Rect } from './artView.ts';
 import { printsAsPicture } from './artworkLibrary.ts';
 import { insideEdgePairStarts, pageSide } from './binderPhysics.ts';
 import { cutPieces } from './printFit.ts';
@@ -1179,14 +1179,34 @@ function drawMatTile(page: PDFPage, tile: MatTile, x: number, y: number, bold: P
   const hpW = hp ? bold.widthOfTextAtSize(hp, 8) : 0;
   const rarityW = rarity ? regular.widthOfTextAtSize(rarity, 5) : 0;
   const cornerW = Math.min(w * 0.45, Math.max(hpW, rarityW));
-  const [name] = wrap(sanitize(tile.name), bold, 12, w - (cornerW ? cornerW + 6 : 0), 1);
-  if (name) page.drawText(name, { x: left, y: cursor, size: 12, font: bold, color: ink });
-  if (hp) page.drawText(hp, { x: right - hpW, y: cursor + 3, size: 8, font: bold, color: ink });
-  if (rarity) {
-    const [r] = wrap(rarity, regular, 5, w * 0.45, 1);
-    if (r) page.drawText(r, { x: right - regular.widthOfTextAtSize(r, 5), y: cursor - 4, size: 5, font: regular, color: muted });
+  // THE NAME (owner, 2026-12-25, MIC-107; artView.ts nameFit): beside HP and rarity when it fits;
+  // else the whole line, with HP and rarity on one small line under it; shrunk a little before
+  // it is ever cut.
+  const nameText = sanitize(tile.name);
+  const nameFitted = nameFit(bold.widthOfTextAtSize(nameText, 12), Math.max(hpW, rarityW), w, 6);
+  if (nameFitted.stacked) {
+    const size = 12 * nameFitted.scale;
+    const [name] = wrap(nameText, bold, size, w, 1);
+    if (name) page.drawText(name, { x: left, y: cursor, size, font: bold, color: ink });
+    const line = cursor - 9;
+    if (hp) page.drawText(hp, { x: left, y: line, size: 8, font: bold, color: ink });
+    if (rarity) {
+      const at = hp ? left + hpW + 5 : left;
+      const [r] = wrap(rarity, regular, 5, right - at, 1);
+      if (r) page.drawText(r, { x: at, y: line, size: 5, font: regular, color: muted });
+    }
+    cursor -= 17;
+  } else {
+    const size = 12 * (cornerW ? 1 : nameFitted.scale);
+    const [name] = wrap(nameText, bold, size, w - (cornerW ? cornerW + 6 : 0), 1);
+    if (name) page.drawText(name, { x: left, y: cursor, size, font: bold, color: ink });
+    if (hp) page.drawText(hp, { x: right - hpW, y: cursor + 3, size: 8, font: bold, color: ink });
+    if (rarity) {
+      const [r] = wrap(rarity, regular, 5, w * 0.45, 1);
+      if (r) page.drawText(r, { x: right - regular.widthOfTextAtSize(r, 5), y: cursor - 4, size: 5, font: regular, color: muted });
+    }
+    cursor -= cornerW ? 14 : 11;
   }
-  cursor -= cornerW ? 14 : 11;
   const rowH = 14;
   const fit = Math.max(0, Math.floor((cursor - 4 - bottom) / rowH));
   const rows = tile.rows.slice(0, fit);

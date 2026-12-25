@@ -644,6 +644,54 @@ function matFonts() {
   return MAT_FONTS;
 }
 
+/**
+ * HOW THE STOCK CARD SETS ITS NAME (artView.ts nameFit, copied; owner 2026-12-25, MIC-107): beside
+ * the HP-over-rarity corner when it fits; else the whole line, with HP and rarity on one small line
+ * under it; shrunk to fit, down to 65%, before it is ever cut.
+ */
+const NAME_MIN_SCALE = 0.65;
+function nameFit(nameW, cornerW, room, gap) {
+  if (!(nameW > 0) || !(room > 0)) return { stacked: false, scale: 1 };
+  // 3% short of the room: type does not scale exactly, and a name set to the pixel runs over.
+  const scale = nameW <= room ? 1 : Math.max(NAME_MIN_SCALE, (room / nameW) * 0.97);
+  if (!(cornerW > 0)) return { stacked: false, scale };
+  if (nameW + gap + cornerW <= room * 0.97) return { stacked: false, scale: 1 };
+  return { stacked: true, scale };
+}
+
+/**
+ * A line's width in one of the mat faces, read from the same font files Satori draws with (its
+ * own parser, @shuding/opentype.js). Without the parser, an estimate a little on the wide side, so
+ * a doubtful name goes on its own line rather than being cut.
+ */
+const FACE_CACHE = new Map();
+function textWidth(text, family, weight, size, letterSpacing = 0) {
+  if (!text) return 0;
+  const key = `${family}|${weight}`;
+  if (!FACE_CACHE.has(key)) {
+    let face = null;
+    try {
+      const opentype = require('@shuding/opentype.js');
+      const f = matFonts().find((x) => x.name === family && x.weight === weight) || matFonts().find((x) => x.name === family);
+      if (f) {
+        const buf = f.data;
+        face = opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+      }
+    } catch (_) {
+      face = null;
+    }
+    FACE_CACHE.set(key, face);
+  }
+  const face = FACE_CACHE.get(key);
+  const spacing = letterSpacing * text.length;
+  if (face) {
+    try {
+      return face.getAdvanceWidth(text, size) + spacing;
+    } catch (_) {}
+  }
+  return text.length * size * 0.62 + spacing;
+}
+
 /** A card's picture cut to its window (or to the art inside a full-art border), filling a box. */
 function artWindowImg(src, boxW, cut) {
   const place = cut === 'full' ? fullArtPlacement(boxW) : windowPlacement(boxW);
@@ -690,15 +738,25 @@ function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice) {
   const align = (mat && mat.align) || {};
   const ALIGN_ITEMS = { left: 'flex-start', center: 'center', right: 'flex-end' };
   const textKids = [];
+  let tightRule = false;
   if (text.name || text.hp || text.rarity) {
     const corner = [];
     if (text.hp) corner.push(h('div', { style: { display: 'flex', fontSize: rowSize * 1.1, lineHeight: 1.3, fontWeight: 700, fontFamily: family, color: pal.ink, whiteSpace: 'nowrap', ...hs } }, text.hp));
     if (text.rarity) corner.push(h('div', { style: { display: 'flex', fontSize: labelSize, lineHeight: 1.3, letterSpacing: 1.2 * unit, fontFamily: family, color: pal.sub, whiteSpace: 'nowrap', ...hs } }, text.rarity.toUpperCase()));
-    if (align.name) {
-      // A packed name section (matStyle.ts MatAlign): the name over an "HP · RARITY" line, at one side.
+    // THE NAME (MIC-107, nameFit): measured in the face it is drawn in, against the corner beside it.
+    const nameW = textWidth(text.name, family, 700, nameSize);
+    const cornerW = corner.length ? Math.max(textWidth(text.hp, family, 700, rowSize * 1.1), textWidth(text.rarity.toUpperCase(), family, 400, labelSize, 1.2 * unit)) : 0;
+    const fit = nameFit(nameW, cornerW, windowW, 6);
+    const nameScaled = nameSize * (align.name || fit.stacked || !corner.length ? fit.scale : 1);
+    const tight = fit.stacked && !align.name;
+    tightRule = tight;
+    const nameDiv = (extra) => h('div', { style: { display: 'flex', fontSize: nameScaled, lineHeight: tight ? 1.05 : 1.15, fontWeight: 700, fontFamily: family, color: pal.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', ...extra, ...hs } }, text.name);
+    if (align.name || fit.stacked) {
+      // A packed name section (matStyle.ts MatAlign), or a name too long to sit beside HP and
+      // rarity (MIC-107): the name over an "HP · RARITY" line, at one side.
       textKids.push(
-        h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: ALIGN_ITEMS[align.name], width: windowW } }, [
-          ...(text.name ? [h('div', { style: { display: 'flex', fontSize: nameSize, lineHeight: 1.15, fontWeight: 700, fontFamily: family, color: pal.ink, whiteSpace: 'nowrap', overflow: 'hidden', maxWidth: windowW, ...hs } }, text.name)] : []),
+        h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: align.name ? ALIGN_ITEMS[align.name] : 'flex-start', width: windowW } }, [
+          ...(text.name ? [nameDiv({ maxWidth: windowW })] : []),
           ...(corner.length ? [h('div', { style: { display: 'flex', flexDirection: 'row', alignItems: 'baseline', gap: 6 * unit } }, corner)] : []),
         ]),
       );
@@ -706,12 +764,12 @@ function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice) {
     textKids.push(
       // HP over rarity, right side of the name line (owner, 2026-11-03), as StockCard lays it.
       h('div', { style: { display: 'flex', flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', width: windowW } }, [
-        h('div', { style: { display: 'flex', flexShrink: 1, fontSize: nameSize, lineHeight: 1.15, fontWeight: 700, fontFamily: family, color: pal.ink, whiteSpace: 'nowrap', overflow: 'hidden', ...hs } }, text.name),
+        nameDiv({ flexShrink: 1 }),
         ...(corner.length ? [h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0, marginLeft: 6, maxWidth: Math.round(windowW * 0.45) } }, corner)] : []),
       ]),
     );
   }
-  if (rows.length) textKids.push(h('div', { style: { display: 'flex', height: 1, marginTop: 10 * unit, backgroundColor: pal.rule } }));
+  if (rows.length) textKids.push(h('div', { style: { display: 'flex', height: 1, marginTop: (tightRule ? 6 : 10) * unit, backgroundColor: pal.rule } }));
   for (const r of rows) {
     textKids.push(
       h(

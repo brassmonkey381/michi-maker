@@ -14,6 +14,8 @@ import {
   FULL_CUT,
   fullArtPlacement,
   intersect,
+  nameFit,
+  NAME_MIN_SCALE,
   isFullArtCard,
   normalizeArtView,
   normalizeFrames,
@@ -195,4 +197,31 @@ test('the art view resolves pocket over page over binder, and a stored card is t
   assert.equal(normalizePocketArtView('connected'), undefined, 'connected is a page shape, never a pocket choice');
   assert.deepEqual(PAGE_ART_VIEWS.map((v) => v.id), ['inherit', 'card', 'window', 'connected']);
   assert.deepEqual(POCKET_ART_VIEWS.map((v) => v.id), ['inherit', 'card', 'window']);
+});
+
+test('a name that fits beside HP and rarity stays there (MIC-107)', () => {
+  assert.deepEqual(nameFit(120, 50, 250, 6), { stacked: false, scale: 1 });
+  assert.deepEqual(nameFit(186, 50, 250, 6), { stacked: false, scale: 1 });
+});
+
+test('a name that does not fit beside them takes the whole line, HP and rarity under it', () => {
+  assert.deepEqual(nameFit(188, 50, 250, 6), { stacked: true, scale: 1 });
+  assert.deepEqual(nameFit(240, 50, 250, 6), { stacked: true, scale: 1 });
+});
+
+test('a name too long for the whole line shrinks, down to the floor, before it is cut', () => {
+  const r = nameFit(300, 50, 250, 6);
+  assert.equal(r.stacked, true);
+  assert.ok(Math.abs(r.scale - (250 / 300) * 0.97) < 1e-9);
+  assert.deepEqual(nameFit(1000, 50, 250, 6), { stacked: true, scale: NAME_MIN_SCALE });
+});
+
+test('no corner (no HP and no rarity, or a small pocket): the name only shrinks', () => {
+  assert.deepEqual(nameFit(200, 0, 250, 6), { stacked: false, scale: 1 });
+  assert.ok(Math.abs(nameFit(275, 0, 250, 6).scale - (250 / 275) * 0.97) < 1e-9);
+});
+
+test('nothing measured yet: today\'s layout', () => {
+  assert.deepEqual(nameFit(0, 50, 250, 6), { stacked: false, scale: 1 });
+  assert.deepEqual(nameFit(200, 50, 0, 6), { stacked: false, scale: 1 });
 });

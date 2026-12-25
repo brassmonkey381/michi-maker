@@ -10,9 +10,10 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { Fonts, Weight } from '@/constants/theme';
-import { ART_WINDOW, cutFor, placement, rectAspect, stockCardText, WINDOW_CUT, type FrameClass, type SheetCut } from '@/data/artView';
+import { ART_WINDOW, cutFor, nameFit, placement, rectAspect, stockCardText, WINDOW_CUT, type FrameClass, type SheetCut } from '@/data/artView';
 import { luminanceUnder, matFieldOfRow, matName, matPalette, matShows, withAlphaHex, type MatAlign, type MatStyle } from '@/data/matStyle';
 import type { CatalogCard } from '@/lib/catalog';
+import { useFontsTick } from '@/lib/fontsTick';
 import { usePictureLuminance } from '@/lib/pictureLuminance';
 
 const ALIGN_ITEMS: Record<MatAlign, 'flex-start' | 'center' | 'flex-end'> = { left: 'flex-start', center: 'center', right: 'flex-end' };
@@ -49,6 +50,11 @@ export function ArtWindow({ renderImage, radius = 0, cut = WINDOW_CUT }: { rende
  */
 export function StockCard({ card, radius, small, renderImage, frame, mat, slice }: { card: CatalogCard | undefined; radius: number; small: boolean; renderImage: RenderCardImage; frame?: FrameClass; mat?: MatStyle; /** This pocket's slice of a page-wide mat picture (matStyle.ts spreadSlice); absent means the whole picture. */ slice?: { left: number; top: number; width: number; height: number } }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
+  // The name's and the HP-over-rarity corner's natural widths, read off an unseen copy (MIC-107).
+  const [nameW, setNameW] = useState(0);
+  const [cornerW, setCornerW] = useState(0);
+  // Measured again once the web fonts are in: the fallback face is narrower.
+  const fontsTick = useFontsTick();
   const rect = frame ?? ART_WINDOW;
   const cut = cutFor(rect, frame?.kind ?? 'window');
   // The card's own margins: 7% of its width each side, as the mock-up had them.
@@ -96,6 +102,22 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice 
   const nameBlock = (38 + 18 + 14) * unit;
   const spare = box.h - margin - windowH - nameBlock - 24 * unit;
   const rows = small ? [] : text.rows.slice(0, Math.max(0, Math.floor(spare / rowH)));
+  const hasCorner = !small && !!(text.hp || text.rarity);
+  // THE NAME (MIC-107, artView.ts nameFit): beside the corner when it fits; else on its own line
+  // over a small HP and rarity line; shrunk a little before it is ever cut.
+  const fit = nameFit(nameW, hasCorner ? cornerW : 0, windowW, 6);
+  const nameScaled = nameSize * (align.name || fit.stacked || !hasCorner ? fit.scale : 1);
+  // A stacked name and its small line sit tighter, so the rows under them barely move.
+  const nameText = (shrinks: boolean) => (
+    <Text numberOfLines={1} style={[styles.stockName, shrinks ? styles.stockNameText : null, { fontSize: nameScaled, lineHeight: nameScaled * (fit.stacked && !align.name ? 1.05 : 1.15), fontFamily: family, color: pal.ink }, halo]}>{text.name}</Text>
+  );
+  const tight = fit.stacked && !align.name;
+  const hpText = () => (text.hp ? <Text numberOfLines={1} style={[styles.stockHp, { fontSize: rowSize * 1.1, lineHeight: rowSize * (tight ? 1.15 : 1.3), fontFamily: family, color: pal.ink }, halo]}>{text.hp}</Text> : null);
+  // On the packed line the rarity shares the HP's line height so the two sit on one baseline.
+  const rarityText = (packed: boolean) =>
+    text.rarity ? (
+      <Text numberOfLines={1} style={[packed ? null : styles.stockRarity, { fontSize: labelSize, lineHeight: packed ? rowSize * (tight ? 1.15 : 1.3) : labelSize * 1.3, letterSpacing: 1.2 * unit, fontFamily: family, color: pal.sub }, halo]}>{text.rarity.toUpperCase()}</Text>
+    ) : null;
   return (
     <View
       onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
@@ -127,31 +149,54 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice 
               {text.dex}
             </Text>
           ) : null}
+          {text.name ? (
+            // THE MEASURE (MIC-107): the name and the corner at full size, unseen and unwrapped, so
+            // nameFit can tell whether the name fits beside the corner.
+            <View key={`m${fontsTick}`} pointerEvents="none" aria-hidden style={styles.measure}>
+              <Text onLayout={(e) => setNameW(e.nativeEvent.layout.width)} style={[styles.stockName, { fontSize: nameSize, lineHeight: nameSize * 1.15, fontFamily: family }]}>{text.name}</Text>
+              {!small && (text.hp || text.rarity) ? (
+                <View onLayout={(e) => setCornerW(e.nativeEvent.layout.width)} style={styles.measureCorner}>
+                  {hpText()}
+                  {rarityText(false)}
+                </View>
+              ) : null}
+            </View>
+          ) : null}
           <View style={{ position: 'absolute', left: margin, right: margin, top: margin + windowH + 10 * unit }}>
             {align.name ? (
               // A packed name section (matStyle.ts MatAlign): the name over an "HP · RARITY" line, at one side.
               <View style={{ alignItems: ALIGN_ITEMS[align.name] }}>
-                {text.name ? <Text numberOfLines={1} style={[styles.stockName, { fontSize: nameSize, lineHeight: nameSize * 1.15, fontFamily: family, color: pal.ink }, halo]}>{text.name}</Text> : null}
-                {!small && (text.hp || text.rarity) ? (
+                {text.name ? nameText(false) : null}
+                {hasCorner ? (
                   <View style={styles.stockPackedCorner}>
-                    {text.hp ? <Text numberOfLines={1} style={[styles.stockHp, { fontSize: rowSize * 1.1, lineHeight: rowSize * 1.3, fontFamily: family, color: pal.ink }, halo]}>{text.hp}</Text> : null}
-                    {text.rarity ? <Text numberOfLines={1} style={[{ fontSize: labelSize, lineHeight: rowSize * 1.3, letterSpacing: 1.2 * unit, fontFamily: family, color: pal.sub }, halo]}>{text.rarity.toUpperCase()}</Text> : null}
+                    {hpText()}
+                    {rarityText(true)}
                   </View>
                 ) : null}
               </View>
-            ) : text.name || (!small && (text.hp || text.rarity)) ? (
+            ) : fit.stacked ? (
+              // A name too long to sit beside HP and rarity (owner, 2026-12-25, MIC-107): the whole
+              // line is the name's, and HP and rarity go on one small line under it, as packed.
+              <View>
+                {nameText(false)}
+                <View style={styles.stockPackedCorner}>
+                  {hpText()}
+                  {rarityText(true)}
+                </View>
+              </View>
+            ) : text.name || hasCorner ? (
               <View style={styles.stockNameLine}>
-                <Text numberOfLines={1} style={[styles.stockName, styles.stockNameText, { fontSize: nameSize, lineHeight: nameSize * 1.15, fontFamily: family, color: pal.ink }, halo]}>{text.name}</Text>
-                {!small && (text.hp || text.rarity) ? (
+                {nameText(true)}
+                {hasCorner ? (
                   // HP over rarity, right side of the name line (owner, 2026-11-03).
                   <View style={styles.stockCorner}>
-                    {text.hp ? <Text numberOfLines={1} style={[styles.stockHp, { fontSize: rowSize * 1.1, lineHeight: rowSize * 1.3, fontFamily: family, color: pal.ink }, halo]}>{text.hp}</Text> : null}
-                    {text.rarity ? <Text numberOfLines={1} style={[styles.stockRarity, { fontSize: labelSize, lineHeight: labelSize * 1.3, letterSpacing: 1.2 * unit, fontFamily: family, color: pal.sub }, halo]}>{text.rarity.toUpperCase()}</Text> : null}
+                    {hpText()}
+                    {rarityText(false)}
                   </View>
                 ) : null}
               </View>
             ) : null}
-            {rows.length ? <View style={[styles.stockRule, { marginTop: 10 * unit, backgroundColor: pal.rule }]} /> : null}
+            {rows.length ? <View style={[styles.stockRule, { marginTop: (tight ? 6 : 10) * unit, backgroundColor: pal.rule }]} /> : null}
             {rows.map((r) => (
               <View key={r.label} style={[styles.stockRow, { height: rowH, borderBottomColor: pal.rule }, align.rows ? { justifyContent: ALIGN_ITEMS[align.rows] } : null]}>
                 <Text numberOfLines={1} style={[styles.stockLabel, { fontSize: labelSize, letterSpacing: 1.4 * unit, fontFamily: family, color: pal.label }, halo]}>{r.label.toUpperCase()}</Text>
@@ -176,6 +221,9 @@ const styles = StyleSheet.create({
   stockCorner: { alignItems: 'flex-end', marginLeft: 6, flexShrink: 0, maxWidth: '45%' },
   /** HP and rarity on one line under a packed name. */
   stockPackedCorner: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  /** The unseen copy the name and corner are measured on (MIC-107): wide enough never to wrap. */
+  measure: { position: 'absolute', left: 0, top: 0, width: 4000, flexDirection: 'row', alignItems: 'flex-start', opacity: 0 },
+  measureCorner: { alignItems: 'flex-end', flexShrink: 0 },
   stockHp: { fontWeight: Weight.bold, textAlign: 'right' },
   stockRarity: { textAlign: 'right' },
   stockRule: { height: 1, backgroundColor: '#34343c' },

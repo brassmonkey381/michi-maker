@@ -33,7 +33,8 @@ import { deriveAttribution } from '@/data/artworkLibrary';
 import { activePin, withPinnedFeatured } from '@/data/featuredPin';
 import type { ComposePlacement } from '@/data/pageComposer';
 import * as rawRepo from '@/data/binderRepo';
-import { reportSaveErrorShown, reportSaveLoss, saveSucceeded, setSaveErrorUser } from '@/lib/saveErrorReporter';
+import { closeSaveErrorIncident, reportPutBack, reportSaveErrorShown, reportSaveLoss, saveSucceeded, setSaveErrorUser } from '@/lib/saveErrorReporter';
+import { planPutBack, restorable, RETRY_REASON, verifyPutBack } from '@/lib/putBack';
 import { readTag, tagRepoErrors } from '@/lib/saveErrorTracking';
 import { bindersOfFailures, diffBinder, guessFromFailures, type FailedWrite, type LossItem } from '@/lib/saveLoss';
 
@@ -90,6 +91,8 @@ export interface SaveLoss {
   items: LossItem[];
   /** The screen was reloaded since: it shows the server's copy now, and the list is what to put back. */
   reloaded: boolean;
+  /** MIC-103: the last "Put them back" press. back counts only what a second read of the server showed. */
+  restore?: { running: boolean; back: number; tried: number; error?: 'unreachable' | 'save' };
 }
 const lossSleep = (ms: number) => new Promise<void>((z) => setTimeout(z, ms));
 function lossTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
@@ -220,6 +223,11 @@ interface BinderStore {
   settleSaveLoss: () => Promise<void>;
   /** A Reload worked: the error is gone, the list stays until dismissed. */
   markReloaded: () => void;
+  /**
+   * MIC-103: put the lost card and art pockets back where the server still has room (src/lib/putBack.ts), then show
+   * the server's copy. Whatever could not go back stays on the list with its reason.
+   */
+  putBack: () => Promise<void>;
   /** Why canEdit reads as it does, for the banner that explains it. */
   editLockStatus: EditLockStatus;
   /** Move editing to this tab on purpose. Bringing the tab forward already does this. */
@@ -780,6 +788,96 @@ export function BinderProvider({ children }: { children: ReactNode }) {
     keptLossRef.current = loss?.items ?? [];
     setSaveLoss(loss && loss.items.length ? { ...loss, status: 'done', reloaded: true } : null);
   }, []);
+  const putBackRunning = useRef(false);
+  const putBack = useCallback(async () => {
+    const loss = saveLossRef.current;
+    // One press at a time; never for a signed-out visitor or a tab that is not the editing one.
+    if (putBackRunning.current || !loss || !userId || !CLOUD || !canEditRef.current) return;
+    const tried = loss.items.filter(restorable).length;
+    if (!tried) return;
+    putBackRunning.current = true;
+    const counts = { tried, restored: 0, skipped: 0, failed: 0 };
+    setSaveLoss((prev) => (prev ? { ...prev, restore: { running: true, back: 0, tried } } : prev));
+    try {
+      // Writes still on their way finish first, and a comparison in progress gives its answer.
+      const chains = writeChains.current;
+      for (let i = 0; i < 5 && chains.size; i++) await Promise.race([Promise.allSettled([...chains.values()]), lossSleep(8000)]);
+      await settleSaveLoss();
+      const items = saveLossRef.current?.items ?? loss.items;
+      let server: DemoBinder[];
+      try {
+        // Always a FRESH read, also when the list was a guess: nothing is decided from the screen.
+        server = await lossTimeout(rawRepo.fetchUserBinders(userId), 10000);
+      } catch {
+        counts.failed = tried;
+        setSaveLoss((prev) => (prev ? { ...prev, restore: { running: false, back: 0, tried, error: 'unreachable' } } : prev));
+        return;
+      }
+      // Uploaded pictures: a pocket whose file is not in storage would save as a broken picture.
+      const missingArt = new Set<string>();
+      const urls = [...new Set(items.filter(restorable).map((it) => it.slot!).filter((sl) => sl.type === 'artwork' && !sl.cardId && /\/storage\/v1\/object\//.test(sl.imageUrl ?? '')).map((sl) => sl.imageUrl!))];
+      await Promise.all(
+        urls.map(async (u) => {
+          try {
+            const r = await lossTimeout(fetch(u, { method: 'HEAD' }), 6000);
+            if (r.status === 404 || r.status === 400) missingArt.add(u);
+          } catch {
+            /* unreachable: not proof it is missing */
+          }
+        }),
+      );
+      const plan = planPutBack(items, server, missingArt);
+      const takenKeys = new Set<string>();
+      for (const w of plan.put) {
+        try {
+          // Insert only: a cell filled since is refused by the database, never cleared (see insertSlotIfFree).
+          if ((await rawRepo.insertSlotIfFree(w.pageId, w.slot)) === 'taken') takenKeys.add(w.item.key);
+        } catch {
+          /* the second read decides */
+        }
+      }
+      let after: DemoBinder[] | null = null;
+      try {
+        after = await lossTimeout(rawRepo.fetchUserBinders(userId), 10000);
+      } catch {
+        after = null;
+      }
+      const v = after ? verifyPutBack(plan.put, after) : { back: [], missing: plan.put };
+      const backKeys = new Set([...v.back.map((w) => w.item.key), ...plan.already.map((it) => it.key)]);
+      const left: LossItem[] = [
+        ...plan.untouched,
+        ...plan.skipped,
+        ...v.missing.map((w) =>
+          takenKeys.has(w.item.key)
+            ? { ...w.item, reason: 'that pocket was just filled on another device' }
+            : { ...w.item, reason: RETRY_REASON },
+        ),
+      ];
+      const order = new Map(items.map((it, i) => [it.key, i]));
+      left.sort((a, b) => (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0));
+      counts.restored = backKeys.size;
+      counts.skipped = plan.skipped.length + takenKeys.size;
+      counts.failed = v.missing.length - [...takenKeys].filter((k) => v.missing.some((w) => w.item.key === k)).length;
+      // The screen shows the server's copy now, as after a Reload; the list keeps what is still missing.
+      if (after) setHistory({ past: [], present: [...SAMPLE_BINDERS, ...after], future: [] });
+      saveErrorShownRef.current = false;
+      failedWritesRef.current = [];
+      setSaveError(null);
+      closeSaveErrorIncident();
+      keptLossRef.current = left;
+      const saveFailed = counts.failed > 0 || !after;
+      setSaveLoss({
+        status: 'done',
+        basis: 'server',
+        items: left,
+        reloaded: !!after || loss.reloaded,
+        restore: { running: false, back: backKeys.size, tried, ...(saveFailed ? { error: 'save' as const } : {}) },
+      });
+    } finally {
+      putBackRunning.current = false;
+      reportPutBack(counts);
+    }
+  }, [userId, settleSaveLoss]);
   const clearSaveError = useCallback(() => {
     saveErrorShownRef.current = false;
     const c = lossCheck.current;
@@ -3112,6 +3210,7 @@ export function BinderProvider({ children }: { children: ReactNode }) {
       saveLoss,
       settleSaveLoss,
       markReloaded,
+      putBack,
       editLockStatus: editLock.status,
       takeOverEditing: editLock.takeOver,
       tier,
@@ -3186,6 +3285,7 @@ export function BinderProvider({ children }: { children: ReactNode }) {
       saveLoss,
       settleSaveLoss,
       markReloaded,
+      putBack,
       editLock,
       tier,
       limits,

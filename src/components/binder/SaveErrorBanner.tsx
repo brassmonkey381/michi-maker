@@ -26,6 +26,7 @@ import {
   reportSaveErrorReload,
   reportSaveErrorReloadFailed,
 } from "@/lib/saveErrorReporter";
+import { canTryAgain, putBackHeadline } from "@/lib/putBack";
 import { summarize } from "@/lib/saveLoss";
 import { useBinders } from "@/store/binders";
 
@@ -43,6 +44,8 @@ export function SaveErrorBanner() {
     saveLoss,
     settleSaveLoss,
     markReloaded,
+    putBack,
+    canEdit,
   } = useBinders();
   const [reloading, setReloading] = useState(false);
   // A reload that fails keeps the banner (it is still true) and says so; the button stays to try again.
@@ -93,7 +96,13 @@ export function SaveErrorBanner() {
     saveLoss.basis === "server" &&
     items.length === 0;
   const reloaded = !saveError && !!saveLoss?.reloaded && items.length > 0;
-  if (!saveError && !reloaded) return null;
+  // MIC-103: the last "Put them back" press, and how many on the list it could still try.
+  const restore = saveLoss?.restore;
+  const restoring = !!restore?.running;
+  const restorableCount = items.filter(canTryAgain).length;
+  const restoredAll = !saveError && !!restore && !restore.running && !restore.error && items.length === 0 && restore.back > 0;
+  if (!saveError && !reloaded && !restoredAll) return null;
+
 
   const nameOf = (id: string) =>
     resolveCardWith(catalog, id)?.name ?? fetched[id];
@@ -129,15 +138,44 @@ export function SaveErrorBanner() {
     clearSaveError();
   };
 
+  if (restoredAll) {
+    return (
+      <View style={[styles.banner, styles.bannerOk]} testID="save-error-banner" accessibilityLiveRegion="polite">
+        <View style={styles.head}>
+          <ThemedText type="smallBold" style={[styles.title, styles.titleOk]} testID="save-error-title">
+            {putBackHeadline(restore.back, restore.tried)}
+          </ThemedText>
+          <Pressable onPress={dismiss} hitSlop={12} accessibilityLabel="Dismiss" accessibilityRole="button" testID="save-error-dismiss" style={styles.close}>
+            <ThemedText type="smallBold" themeColor="textSecondary">
+              ✕
+            </ThemedText>
+          </Pressable>
+        </View>
+        <ThemedText type="small" themeColor="textSecondary" style={styles.body}>
+          {restore.back === 1 ? "It’s saved again, in the same pocket." : "They’re saved again, each in the same pocket."}
+        </ThemedText>
+      </View>
+    );
+  }
+
+  const afterPutBack = !!restore && !restore.running;
   const title = checking
     ? "A change didn’t save"
-    : allSaved
+    : afterPutBack && restore!.error === "unreachable"
+      ? sum?.headline ?? "A change didn’t save"
+      : afterPutBack && restore!.tried > 0
+        ? putBackHeadline(restore!.back, restore!.tried)
+        : allSaved
       ? "Everything is saved"
       : sum
         ? sum.headline
         : "A change didn’t save";
   let body: string;
-  if (reloadFailed)
+  if (afterPutBack && restore!.error === "unreachable")
+    body = "Couldn’t reach the server, so nothing was changed. Try again in a moment.";
+  else if (afterPutBack && restore!.tried > 0)
+    body = restore!.error === "save" ? "Some didn’t save again. You can try again:" : "These couldn’t go back:";
+  else if (reloadFailed)
     body =
       "The reload didn’t work either. Check your connection, then try again.";
   else if (checking) body = "Checking what was affected…";
@@ -219,8 +257,30 @@ export function SaveErrorBanner() {
           ))}
         </ScrollView>
       ) : null}
-      {sum && !checking && (sum.more > 0 || showAll) ? (
+      {sum && !checking && (sum.more > 0 || showAll || restorableCount > 0) ? (
         <View style={styles.actions}>
+          {restorableCount > 0 && canEdit ? (
+            <Pressable
+              onPress={() => {
+                setShowAll(true);
+                void putBack();
+              }}
+              disabled={restoring || reloading}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: restoring || reloading, busy: restoring }}
+              testID="save-error-put-back"
+              style={({ pressed }) => [styles.btn, (pressed || restoring) && styles.pressed]}
+            >
+              <ThemedText type="smallBold" style={styles.btnText}>
+                {restoring ? "Putting back…" : restore?.error ? "Try again" : "Put them back"}
+              </ThemedText>
+            </Pressable>
+          ) : null}
+          {restorableCount > 0 && !canEdit ? (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.lockNote} testID="save-error-put-back-locked">
+              Editing is open in another tab. Switch to it to put them back.
+            </ThemedText>
+          ) : null}
           {sum && !checking ? (
             <Pressable
               onPress={() => setShowAll((v) => !v)}
@@ -257,9 +317,14 @@ const styles = StyleSheet.create({
   line: { lineHeight: 20 },
   actions: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
+    gap: Spacing.three,
     marginTop: Spacing.one,
   },
+  lockNote: { flexBasis: "100%", lineHeight: 18 },
+  bannerOk: { borderColor: Palette.success, backgroundColor: `${Palette.success}1A` },
+  titleOk: { color: Palette.success },
   link: { minHeight: 44, justifyContent: "center" },
   linkText: { color: Palette.accent },
   close: {

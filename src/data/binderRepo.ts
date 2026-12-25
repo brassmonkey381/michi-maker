@@ -619,6 +619,20 @@ export async function upsertSlot(pageId: string, slot: DemoSlot): Promise<void> 
 }
 
 /**
+ * MIC-103 "Put them back": a PLAIN insert, never upsertSlot. upsertSlot clears whatever sits in the target cell
+ * first; here a card someone placed since must win. The table's one-pocket-per-cell rule refuses the insert instead
+ * ('taken'), and a slot id the server already has (a lost reply, a retry) comes back 'exists', so nothing is
+ * overwritten and no duplicate is made.
+ */
+export async function insertSlotIfFree(pageId: string, slot: DemoSlot): Promise<'ok' | 'exists' | 'taken'> {
+  const supabase = requireSupabase();
+  const { error } = await supabase.from('binder_slots').insert(slotRow(slot, pageId));
+  if (!error) return 'ok';
+  if (error.code === '23505') return /pkey|\(id\)/i.test(`${error.message} ${error.details ?? ''}`) ? 'exists' : 'taken';
+  throw new Error(`insert slot: ${error.message}`);
+}
+
+/**
  * A cell far outside any page, used to park a pocket for the length of one swap. row_index has a
  * `>= 0` check, so the parking space is a huge row rather than a negative one; no page is a
  * million rows tall, so nothing real can be sitting there.

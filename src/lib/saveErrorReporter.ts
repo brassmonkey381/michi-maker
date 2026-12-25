@@ -88,10 +88,12 @@ export function reportSaveErrorShown(error: unknown, key: string | null): void {
   });
 }
 
-function follow(name: Exclude<(typeof SAVE_ERROR_EVENTS)[keyof typeof SAVE_ERROR_EVENTS], 'save_error.shown'>, error?: unknown, extra?: Record<string, string | number | boolean | null>) {
+/** The incident a Reload closed: "Put them back" can still be pressed after it, and belongs to the same incident. */
+let closed: QueuedEvent | null = null;
+function follow(name: Exclude<(typeof SAVE_ERROR_EVENTS)[keyof typeof SAVE_ERROR_EVENTS], 'save_error.shown'>, error?: unknown, extra?: Record<string, string | number | boolean | null>, incident: QueuedEvent | null = current) {
   safe(() => {
-    if (!current) return;
-    void queue.enqueue(followEvent(name, current, ctx(), uuid(), new Date().toISOString(), error, extra));
+    if (!incident) return;
+    void queue.enqueue(followEvent(name, incident, ctx(), uuid(), new Date().toISOString(), error, extra));
   });
 }
 export const reportSaveErrorReload = () => follow(SAVE_ERROR_EVENTS.reload);
@@ -111,10 +113,16 @@ export function reportSaveLoss(items: readonly LossItem[], basis: 'server' | 'gu
 export function reportSaveErrorDismissed(): void {
   follow(SAVE_ERROR_EVENTS.dismissed);
   current = null;
+  closed = null;
 }
 /** A reload worked: the banner is gone and this incident is closed. */
 export function closeSaveErrorIncident(): void {
+  if (current) closed = current;
   current = null;
+}
+/** MIC-103: one press of "Put them back", as counts. Never names, places or picture links. */
+export function reportPutBack(counts: { tried: number; restored: number; skipped: number; failed: number }): void {
+  follow(SAVE_ERROR_EVENTS.putBack, undefined, counts, current ?? closed);
 }
 
 /**

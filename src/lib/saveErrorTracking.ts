@@ -22,6 +22,8 @@ export const SAVE_ERROR_EVENTS = {
   reloadFailed: 'save_error.reload_failed',
   /** What the comparison found: counts only (cards, art, other) and whether it was checked against the server. */
   checked: 'save_error.checked',
+  /** MIC-103 "Put them back" pressed: counts only (tried, restored, skipped, failed). */
+  putBack: 'save_error.put_back',
 } as const;
 export type SaveErrorEventName = (typeof SAVE_ERROR_EVENTS)[keyof typeof SAVE_ERROR_EVENTS];
 

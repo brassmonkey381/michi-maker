@@ -44,6 +44,14 @@ export interface LossItem {
   pockets?: number;
   /** For 'maybe' on a removal: the thing was taken off the screen. */
   removed?: boolean;
+  /**
+   * MIC-103: the whole pocket as the screen had it (card or art, crop, spans, finish, sleeve) and the page it sat on,
+   * kept in memory so "Put them back" can rebuild it after the screen is replaced. Never sent to analytics.
+   */
+  slot?: DemoSlot;
+  pageId?: string;
+  /** MIC-103: why "Put them back" could not restore it ("pocket 2 now has another card"). */
+  reason?: string;
 }
 
 // --- comparison -------------------------------------------------------------------------------------------------
@@ -141,7 +149,7 @@ export function diffBinder(screen: DemoBinder, server: DemoBinder | null, server
       leftTheirs = leftTheirs.filter((_, j) => j !== i);
       items.push({ key: `slot:${m.slot.id}`, binderId: bid, what: slotWhat(m.slot), kind: 'moved', cardId: m.slot.cardId, where: m.where, savedAt: t.where });
     } else {
-      items.push({ key: `slot:${m.slot.id}`, binderId: bid, what: slotWhat(m.slot), kind: 'not_saved', cardId: m.slot.cardId, where: m.where });
+      items.push({ key: `slot:${m.slot.id}`, binderId: bid, what: slotWhat(m.slot), kind: 'not_saved', cardId: m.slot.cardId, where: m.where, slot: { ...m.slot }, pageId: m.pageId });
     }
   }
   for (const t of leftTheirs) items.push({ key: `slot:${t.slot.id}`, binderId: bid, what: slotWhat(t.slot), kind: 'still_saved', cardId: t.slot.cardId, where: t.where });
@@ -198,7 +206,18 @@ export function guessFromFailures(failures: readonly FailedWrite[], screen: read
       : typeof pageId === 'string' && pageAt.has(pageId)
         ? { page: pageAt.get(pageId)!.no, row: (slot.row ?? 0) + 1, rowSpan: slot.rowSpan ?? 1, col: (slot.col ?? 0) + 1 }
         : null;
-    add({ key: `slot:${slot.id}`, binderId: hit?.b.id ?? binderId ?? binderOfPage(pageId), what: slotWhat(slot), kind: 'maybe', cardId: slot.cardId, where });
+    // A pocket the screen still shows, or a whole one the failed write carried, can be rebuilt later (MIC-103).
+    const whole = !!hit || (typeof slot.type === 'string' && typeof slot.row === 'number' && typeof slot.col === 'number');
+    const onPage = hit ? hit.p.pageId : typeof pageId === 'string' ? pageId : undefined;
+    add({
+      key: `slot:${slot.id}`,
+      binderId: hit?.b.id ?? binderId ?? binderOfPage(pageId),
+      what: slotWhat(slot),
+      kind: 'maybe',
+      cardId: slot.cardId,
+      where,
+      ...(whole && onPage ? { slot: { ...slot, rowSpan: slot.rowSpan ?? 1, colSpan: slot.colSpan ?? 1 }, pageId: onPage } : {}),
+    });
   };
   const binderId = (a: unknown) => (typeof a === 'string' ? a : isObj(a) && typeof a.id === 'string' ? a.id : null);
 
@@ -302,6 +321,7 @@ export function itemLine(it: LossItem, nameOf: (cardId: string) => string | unde
   const label = itemLabel(it, nameOf);
   const at = whereText(it.where, true);
   const pk = it.pockets ? ` with ${it.pockets} ${it.pockets === 1 ? 'pocket' : 'pockets'}` : '';
+  if (it.reason) return `${label}${at ? ` (${at})` : ''}: couldn’t go back, ${it.reason}`;
   switch (it.kind) {
     case 'not_saved': return `${label}${pk}${at ? ` (${at})` : ''}: not saved`;
     case 'moved': return `${label}: moved to ${at}, still saved at ${whereText(it.savedAt, true)}`;

@@ -84,7 +84,8 @@ interface CardPickerProps {
   cell: { row: number; col: number } | null;
   slot?: DemoSlot | null;
   onClose: () => void;
-  onPickCard: (cardId: string, card?: CatalogCard) => void;
+  /** Returns false when nothing was placed (no pocket, a full page, a question first): the quick button then shows no check. */
+  onPickCard: (cardId: string, card?: CatalogCard) => boolean | void;
   onPickVUnion: (pieces: readonly string[]) => void;
   /** Batch-add the multi-selected cards to the binder ("Add all to a binder"). */
   onPickCards?: (cardIds: string[], cards?: CatalogCard[], action?: number) => void;

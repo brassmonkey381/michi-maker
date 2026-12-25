@@ -2213,8 +2213,18 @@ export function BinderScreen({
       });
   };
 
-  const handlePickCard = (cardId: string, card?: CatalogCard) => {
-    if (!pickerCell) return;
+  /**
+   * A card chosen in the dock (quick add, or the sheet's Place in pocket). Returns whether it was placed, so the
+   * kit's quick button shows its check only then (MIC-104).
+   *
+   * MIC-104 (Brian, 2026-12-24: quick add and Add to pocket "do nothing"): this returned in silence whenever no
+   * pocket was aimed, and a held art slice is the usual reason none is: while a slice is held, an empty-pocket tap
+   * goes to the slice and never aims the dock, and turning the page un-aims it. Now choosing a card puts the slice
+   * down, and with no pocket aimed the card goes in the first empty pocket it fits on this page. A full page says
+   * so. A card the member did not aim at is never replaced.
+   */
+  const handlePickCard = (cardId: string, card?: CatalogCard): boolean => {
+    if (armedSlice) setArmedSlice(null);
     if (pickToHand) {
       const n = store.addCardsToTray(binder.id, [cardId]);
       if (TOAST_V2 && n && !(PHONE_NAV && phone)) {
@@ -2229,26 +2239,33 @@ export function BinderScreen({
           actionLabel: 'Undo',
           onAction: store.undo,
         });
-        return;
+        return true;
       }
       quietToast(n ? `In your hand${card?.name ? `: ${card.name}` : ''}` : 'Already in your hand', !!n);
-      return;
+      return !!n;
     }
     const { rows, cols } = footprintForKind(card?.kind ?? resolveCard(cardId)?.kind);
-    const { row, col } = pickerCell;
+    const aim = pickerCell ?? firstFreePlacement(page, rows, cols);
+    if (!aim) {
+      showToast(rows > 1 || cols > 1 ? 'No room on this page for a card this big. Turn to a page with space, or tap a pocket to replace its card.' : 'This page is full. Turn to a page with an empty pocket, or tap a pocket to replace its card.');
+      return false;
+    }
+    const { row, col } = aim;
     // ASK ONLY WHEN THERE IS A QUESTION. Own an unplaced copy of this card and the pocket could
     // mean either "here is my card" or "here is one I want" - and those are different facts about
     // the collection, so the user says which. Own none and there is nothing to ask about.
     const copies = availableCopies(cardId);
     if (copies.length > 0) {
+      // A question, not a placement yet: no check on the button (cancelling it places nothing).
       setCopyChoice({ cardId, cardName: card?.name, row, col, rows, cols, copies });
-      return;
+      return false;
     }
     // Owned but every copy is spoken for: still place it (an aspirational pocket is the design
     // default), but say why it will wear catalogue art - this used to happen in silence. It rides
     // the placement toast, which would otherwise replace it before it could be read.
     const note = ownsCard(cardId) ? 'Your copies are all in pockets, so this one shows catalogue art' : undefined;
     placeCardInPocket(cardId, row, col, rows, cols, undefined, card?.name, note);
+    return true;
   };
 
   /**
@@ -2721,6 +2738,7 @@ export function BinderScreen({
   // Batch "Add all to a binder" (multi-select): fill THIS page, then keep going on fresh pages
   // inserted directly behind it, and report the result in one toast.
   const handlePickCards = (cardIds: string[], _cards?: unknown, action?: number) => {
+    if (armedSlice) setArmedSlice(null);
     // The selection panel's own buttons (owner, 2026-11-11): 0 = Add to hand, 1 = Add to page.
     if (HAND && editing && canEdit && (action === 0 || action === 1)) {
       if (action === 0) addSelectionToHand(cardIds);
@@ -4641,6 +4659,7 @@ export function BinderScreen({
               setArrangeOpen(false);
               setArrangePreview(null);
             } else if (moving) setMoving(null);
+            else if (armedSlice) setArmedSlice(null);
             else if (pictureStep) setPictureStep(null);
             else if (quickOpen) setQuick(null);
             else if (movePageOpen) setMovePageOpen(false);
@@ -4832,6 +4851,22 @@ export function BinderScreen({
               </View>
               <Pressable onPress={moveHint.dismiss} hitSlop={8} accessibilityRole="button" testID="move-banner-done" style={styles.moveBannerDone}>
                 <Text style={[styles.moveBannerText, styles.moveBannerCancel]}>Got it</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+        {armedSlice && editing ? (
+          // MIC-104: a held slice changes what a pocket tap does, so it is never invisible. Cancel (or Escape, or
+          // choosing a card) puts it down. Kept across a page turn on purpose: every visible page lights up, so
+          // turning to place it there is a real use (47203d3).
+          <View style={[EYEDROPPER_BANNER, { left: 12 + (artworkDocked ? artworkWidth : 0), right: 12 + (pickerDocked ? pickerWidth : 0) }]} pointerEvents="box-none">
+            <View style={styles.moveBanner} testID="art-held" accessibilityLiveRegion="polite">
+              <View style={styles.moveBannerWords}>
+                <Text style={styles.moveBannerText}>Holding art ({armedSlice.rs}×{armedSlice.cs})</Text>
+                <Text style={[styles.moveBannerText, styles.moveBannerSub]}>Tap a lit pocket to place it.</Text>
+              </View>
+              <Pressable onPress={() => setArmedSlice(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Put the art down" testID="art-held-cancel" style={styles.moveBannerDone}>
+                <Text style={[styles.moveBannerText, styles.moveBannerCancel]}>Cancel</Text>
               </Pressable>
             </View>
           </View>

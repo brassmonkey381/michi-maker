@@ -623,7 +623,7 @@ export const MAT_LOOKS: { id: MatLook; label: string; blurb: string }[] = [
   { id: 'daylight', label: 'Daylight', blurb: 'A light scrim and black text over one picture across the page.' },
   { id: 'midnight', label: 'Midnight', blurb: 'A dark scrim and white text over one picture across the page.' },
   { id: 'gallery', label: 'Gallery', blurb: 'Bigger art, the name centred with the set and number under it, no table.' },
-  { id: 'paper', label: 'Paper', blurb: 'Plain cream and black text, no picture. The least ink to print.' },
+  { id: 'paper', label: 'Plain', blurb: 'Plain cream and black text, no picture. The least ink to print.' },
   { id: 'match', label: 'Match the art', blurb: 'Each card on paper in its own art\u2019s colour, with the ink that reads on it.' },
 ];
 

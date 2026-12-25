@@ -41,9 +41,16 @@ export function pictureLab(rgb: ArrayLike<number>, k = 3): WeightedLab[] {
     total += 1;
   }
   if (!total) return [];
-  const top = [...boxes.values()].sort((p, q) => q.n - p.n).slice(0, k);
-  const sum = top.reduce((s, x) => s + x.n, 0);
-  return top.map((x) => ({ ...rgbToLab(x.r / x.n, x.g / x.n, x.b / x.n), w: x.n / sum }));
+  // COLOURFUL FIRST (Triage, 2026-12-25: paper, snow and foil for a page of cards was "worse
+  // than no suggestion"): a box counts by its share times how colourful it is, so a card's white
+  // border light and grey shadows do not decide its match.
+  const vivid = [...boxes.values()].map((x) => {
+    const lab = rgbToLab(x.r / x.n, x.g / x.n, x.b / x.n);
+    return { lab, score: x.n * (0.15 + Math.min(1, Math.hypot(lab.a, lab.b) / 40)) };
+  });
+  const top = vivid.sort((p, q) => q.score - p.score).slice(0, k);
+  const sum = top.reduce((s, x) => s + x.score, 0);
+  return top.map((x) => ({ ...x.lab, w: x.score / sum }));
 }
 
 /** The symmetric weighted colour-set distance the colour search uses (smaller is closer). */
@@ -57,14 +64,31 @@ export function paletteDistance(A: readonly WeightedLab[], B: readonly WeightedL
 
 /**
  * The candidates nearest the cards, best first: each picture's mean distance to every card's
- * palette. Cards or pictures with no colours are left out; at most `limit`.
+ * palette, only those within `max` (no close match shows no row). Cards or pictures with no
+ * colours are left out; at most `limit`.
  */
-export function rankBackgrounds<T extends { id: string }>(cards: readonly (readonly WeightedLab[])[], candidates: readonly (T & { lab: readonly WeightedLab[] })[], limit = 4): T[] {
+/**
+ * The farthest a picture may sit from the page's pooled colours and still be suggested. Read in
+ * the app on three test pages (2026-12-25): the nearest scene sits at 19 to 20, the middle of the
+ * list at 24 to 25, so 20 keeps one or two clear matches and shows no row otherwise. The paper and
+ * foil textures are not offered at all.
+ */
+export const SUGGEST_MAX = 20;
+
+/**
+ * The candidates nearest the cards, best first. The page's colours are pooled (every card's
+ * palette, each card an equal share), so a picture matches the page as a whole: a sky for a page
+ * of blue skies, blossom for a page of pinks. Only pictures within `max` are kept, so a page with
+ * no close match shows no row. At most `limit`.
+ */
+export function rankBackgrounds<T extends { id: string }>(cards: readonly (readonly WeightedLab[])[], candidates: readonly (T & { lab: readonly WeightedLab[] })[], limit = 4, max = SUGGEST_MAX): T[] {
   const known = cards.filter((c) => c.length);
   if (!known.length) return [];
+  const pool = known.flatMap((c) => c.map((x) => ({ ...x, w: x.w / known.length })));
   return candidates
     .filter((c) => c.lab.length)
-    .map((c) => ({ c, d: known.reduce((s, card) => s + paletteDistance(card, c.lab), 0) / known.length }))
+    .map((c) => ({ c, d: paletteDistance(pool, c.lab) }))
+    .filter((x) => x.d <= max)
     .sort((p, q) => p.d - q.d)
     .slice(0, limit)
     .map((x) => x.c);

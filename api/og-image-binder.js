@@ -848,8 +848,9 @@ function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice, fit,
   const windowW = Math.max(0, cw - margin * 2);
   // GALLERY (matStyle.ts compact, MIC-108): a taller art box, then the name and one small line, centred.
   const compact = !!(mat && mat.compact);
-  // MIC-108 step 3: on a page that shows its shared facts once, every card but the first grows its art.
-  const grown = !!once && !once.first;
+  // MIC-108 step 3: facts every card shares come off every card and the art grows. The app shows them
+  // once under the pockets; this page is sized to fill the picture exactly, so it has no line for them.
+  const grown = !!once;
   const windowH = windowW * (grown ? once.aspect : compact ? Math.max(ART_WINDOW_H_OVER_W, GALLERY_ASPECT) : ART_WINDOW_H_OVER_W);
   const unit = cw / 300;
   const nameSize = Math.max(8, 27 * unit);
@@ -1260,7 +1261,7 @@ function pageGrid(page, cw, ch, manifest, art, look) {
       const u = cw / 300;
       const m = Math.round(cw * 0.07);
       const room = ch - m - 70 * u - 24 * u - left * 24 * u;
-      once = { shared, firstId: cards[0].id, aspect: Math.min(GALLERY_ASPECT, Math.max(ART_WINDOW_H_OVER_W, room / Math.max(1, cw - m * 2))) };
+      once = { shared, aspect: Math.min(GALLERY_ASPECT, Math.max(ART_WINDOW_H_OVER_W, room / Math.max(1, cw - m * 2))) };
     }
   }
   const covered = new Set();
@@ -1281,7 +1282,7 @@ function pageGrid(page, cw, ch, manifest, art, look) {
     const stock = windowedHere && a && !a.artwork && !a.hero && !isFullArtFact(fact);
     boxes.push(
       stock
-        ? stockCard(c * colStep, r * rowStep, cs * cw + (cs - 1) * GAP, rs * ch + (rs - 1) * GAP, a, fact, look ? pocketWear(look, s, a, cw) : null, mat, matPicture, sliceAt(r, c), fit, once ? { ...once, first: `${s.row_index}:${s.col_index}` === once.firstId } : null)
+        ? stockCard(c * colStep, r * rowStep, cs * cw + (cs - 1) * GAP, rs * ch + (rs - 1) * GAP, a, fact, look ? pocketWear(look, s, a, cw) : null, mat, matPicture, sliceAt(r, c), fit, once)
         : pocket(
             c * colStep,
             r * rowStep,

@@ -11,10 +11,12 @@ test('rgbToLab: white, black and a red land where CIELAB puts them', () => {
   assert.ok(rgbToLab(220, 30, 30).a > 50);
 });
 
-test('pictureLab keeps the fullest colours with their shares', () => {
+test('pictureLab keeps the fullest colours, colourful ones counting more than grey', () => {
   const p = pictureLab([...solid(250, 120, 20, 30), ...solid(20, 60, 200, 10)]);
   assert.equal(p.length, 2);
-  assert.ok(Math.abs(p[0].w - 0.75) < 1e-9 && p[0].a > 20, 'orange first, three quarters');
+  assert.ok(p[0].w > 0.6 && p[0].a > 20, 'orange first, most of the weight');
+  const g = pictureLab([...solid(240, 240, 240, 30), ...solid(230, 60, 40, 10)]);
+  assert.ok(g[0].a > 30, 'a red quarter outweighs three quarters of white');
   assert.deepEqual(pictureLab([]), []);
 });
 
@@ -26,7 +28,8 @@ test('suggested backgrounds: warm cards get the warm picture first, cool cards t
   const cool = [pictureLab(solid(40, 100, 210)), pictureLab(solid(60, 140, 220))];
   assert.equal(rankBackgrounds(warm, [ocean, forest, sunset])[0].id, 'sunset');
   assert.equal(rankBackgrounds(cool, [sunset, forest, ocean])[0].id, 'ocean');
-  assert.equal(rankBackgrounds(warm, [sunset, ocean, forest], 2).length, 2);
+  assert.equal(rankBackgrounds(warm, [sunset, ocean, forest], 2, 999).length, 2);
+  assert.deepEqual(rankBackgrounds(warm, [ocean, forest]).map((x) => x.id), [], 'no close match, no row');
   assert.deepEqual(rankBackgrounds([], [sunset]), [], 'no card colours, no suggestion');
   assert.equal(paletteDistance(sunset.lab, sunset.lab), 0);
 });

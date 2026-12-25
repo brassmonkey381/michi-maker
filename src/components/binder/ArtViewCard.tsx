@@ -59,11 +59,10 @@ export function ArtWindow({ renderImage, radius = 0, cut = WINDOW_CUT, cover = f
 /** A page that shows its shared facts once (BinderGrid, MIC-108 step 3). */
 export interface OnceFacts {
   shared: ReadonlySet<string>;
-  first: boolean;
   aspect: number;
 }
 
-export function StockCard({ card, radius, small, renderImage, frame, mat, slice, pageFit, once }: { /** Facts the page shows once (MIC-108 step 3): the shared labels, whether this is the card that shows them, and the page's art box. */ once?: OnceFacts; card: CatalogCard | undefined; radius: number; small: boolean; renderImage: RenderCardImage; frame?: FrameClass; mat?: MatStyle; /** The page's one Auto scrim (matStyle.ts pageFit, MIC-108), read by the grid. */ pageFit?: PageFit; /** This pocket's slice of a page-wide mat picture (matStyle.ts spreadSlice); absent means the whole picture. */ slice?: { left: number; top: number; width: number; height: number } }) {
+export function StockCard({ card, radius, small, renderImage, frame, mat, slice, pageFit, once }: { /** Facts the page shows once (MIC-108 step 3): the shared labels and the page's art box. */ once?: OnceFacts; card: CatalogCard | undefined; radius: number; small: boolean; renderImage: RenderCardImage; frame?: FrameClass; mat?: MatStyle; /** The page's one Auto scrim (matStyle.ts pageFit, MIC-108), read by the grid. */ pageFit?: PageFit; /** This pocket's slice of a page-wide mat picture (matStyle.ts spreadSlice); absent means the whole picture. */ slice?: { left: number; top: number; width: number; height: number } }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The name's and the HP-over-rarity corner's natural widths, read off an unseen copy (MIC-107).
   const [nameW, setNameW] = useState(0);
@@ -79,8 +78,8 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice,
   const windowW = Math.max(0, box.w - margin * 2);
   // GALLERY (matStyle.ts compact, MIC-108): a taller art box, then the name and one small line, centred.
   const compact = !!drawnMat(mat)?.compact;
-  // The card that shows the page's shared facts keeps the usual window, so its whole table fits.
-  const grown = !!once && !once.first;
+  // Every card on a shared-facts page grows its art the same (the facts show under the page).
+  const grown = !!once;
   const windowH = windowW * (grown ? once.aspect : stockWindowAspect(rect, compact));
   // THE MAT (matStyle.ts): the paper, a picture over it, the ink, the face and which lines show.
   // An ink that follows the picture reads the brightness under this mat's text block: within
@@ -106,7 +105,7 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice,
     rarity: matShows(mat, 'rarity') ? all.rarity : '',
     rows: all.rows.filter((r) => {
       const f = matFieldOfRow(r.label);
-      return (!f || matShows(mat, f)) && !(once && !once.first && once.shared.has(r.label));
+      return (!f || matShows(mat, f)) && !once?.shared.has(r.label);
     }),
   };
   // Type follows the pocket: at a 300px card the name is 27px and a table row is 12.5px.

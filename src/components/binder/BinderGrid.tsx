@@ -56,7 +56,7 @@ function SleeveSlide({ dx, delay, duration, leaving, animate, children }: { dx: 
 const slotSig = (s: DemoSlot) => `${s.id}|${s.cardId ?? s.imageUrl ?? s.type}|${s.row},${s.col}|${s.rowSpan}x${s.colSpan}`;
 
 import { CardPlaceholder } from '@/components/CardPlaceholder';
-import { BinderSurface, FontSize, Palette, Radii, Radius, Shadows, SlotBackingFallback, Weight } from '@/constants/theme';
+import { BinderSurface, Fonts, FontSize, Palette, Radii, Radius, Shadows, SlotBackingFallback, Weight } from '@/constants/theme';
 import { BINDER_STITCH_OPACITY, STITCH, STITCH_TINY, isImageRef, luminance, resolveWear, seamLines, stitchStops, threadInk, weaveStops, binderZip, type PageStyle } from '@/data/pageStyle';
 import { UNSET_CHIP, chipFor } from '@/constants/printVariant';
 import { attributionLabel, deriveAttribution, type ArtAttribution } from '@/data/artworkLibrary';
@@ -586,7 +586,8 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
   // MIC-108 (owner, 2026-12-25: "make all scrim uniform"): an Auto mat's ONE scrim for the page,
   // read under every stock card's text and dex corner, so every pocket matches.
   const fitSample = usePictureLuminance(pageView === 'window' && !connected && mat?.picture && mat.adapt ? mat.picture : undefined);
-  // MIC-108 step 3: facts every stock card shares, shown on the first card only; the art grows.
+  // MIC-108 step 3: facts every stock card shares come off every card and show once under the
+  // pockets (Triage 2026-12-25: nine equal cards); the art grows into the room.
   // The React Compiler memoizes these two; a hand-written useMemo could not be preserved.
   const once = (() => {
     if (!mat?.onceFacts || mat.compact || pageView !== 'window' || connected || !(cellW > 0)) return undefined;
@@ -597,7 +598,9 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
     const shared = sharedLabels(cards.map((c) => c.rows));
     if (!shared.size) return undefined;
     const left = Math.max(...cards.map((c) => c.rows.filter((r) => !shared.has(r.label)).length));
-    return { shared, firstId: cards[0].id, aspect: onceAspect(ART_WINDOW, cellW - ringPad * 2, cellH - ringPad * 2, left) };
+    // A thumbnail has no room for the line: the shared rows still come off the cards.
+    const line = small ? '' : cards[0].rows.filter((r) => shared.has(r.label)).map((r) => r.value).join(' \u00b7 ');
+    return { shared, line, aspect: onceAspect(ART_WINDOW, cellW - ringPad * 2, cellH - ringPad * 2, left) };
   })();
   const pageFit = (() => {
     if (!fitSample || !mat || !(cellW > 0)) return undefined;
@@ -748,7 +751,7 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
               frames={frames}
               mat={mat}
               pageFit={pageFit}
-              once={once ? { shared: once.shared, aspect: once.aspect, first: slot.id === once.firstId } : undefined}
+              once={once ? { shared: once.shared, aspect: once.aspect } : undefined}
               matSlice={spread ? spreadSlice(slot.row, slot.col, colStep, rowStep, innerW, innerH) : undefined}
               price={slot.cardId ? priceFor(priceSummary, slot.cardId, variantOf?.(slot)) : undefined}
             chipScale={chipScale}
@@ -1279,7 +1282,7 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
               frames={frames}
               mat={mat}
               pageFit={pageFit}
-              once={once ? { shared: once.shared, aspect: once.aspect, first: dragged.id === once.firstId } : undefined}
+              once={once ? { shared: once.shared, aspect: once.aspect } : undefined}
               matSlice={spread ? spreadSlice(dragged.row, dragged.col, colStep, rowStep, innerW, innerH) : undefined}
               price={dragged.cardId ? priceFor(priceSummary, dragged.cardId, variantOf?.(dragged)) : undefined}
             chipScale={chipScale}
@@ -1368,6 +1371,13 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
           />
         ) : null}
       </View>
+      {once?.line ? (
+        // THE PAGE'S SHARED FACTS (MIC-108; Triage 2026-12-25): once, on one line under the pockets,
+        // so all nine cards stay the same size. A thumbnail leaves it off (the rows stay off too).
+        <Text numberOfLines={1} testID="page-shared-facts" style={[styles.sharedFacts, { color: darkMat || matImage ? 'rgba(255,255,255,0.88)' : 'rgba(17,17,20,0.72)' }]}>
+          {once.line}
+        </Text>
+      ) : null}
     </View>
     </PocketImages.Provider>
   );
@@ -3127,6 +3137,8 @@ export function Weave({ w, h, dark }: { w: number; h: number; dark: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  /** The page's shared facts line (MIC-108): 13px, centred under the pockets. */
+  sharedFacts: { marginTop: 6, marginBottom: -2, fontSize: 13, lineHeight: 16, textAlign: 'center', fontFamily: Fonts.serif },
   page: {
     ...Shadows.page,
   },

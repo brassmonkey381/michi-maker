@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ALL_MAT_FIELDS, dexWatermark, drawnMat, lookOf, lookPatch, pocketScrim, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
+import { ALL_MAT_FIELDS, dexWatermark, drawnMat, lookOf, lookPatch, pageFit, scrimNeed, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
 
 test('an empty or bad value is no style', () => {
   assert.equal(normalizeMatStyle(undefined), undefined);
@@ -183,7 +183,7 @@ const SUN = 'https://example.com/preset-sunset.jpg';
 
 test('Daylight and Midnight: one picture across the page, scrim per pocket; they read back as themselves', () => {
   const day = withMat({ picture: PIC }, lookPatch('daylight', { picture: PIC }));
-  assert.deepEqual(day, { picture: PIC, spread: 'page', paper: '#f6f3ea', ink: '#111114', scrim: 0.5, adapt: true });
+  assert.deepEqual(day, { picture: PIC, spread: 'page', paper: '#f6f3ea', ink: '#111114', scrim: 0.5, adapt: true, legible: true });
   assert.equal(lookOf(day), 'daylight');
   const night = withMat(day, lookPatch('midnight', day));
   assert.equal(night?.paper, undefined, 'the stock black paper is not stored');
@@ -209,30 +209,37 @@ test('Paper puts the picture away without losing it, and Daylight brings it back
   assert.equal(back?.pictureOff, undefined);
 });
 
-test('Gallery is the name alone and keeps everything else', () => {
+test('Gallery is the name over set and number, centred, and keeps everything else', () => {
   const g = withMat({ picture: PIC, ink: '#123456' }, lookPatch('gallery', { picture: PIC }));
-  assert.deepEqual(g?.fields, []);
+  assert.deepEqual(g?.fields, ['set', 'number']);
+  assert.equal(g?.compact, true);
   assert.equal(g?.ink, '#123456');
   assert.equal(lookOf(g), 'gallery');
 });
 
 test('saved pages keep their look: no adapt, the one scrim and the faint watermark', () => {
   const saved = { picture: PIC, scrim: 0.5, paper: '#f6f3ea', ink: '#111114' };
-  const p = palette(saved, 0.1, 0.9);
+  const p = palette(saved, 0.1, pageFit({ ...saved, adapt: true }, [0.05], [0.9]));
   assert.equal(p.scrim, 0.5);
   assert.equal(lookOf(saved), undefined);
 });
 
-test('the pocket scrim: never below the look, dark patches go nearly solid, never muddy', () => {
-  const light = pocketScrim(0.5, 0.92, '#111114', '#f6f3ea');
-  assert.equal(light, 0.5, 'a light patch keeps the look\'s own scrim');
-  const mid = pocketScrim(0.5, 0.55, '#111114', '#f6f3ea');
-  const dark = pocketScrim(0.5, 0.15, '#111114', '#f6f3ea');
-  assert.ok(dark >= 0.85, `dark ${dark}`);
-  assert.ok(mid === 0.5 || mid >= 0.85, `the look's own scrim or nearly solid, nothing muddier: ${mid}`);
-  // White ink on a dark scrim mirrors it.
-  assert.equal(pocketScrim(0.75, 0.1, '#f6f3ea', '#111114'), 0.75);
-  assert.ok(pocketScrim(0.75, 0.9, '#f6f3ea', '#111114') >= 0.85);
+test('one scrim for the whole page, from the hardest pocket, capped so the picture shows (owner 2026-12-25)', () => {
+  const day = { paper: '#f6f3ea', ink: '#111114', picture: PIC, scrim: 0.5, spread: 'page' as const, adapt: true as const };
+  assert.deepEqual(pageFit(day, [0.9, 0.95], [0.9]).scrim, 0.5, 'light patches keep the look strength');
+  const f = pageFit({ ...day, scrim: 0.2 }, [0.9, 0.05, 0.6], [0.5]);
+  assert.equal(f.scrim, 0.35, 'never more than the lift over the look');
+  assert.equal(f.halo, 'thin', 'and every pocket is outlined instead');
+  const mid = pageFit({ ...day, scrim: 0.3 }, [0.9, 0.25], [0.5]);
+  assert.ok(mid.scrim > 0.3 && mid.scrim <= 0.45 && !mid.halo, `enough scrim, no outline: ${mid.scrim}`);
+  assert.equal(scrimNeed(0.1, '#f6f3ea', '#111114'), 0, 'white ink on a dark patch needs nothing');
+});
+
+test('every pocket gets the same palette from one page fit', () => {
+  const day = { paper: '#f6f3ea', ink: '#111114', picture: PIC, scrim: 0.2, spread: 'page' as const, adapt: true as const };
+  const fit = pageFit(day, [0.05, 0.95], [0.5, 0.9]);
+  assert.deepEqual(palette(day, 0.05, fit), palette(day, 0.95, fit));
+  assert.equal(palette({ ...day, halo: 'wide' }, 0.05, fit).halo, 'wide', 'a chosen outline wins');
 });
 
 test('the dex watermark stands out on a pale patch and stays faint where it already shows', () => {

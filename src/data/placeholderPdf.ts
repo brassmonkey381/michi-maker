@@ -73,7 +73,7 @@ import {
 
 // Relative, not '@/': this module is exercised by node --test (fillSheetPacking.test.ts).
 import { matFieldOfRow, matName, matShows, resolveMatStyle, type MatStyle } from './matStyle.ts';
-import { cardFrame, connectedCut, nameFit, resolveArtView, stockCardText, type FrameTable, type Rect } from './artView.ts';
+import { cardFrame, connectedCut, galleryLine, NAME_MIN_SCALE, nameFit, resolveArtView, stockCardText, type FrameTable, type Rect } from './artView.ts';
 import { printsAsPicture } from './artworkLibrary.ts';
 import { insideEdgePairStarts, pageSide } from './binderPhysics.ts';
 import { cutPieces } from './printFit.ts';
@@ -266,6 +266,12 @@ export interface MatTile {
   /** The hole, in card fractions: the card's own frame, or the sheet's cut on a connected page (artView.ts). */
   cut: Rect;
   color: MatColor;
+  /**
+   * The Gallery look (matStyle.ts compact, MIC-108): the name and "Set · Number" centred under the
+   * hole. The hole keeps its size: the mat goes over a real card, so a taller hole would show the
+   * card's own text.
+   */
+  compact?: boolean;
 }
 
 export type FillTile = CardTile | ArtTile | InsertTile | MatTile;
@@ -634,6 +640,7 @@ export function collectFillTiles(
         tiles.push({
           kind: 'mat', page: pageIndex + 1, row: slot.row + 1, col: slot.col + 1,
           ...(m ? matTextFor(m, pageMat) : { name: 'Unknown card', hp: '', rarity: '', rows: [], dex: '' }),
+          ...(pageMat?.compact ? { compact: true } : {}),
           cut, color: mats!,
         });
       });
@@ -1190,6 +1197,23 @@ function drawMatTile(page: PDFPage, tile: MatTile, x: number, y: number, bold: P
   if (tile.dex) {
     const size = 34;
     page.drawText(tile.dex, { x: right - bold.widthOfTextAtSize(tile.dex, size), y: bottom, size, font: bold, color: dark ? MAT_DEX : MAT_DEX_LIGHT });
+  }
+  if (tile.compact) {
+    // Gallery: the name, then "Set · Number" smaller, both centred in the room under the hole.
+    const nameText = sanitize(tile.name);
+    const size = 12 * nameFit(bold.widthOfTextAtSize(nameText, 12), 0, w, 6).scale;
+    const line = sanitize(galleryLine(tile.rows));
+    const lineFull = line ? regular.widthOfTextAtSize(line, 8) : 0;
+    const lineSize = 8 * (lineFull > w * 0.97 ? Math.max(NAME_MIN_SCALE, (w * 0.97) / lineFull) : 1);
+    const mid = (hy + bottom) / 2;
+    const top = mid + (line ? 6 : -4);
+    const [name] = wrap(nameText, bold, size, w, 1);
+    if (name) drawCentered(page, name, top, bold, size, ink, left + w / 2);
+    if (line) {
+      const [l] = wrap(line, regular, lineSize, w, 1);
+      if (l) drawCentered(page, l, top - 12, regular, lineSize, muted, left + w / 2);
+    }
+    return;
   }
   let cursor = hy - 16;
   if (cursor - 12 < bottom) return;

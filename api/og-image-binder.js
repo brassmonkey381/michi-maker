@@ -393,6 +393,8 @@ const ART_WINDOW = { x0: 0.086, y0: 0.103, x1: 0.917, y1: 0.462 };
 const ART_FULL_TRIM = { left: 0.047, right: 0.042, top: 0.033, bottom: 0.033 };
 const CARD_H_OVER_W = 88 / 63;
 const ART_WINDOW_H_OVER_W = ((ART_WINDOW.y1 - ART_WINDOW.y0) * CARD_H_OVER_W) / (ART_WINDOW.x1 - ART_WINDOW.x0);
+/** artView.ts GALLERY_ASPECT (MIC-108): Gallery's taller art box, cut at the sides. */
+const GALLERY_ASPECT = 0.9;
 const ART_FULL_GAP_OVER_W = (ART_FULL_TRIM.left + ART_FULL_TRIM.right) / (1 - ART_FULL_TRIM.left - ART_FULL_TRIM.right);
 const ART_FULL_H_OVER_W = ((1 - ART_FULL_TRIM.top - ART_FULL_TRIM.bottom) * CARD_H_OVER_W) / (1 - ART_FULL_TRIM.left - ART_FULL_TRIM.right);
 
@@ -525,6 +527,8 @@ function normalizeMat(raw) {
   if (out.picture && raw.autoInk === true) out.autoInk = true;
   // MIC-108: the scrim and the dex per pocket; and a picture put away (the Paper look) draws as the paper alone.
   if (out.picture && raw.adapt === true) out.adapt = true;
+  if (raw.legible === true) out.legible = true;
+  if (raw.compact === true) out.compact = true;
   if (out.picture && raw.pictureOff === true) {
     delete out.picture;
     delete out.spread;
@@ -561,7 +565,7 @@ function attachStyles(pages, binder) {
 }
 
 /** The mat's colours, as matStyle.ts matPalette cuts them from the ink and the paper. */
-function matPalette(mat, luminance, dexLuminance) {
+function matPalette(mat, luminance, page) {
   const paper = (mat && mat.paper) || DEFAULT_MAT_PAPER;
   let ink = (mat && mat.ink) || DEFAULT_MAT_INK;
   // The ground the ink is read against: the paper, or with a following ink the opposite of the
@@ -572,24 +576,26 @@ function matPalette(mat, luminance, dexLuminance) {
     ink = dark ? '#111114' : '#f6f3ea';
     ground = dark ? '#f6f3ea' : '#111114';
   }
-  const full = !!mat && mat.halo === 'wide';
   const base = mat && mat.picture && mat.scrim ? mat.scrim : 0;
-  // MIC-108: per pocket, the scrim this pocket's text needs, and a watermark that shows.
-  const adapt = !!(mat && mat.picture && mat.adapt);
-  const scrim = adapt && luminance !== undefined ? pocketScrim(base, luminance, ink, ground) : base;
-  const watermark = adapt && dexLuminance !== undefined ? dexWatermark(ink, ground, dexLuminance + scrim * (greyOf(ground) - dexLuminance)) : mixHex(ink, ground, 0.94);
+  // MIC-108 (owner 2026-12-25: "make all scrim uniform"): an Auto mat takes the page's one fit.
+  const fit = mat && mat.picture && mat.adapt && page ? page : undefined;
+  const scrim = fit ? fit.scrim : base;
+  const halo = (mat && mat.halo) || (fit ? fit.halo : undefined);
+  const full = halo === 'wide';
+  const legible = !!(mat && mat.legible);
+  const watermark = (fit && fit.watermark) || mixHex(ink, ground, legible ? 0.84 : 0.94);
   return {
     paper,
     ink,
     ground,
-    halo: mat ? mat.halo : undefined,
+    halo,
     scrim,
     picture: mat ? mat.picture : undefined,
     family: MAT_FONT_FAMILY[(mat && mat.font) || 'serif'],
-    sub: full ? ink : mixHex(ink, ground, 0.35),
-    label: full ? ink : mixHex(ink, ground, 0.5),
+    sub: full ? ink : mixHex(ink, ground, legible ? 0.15 : 0.35),
+    label: full ? ink : mixHex(ink, ground, legible ? 0.18 : 0.5),
     value: full ? ink : mixHex(ink, ground, 0.08),
-    rule: full ? ink : mixHex(ink, ground, 0.8),
+    rule: full ? ink : mixHex(ink, ground, legible ? 0.7 : 0.8),
     watermark,
   };
 }
@@ -601,24 +607,49 @@ function greyOf(hex) {
 }
 const toLinear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const toGamma = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
-function pocketScrim(base, grey, ink, ground) {
+function scrimNeed(grey, ink, ground) {
   const li = toLinear(greyOf(ink));
   const lg = greyOf(ground);
   const darkInk = li < toLinear(lg);
-  const need = darkInk ? 7 * (li + 0.05) - 0.05 : (li + 0.05) / 7 - 0.05;
+  const need = darkInk ? 4.5 * (li + 0.05) - 0.05 : (li + 0.05) / 4.5 - 0.05;
   const needGrey = toGamma(Math.min(1, Math.max(0, need)));
-  let a = 0;
-  if (darkInk ? grey < needGrey : grey > needGrey) a = Math.abs(lg - grey) < 1e-6 ? 1 : (needGrey - grey) / (lg - grey);
-  a = Math.min(1, Math.max(0, a));
-  if (a > 0.35) a = Math.max(a, 0.85);
-  return Math.round(Math.max(a, base) * 100) / 100;
+  if (!(darkInk ? grey < needGrey : grey > needGrey)) return 0;
+  return Math.min(1, Math.max(0, Math.abs(lg - grey) < 1e-6 ? 1 : (needGrey - grey) / (lg - grey)));
 }
-function dexWatermark(ink, ground, under) {
+function pageFit(mat, text, dex) {
+  const ink = mat.ink || DEFAULT_MAT_INK;
+  const ground = mat.paper || DEFAULT_MAT_PAPER;
+  const base = mat.scrim || 0;
+  const hardest = text.length ? Math.max(...text.map((g) => scrimNeed(g, ink, ground))) : 0;
+  const scrim = Math.round(Math.min(Math.max(hardest, base), base + 0.15) * 100) / 100;
+  const darkInk = greyOf(ink) < greyOf(ground);
+  const under = dex.map((g) => g + scrim * (greyOf(ground) - g));
+  const corner = under.length ? (darkInk ? Math.max(...under) : Math.min(...under)) : greyOf(ground);
+  return { scrim, halo: hardest > scrim + 0.005 ? 'thin' : undefined, watermark: dexWatermark(ink, ground, corner, mat.legible ? 0.84 : 0.94) };
+}
+/** matStyle.ts stockCardRects: the text block and the dex corner of a stock card w by h. */
+function stockCardRects(w, h, dexSide, compact) {
+  const m = Math.round(w * 0.07);
+  const ww = Math.max(0, w - m * 2);
+  const wh = ww * (compact ? Math.max(ART_WINDOW_H_OVER_W, GALLERY_ASPECT) : ART_WINDOW_H_OVER_W);
+  const u = w / 300;
+  const dw = ww * 0.5;
+  const dl = dexSide === 'left' ? m : dexSide === 'center' ? m + (ww - dw) / 2 : m + ww - dw;
+  return { text: { left: m, top: m + wh, width: ww, height: Math.max(1, h - m - wh) }, dex: { left: dl, top: Math.max(0, h - 62 * u), width: dw, height: 56 * u } };
+}
+/** matStyle.ts pageFitFor: one Auto fit for a page's stock cards. */
+function pageFitFor(mat, sample, slices, w, h) {
+  const r = stockCardRects(w, h, mat.align && mat.align.dex, !!mat.compact);
+  const at = (sl, x) => luminanceUnder(sample, sl ? { width: sl.width, height: sl.height } : { width: w, height: h }, { ...x, left: (sl ? -sl.left : 0) + x.left, top: (sl ? -sl.top : 0) + x.top });
+  const all = slices.length ? slices : [undefined];
+  return pageFit(mat, all.map((sl) => at(sl, r.text)), all.map((sl) => at(sl, r.dex)));
+}
+function dexWatermark(ink, ground, under, from = 0.94) {
   const bg = toLinear(Math.min(1, Math.max(0, under)));
-  for (let t = 0.94; t >= 0.5; t -= 0.02) {
+  for (let t = from; t >= 0.5; t -= 0.02) {
     const c = mixHex(ink, ground, t);
     const l = toLinear(greyOf(c));
-    if ((Math.max(l, bg) + 0.05) / (Math.min(l, bg) + 0.05) >= 1.5) return c;
+    if ((Math.max(l, bg) + 0.05) / (Math.min(l, bg) + 0.05) >= 1.6) return c;
   }
   return mixHex(ink, ground, 0.5);
 }
@@ -736,8 +767,8 @@ function textWidth(text, family, weight, size, letterSpacing = 0) {
 }
 
 /** A card's picture cut to its window (or to the art inside a full-art border), filling a box. */
-function artWindowImg(src, boxW, cut) {
-  const place = cut === 'full' ? fullArtPlacement(boxW) : windowPlacement(boxW);
+function artWindowImg(src, boxW, cut, boxH) {
+  const place = cut === 'full' ? fullArtPlacement(boxW) : boxH ? coverWindowPlacement(boxW, boxH) : windowPlacement(boxW);
   return h('img', {
     src,
     width: Math.round(place.width),
@@ -746,18 +777,29 @@ function artWindowImg(src, boxW, cut) {
   });
 }
 
+/** artView.ts coverPlacement over the art window: fill a taller box, cut evenly at the sides. */
+function coverWindowPlacement(boxW, boxH) {
+  const rw = ART_WINDOW.x1 - ART_WINDOW.x0;
+  const rh = ART_WINDOW.y1 - ART_WINDOW.y0;
+  const width = Math.max(boxW / rw, boxH / (rh * CARD_H_OVER_W));
+  const height = width * CARD_H_OVER_W;
+  return { width, height, left: -ART_WINDOW.x0 * width - (rw * width - boxW) / 2, top: -ART_WINDOW.y0 * height - (rh * height - boxH) / 2 };
+}
+
 /**
  * THE STOCK CARD (ArtViewCard.tsx StockCard): the art window at the full width of a near-black
  * card, no rescaling, and under it the name, a type and stage line, and the references in a ruled
  * table, as many rows as fit. The pocket's ring or sleeve sits round it as round any card.
  */
-function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice) {
+function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice, fit) {
   const ring = wear ? wear.ring : 0;
   const cw = w - ring * 2;
   const chh = hgt - ring * 2;
   const margin = Math.round(cw * 0.07);
   const windowW = Math.max(0, cw - margin * 2);
-  const windowH = windowW * ART_WINDOW_H_OVER_W;
+  // GALLERY (matStyle.ts compact, MIC-108): a taller art box, then the name and one small line, centred.
+  const compact = !!(mat && mat.compact);
+  const windowH = windowW * (compact ? Math.max(ART_WINDOW_H_OVER_W, GALLERY_ASPECT) : ART_WINDOW_H_OVER_W);
   const unit = cw / 300;
   const nameSize = Math.max(8, 27 * unit);
   const rowSize = Math.max(6, 12.5 * unit);
@@ -769,15 +811,12 @@ function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice) {
   // An ink that follows the picture reads the brightness under this mat's text block (ArtViewCard
   // StockCard does the same with the app's reader): within the whole picture, or this pocket's slice.
   const textBlock = { left: (slice ? -slice.left : 0) + margin, top: (slice ? -slice.top : 0) + margin + windowH, width: windowW, height: Math.max(1, chh - margin - windowH) };
-  const reads = picture && mat && (mat.autoInk || mat.adapt);
+  const reads = picture && mat && mat.autoInk;
   const lumBox = slice ? { width: slice.width, height: slice.height } : { width: cw, height: chh };
   const luminance = reads ? luminanceUnder(LUMINANCE.get(picture), lumBox, textBlock) : undefined;
-  // MIC-108: the dex number's corner, as StockCard reads it.
-  const dexW = windowW * 0.5;
-  const dexSide = mat && mat.align && mat.align.dex;
-  const dexLeft = dexSide === 'left' ? margin : dexSide === 'center' ? margin + (windowW - dexW) / 2 : margin + windowW - dexW;
-  const dexLuminance = reads && mat.adapt ? luminanceUnder(LUMINANCE.get(picture), lumBox, { left: (slice ? -slice.left : 0) + dexLeft, top: (slice ? -slice.top : 0) + Math.max(0, chh - 62 * unit), width: dexW, height: 56 * unit }) : undefined;
-  const pal = matPalette(mat, luminance, dexLuminance);
+  // MIC-108: the page's one Auto fit (pageGrid reads it), or this card's own when it has none.
+  const ownFit = !fit && picture && mat && mat.adapt && LUMINANCE.get(picture) ? pageFitFor(mat, LUMINANCE.get(picture), [slice], cw, chh) : undefined;
+  const pal = matPalette(mat, luminance, fit || ownFit);
   const family = pal.family;
   const text = stockText(fact, mat);
   const rows = text.rows.slice(0, Math.max(0, Math.floor(spare / rowH)));
@@ -789,7 +828,17 @@ function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice) {
   const ALIGN_ITEMS = { left: 'flex-start', center: 'center', right: 'flex-end' };
   const textKids = [];
   let tightRule = false;
-  if (text.name || text.hp || text.rarity) {
+  if (compact) {
+    // Gallery: the name, then "Set · Number" on one smaller line, centred (MIC-107 shrink for both).
+    const nameW = textWidth(text.name, family, 700, nameSize);
+    const nameScaled = nameSize * nameFit(nameW, 0, windowW, 6).scale;
+    const line = text.rows.filter((r) => r.label === 'Set' || r.label === 'Number').map((r) => r.value).join(' \u00b7 ');
+    const lineSize = rowSize * 1.1;
+    const lineW = line ? textWidth(line, family, 400, lineSize) : 0;
+    const lineScaled = lineSize * (lineW > windowW * 0.97 ? Math.max(NAME_MIN_SCALE, (windowW * 0.97) / lineW) : 1);
+    if (text.name) textKids.push(h('div', { style: { display: 'flex', justifyContent: 'center', maxWidth: windowW, fontSize: nameScaled, lineHeight: 1.15, fontWeight: 700, fontFamily: family, color: pal.ink, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', ...hs } }, text.name));
+    if (line) textKids.push(h('div', { style: { display: 'flex', justifyContent: 'center', maxWidth: windowW, marginTop: 2 * unit, fontSize: lineScaled, lineHeight: 1.35, fontFamily: family, color: pal.sub, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', ...hs } }, line));
+  } else if (text.name || text.hp || text.rarity) {
     const corner = [];
     if (text.hp) corner.push(h('div', { style: { display: 'flex', fontSize: rowSize * 1.1, lineHeight: 1.3, fontWeight: 700, fontFamily: family, color: pal.ink, whiteSpace: 'nowrap', ...hs } }, text.hp));
     if (text.rarity) corner.push(h('div', { style: { display: 'flex', fontSize: labelSize, lineHeight: 1.3, letterSpacing: 1.2 * unit, fontFamily: family, color: pal.sub, whiteSpace: 'nowrap', ...hs } }, text.rarity.toUpperCase()));
@@ -819,8 +868,8 @@ function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice) {
       ]),
     );
   }
-  if (rows.length) textKids.push(h('div', { style: { display: 'flex', height: 1, marginTop: (tightRule ? 6 : 10) * unit, backgroundColor: pal.rule } }));
-  for (const r of rows) {
+  if (rows.length && !compact) textKids.push(h('div', { style: { display: 'flex', height: 1, marginTop: (tightRule ? 6 : 10) * unit, backgroundColor: pal.rule } }));
+  for (const r of compact ? [] : rows) {
     textKids.push(
       h(
         'div',
@@ -847,13 +896,17 @@ function stockCard(left, top, w, hgt, art, fact, wear, mat, picture, slice) {
       kids.push(h('div', { style: { display: 'flex', position: 'absolute', left: 0, top: Math.round(from) + fade, width: cw, height: Math.max(0, Math.round(chh - from) - fade), backgroundColor: alphaHex(pal.ground, pal.scrim) } }));
     }
   }
-  kids.push(h('div', { style: { display: 'flex', position: 'absolute', left: margin, top: margin, width: windowW, height: Math.round(windowH), overflow: 'hidden', backgroundColor: '#000' } }, art ? [artWindowImg(art.src, windowW, 'window')] : []));
+  kids.push(h('div', { style: { display: 'flex', position: 'absolute', left: margin, top: margin, width: windowW, height: Math.round(windowH), overflow: 'hidden', backgroundColor: '#000' } }, art ? [artWindowImg(art.src, windowW, 'window', compact ? windowH : undefined)] : []));
   if (text.dex) {
     // The dex number, large and a shade above the paper, in the bottom corner; under the rows.
     const at = align.dex === 'left' ? { left: margin } : align.dex === 'center' ? { left: margin, width: windowW, justifyContent: 'center' } : { right: margin };
     kids.push(h('div', { style: { display: 'flex', position: 'absolute', ...at, bottom: 6 * unit, fontSize: 56 * unit, lineHeight: 1, fontFamily: family, color: pal.watermark, whiteSpace: 'nowrap', ...hs } }, text.dex));
   }
-  kids.push(h('div', { style: { display: 'flex', flexDirection: 'column', position: 'absolute', left: margin, top: margin + windowH + 10 * unit, width: windowW } }, textKids));
+  kids.push(
+    compact
+      ? h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', position: 'absolute', left: margin, top: margin + windowH, width: windowW, height: Math.max(0, chh - margin - windowH - margin * 0.6) } }, textKids)
+      : h('div', { style: { display: 'flex', flexDirection: 'column', position: 'absolute', left: margin, top: margin + windowH + 10 * unit, width: windowW } }, textKids),
+  );
   const card = h(
     'div',
     {
@@ -1136,6 +1189,11 @@ function pageGrid(page, cw, ch, manifest, art, look) {
   const matPicture = mat && mat.picture && art ? art.get(mat.picture) || null : null;
   const spread = !!(matPicture && mat.spread === 'page' && windowed);
   const sliceAt = (r, c) => (spread ? { left: c ? -c * colStep : 0, top: r ? -r * rowStep : 0, width: gridW, height: gridH } : undefined);
+  // MIC-108 (owner 2026-12-25: "make all scrim uniform"): an Auto mat's one fit for the page.
+  const sample = matPicture && windowed && mat.adapt ? LUMINANCE.get(matPicture) || null : null;
+  const fit = sample
+    ? pageFitFor(mat, sample, (page.binder_slots || []).filter((s) => s.card_id).map((s) => sliceAt(Math.trunc(s.row_index), Math.trunc(s.col_index))), cw, ch)
+    : undefined;
   const covered = new Set();
   const boxes = [];
   for (const s of page.binder_slots || []) {
@@ -1154,7 +1212,7 @@ function pageGrid(page, cw, ch, manifest, art, look) {
     const stock = windowedHere && a && !a.artwork && !a.hero && !isFullArtFact(fact);
     boxes.push(
       stock
-        ? stockCard(c * colStep, r * rowStep, cs * cw + (cs - 1) * GAP, rs * ch + (rs - 1) * GAP, a, fact, look ? pocketWear(look, s, a, cw) : null, mat, matPicture, sliceAt(r, c))
+        ? stockCard(c * colStep, r * rowStep, cs * cw + (cs - 1) * GAP, rs * ch + (rs - 1) * GAP, a, fact, look ? pocketWear(look, s, a, cw) : null, mat, matPicture, sliceAt(r, c), fit)
         : pocket(
             c * colStep,
             r * rowStep,

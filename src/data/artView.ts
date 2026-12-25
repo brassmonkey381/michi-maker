@@ -171,6 +171,40 @@ export function placement(boxW: number, rect: Rect): { width: number; height: nu
   return { width, height, left: -rect.x0 * width, top: -rect.y0 * height };
 }
 
+/**
+ * placement() for a box taller than the rectangle (the Gallery look, MIC-108): the rectangle fills
+ * the box's height and is cut evenly at both sides, so the art grows without showing the card
+ * around it. A box no taller than the rectangle is placement() exactly.
+ */
+export function coverPlacement(boxW: number, boxH: number, rect: Rect): { width: number; height: number; left: number; top: number } {
+  const rw = rect.x1 - rect.x0;
+  const rh = rect.y1 - rect.y0;
+  const width = Math.max(boxW / rw, boxH / (rh * CARD_H_OVER_W));
+  const height = width * CARD_H_OVER_W;
+  return { width, height, left: -rect.x0 * width - (rw * width - boxW) / 2, top: -rect.y0 * height - (rh * height - boxH) / 2 };
+}
+
+/**
+ * THE GALLERY WINDOW (MIC-108, owner 2026-12-25: "too sparse"): the art box's height over its
+ * width. Taller than the art window (0.6), so the art takes the room the table left, and cut at
+ * the sides no further than two thirds of the illustration's width.
+ */
+export const GALLERY_ASPECT = 0.9;
+
+/** The art box's height over width on a stock card: the rectangle's own, or Gallery's when taller. */
+export function stockWindowAspect(rect: Rect, compact: boolean): number {
+  const a = rectAspect(rect);
+  return compact ? Math.max(a, GALLERY_ASPECT) : a;
+}
+
+/** Gallery's one small line under the name: "Surging Sparks · 078/191", from the rows it shows. */
+export function galleryLine(rows: readonly { label: string; value: string }[]): string {
+  return rows
+    .filter((r) => r.label === 'Set' || r.label === 'Number')
+    .map((r) => r.value)
+    .join(' \u00b7 ');
+}
+
 /** placement() for the art window, or for a card's own rectangle when it has one. */
 export function windowPlacement(boxW: number, rect: Rect = ART_WINDOW): { width: number; height: number; left: number; top: number } {
   return placement(boxW, rect);

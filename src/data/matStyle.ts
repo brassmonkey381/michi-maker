@@ -21,6 +21,7 @@
  * PURE: no react-native, so `node --test` reaches all of it.
  */
 
+import { ART_WINDOW_H_OVER_W, GALLERY_ASPECT } from './artView.ts';
 import { speciesOf } from './collectorBinders.ts';
 
 export type MatFont = 'serif' | 'sans' | 'rounded' | 'mono';
@@ -137,10 +138,10 @@ export interface MatStyle {
    */
   spread?: 'page';
   /**
-   * MIC-108 (owner, 2026-12-25): the scrim set per pocket, as strong as that pocket's text needs
-   * and no stronger (pocketScrim), and the dex watermark kept readable on pale parts of the
-   * picture (dexWatermark). Needs a picture. Absent means the one scrim and the faint watermark
-   * every saved page already has.
+   * MIC-108 (owner, 2026-12-25): Auto. One scrim for the whole page, read from the picture so the
+   * hardest pocket's text reads (pageFit), the outline where it still falls short, and a dex
+   * watermark that shows. Needs a picture. Absent means the scrim and the faint watermark every
+   * saved page already has.
    */
   adapt?: true;
   /**
@@ -148,6 +149,14 @@ export interface MatStyle {
    * chose, so going back to Daylight or Midnight brings it back. Needs a picture.
    */
   pictureOff?: true;
+  /** Set by a look (MIC-108): the labels nearer the ink and the dex watermark a little stronger. */
+  legible?: true;
+  /**
+   * The Gallery layout (MIC-108, owner 2026-12-25: "center aligned... include the set and number"):
+   * everything centred, the name over one small line of the lines it shows ("Surging Sparks ·
+   * 078/191"), no table, and the art taller to fill the card.
+   */
+  compact?: true;
 }
 
 /** Each field set, cleared with null, or left alone. */
@@ -164,6 +173,8 @@ export interface MatStylePatch {
   autoInk?: true | null;
   adapt?: true | null;
   pictureOff?: true | null;
+  legible?: true | null;
+  compact?: true | null;
   /** Each section set, cleared with null, or left alone; the whole alignment cleared with null. */
   align?: { name?: MatAlign | null; rows?: MatAlign | null; dex?: MatAlign | null } | null;
 }
@@ -181,7 +192,7 @@ const FIELDS = new Set<string>(ALL_MAT_FIELDS);
  */
 export function normalizeMatStyle(value: unknown): MatStyle | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const raw = value as { paper?: unknown; picture?: unknown; ink?: unknown; font?: unknown; fields?: unknown; name?: unknown; spread?: unknown; halo?: unknown; scrim?: unknown; autoInk?: unknown; align?: unknown; adapt?: unknown; pictureOff?: unknown };
+  const raw = value as { paper?: unknown; picture?: unknown; ink?: unknown; font?: unknown; fields?: unknown; name?: unknown; spread?: unknown; halo?: unknown; scrim?: unknown; autoInk?: unknown; align?: unknown; adapt?: unknown; pictureOff?: unknown; legible?: unknown; compact?: unknown };
   const out: MatStyle = {};
   if (raw.name === 'clean' || raw.name === 'none') out.name = raw.name;
   if (raw.halo === 'thin' || raw.halo === 'wide') out.halo = raw.halo;
@@ -197,6 +208,8 @@ export function normalizeMatStyle(value: unknown): MatStyle | undefined {
   if (out.picture && raw.autoInk === true) out.autoInk = true;
   if (out.picture && raw.adapt === true) out.adapt = true;
   if (out.picture && raw.pictureOff === true) out.pictureOff = true;
+  if (raw.legible === true) out.legible = true;
+  if (raw.compact === true) out.compact = true;
   if (typeof raw.ink === 'string' && HEX.test(raw.ink) && raw.ink.toLowerCase() !== DEFAULT_MAT_INK) out.ink = raw.ink.toLowerCase();
   if (typeof raw.font === 'string' && FONTS.has(raw.font) && raw.font !== 'serif') out.font = raw.font as MatFont;
   if (Array.isArray(raw.fields)) {
@@ -225,7 +238,7 @@ function normalizeAlign(value: unknown): MatAlignment | undefined {
 /** Merge a change into a style: null clears a field, undefined leaves it. Normalised on the way out. */
 export function withMatStyle(current: MatStyle | undefined | null, patch: MatStylePatch): MatStyle | undefined {
   const next: Record<string, unknown> = { ...(current ?? {}) };
-  for (const key of ['paper', 'picture', 'ink', 'font', 'fields', 'name', 'spread', 'halo', 'scrim', 'autoInk', 'adapt', 'pictureOff'] as const) {
+  for (const key of ['paper', 'picture', 'ink', 'font', 'fields', 'name', 'spread', 'halo', 'scrim', 'autoInk', 'adapt', 'pictureOff', 'legible', 'compact'] as const) {
     if (patch[key] === undefined) continue;
     if (patch[key] === null) delete next[key];
     else next[key] = patch[key];
@@ -411,7 +424,7 @@ export interface MatPalette {
  * the brightness under this mat's text (luminanceUnder) for a style whose ink follows the
  * picture; without it, or without that style, the chosen ink stands.
  */
-export function matPalette(mat: MatStyle | undefined, luminance?: number, dexLuminance?: number): MatPalette {
+export function matPalette(mat: MatStyle | undefined, luminance?: number, page?: PageFit): MatPalette {
   mat = drawnMat(mat);
   const paper = mat?.paper ?? DEFAULT_MAT_PAPER;
   let ink = mat?.ink ?? DEFAULT_MAT_INK;
@@ -421,28 +434,34 @@ export function matPalette(mat: MatStyle | undefined, luminance?: number, dexLum
     ink = dark ? AUTO_INK_DARK : AUTO_INK_LIGHT;
     ground = dark ? AUTO_INK_LIGHT : AUTO_INK_DARK;
   }
-  // The wide outline sets the small lines in the full ink: faded cuts outlined read as grey.
-  const full = mat?.halo === 'wide';
   const base = mat?.picture && mat.scrim ? mat.scrim : 0;
-  // MIC-108: per pocket, the scrim this pocket's text needs, and a watermark that shows.
-  const adapt = !!(mat?.picture && mat.adapt);
-  const scrim = adapt && luminance !== undefined ? pocketScrim(base, luminance, ink, ground) : base;
-  const watermark = adapt && dexLuminance !== undefined ? dexWatermark(ink, ground, dexLuminance + scrim * (greyOf(ground) - dexLuminance)) : mix(ink, ground, 0.94);
+  // MIC-108 (owner, 2026-12-25: "make all scrim uniform"): an Auto mat takes ONE scrim, outline and
+  // watermark for the whole page (pageFit), so every pocket matches its neighbours.
+  const fit = mat?.picture && mat.adapt && page ? page : undefined;
+  const scrim = fit ? fit.scrim : base;
+  const halo: MatHalo | undefined = mat?.halo ?? fit?.halo;
+  // The wide outline sets the small lines in the full ink: faded cuts outlined read as grey.
+  const full = halo === 'wide';
+  // A look (legible) sets the labels and the small line nearer the ink, and the watermark a little stronger.
+  const legible = !!mat?.legible;
   return {
     paper,
     ink,
     ground,
     picture: mat?.picture,
     font: mat?.font ?? 'serif',
-    halo: mat?.halo,
+    halo,
     scrim,
-    sub: full ? ink : mix(ink, ground, 0.35),
-    label: full ? ink : mix(ink, ground, 0.5),
+    sub: full ? ink : mix(ink, ground, legible ? 0.15 : 0.35),
+    label: full ? ink : mix(ink, ground, legible ? 0.18 : 0.5),
     value: full ? ink : mix(ink, ground, 0.08),
-    rule: full ? ink : mix(ink, ground, 0.8),
-    watermark,
+    rule: full ? ink : mix(ink, ground, legible ? 0.7 : 0.8),
+    watermark: fit?.watermark ?? mix(ink, ground, legible ? DEX_LEGIBLE : 0.94),
   };
 }
+
+/** How faint a look's dex watermark starts: a background detail, but one that shows (0.94 is the stock card's). */
+export const DEX_LEGIBLE = 0.84;
 
 /** The mat as it is drawn: with the picture put away (pictureOff), the paper alone. */
 export function drawnMat(mat: MatStyle | undefined): MatStyle | undefined {
@@ -461,40 +480,96 @@ const toLinear = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055)
 const toGamma = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 const contrast = (a: number, b: number): number => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
-/** How readable text must be on a scrim: WCAG AAA, since the labels are small and faded and the picture is busy. */
-export const SCRIM_CONTRAST = 7;
+/** How readable the small text must be on a scrim: WCAG AA. */
+export const SCRIM_CONTRAST = 4.5;
 
-/**
- * THE SCRIM ONE POCKET NEEDS (MIC-108). `grey` is the picture's brightness under this pocket's
- * text (luminanceUnder). The tint toward the ground is made strong enough for the ink to read at
- * SCRIM_CONTRAST. A pocket that needs more than a third
- * goes most of the way (0.85) instead: a half-strength pale tint over a dark picture is the muddy
- * grey, and a near-solid one reads as the paper. Never below the look's own strength, so every
- * pocket is at least as readable as the one scrim it replaces.
- */
-export function pocketScrim(base: number, grey: number, ink: string, ground: string): number {
+/** How far Auto may raise the page's scrim over the look's own, so the picture stays clearly visible. */
+export const SCRIM_LIFT = 0.15;
+
+/** The tint toward `ground` that text in `ink` needs over a patch of brightness `grey` for SCRIM_CONTRAST. */
+export function scrimNeed(grey: number, ink: string, ground: string): number {
   const li = toLinear(greyOf(ink));
   const lg = greyOf(ground);
   const darkInk = li < toLinear(lg);
   const need = darkInk ? SCRIM_CONTRAST * (li + 0.05) - 0.05 : (li + 0.05) / SCRIM_CONTRAST - 0.05;
   const needGrey = toGamma(Math.min(1, Math.max(0, need)));
-  let a = 0;
-  if (darkInk ? grey < needGrey : grey > needGrey) a = Math.abs(lg - grey) < 1e-6 ? 1 : (needGrey - grey) / (lg - grey);
-  a = Math.min(1, Math.max(0, a));
-  if (a > 0.35) a = Math.max(a, 0.85);
-  return Math.round(Math.max(a, base) * 100) / 100;
+  if (!(darkInk ? grey < needGrey : grey > needGrey)) return 0;
+  return Math.min(1, Math.max(0, Math.abs(lg - grey) < 1e-6 ? 1 : (needGrey - grey) / (lg - grey)));
+}
+
+/** One page's Auto values (MIC-108): the same for every pocket on it. */
+export interface PageFit {
+  scrim: number;
+  /** Set when the hardest pocket still falls short at that scrim: every pocket is outlined. */
+  halo?: MatHalo;
+  watermark: string;
+}
+
+/** A rectangle in the picture's box: for a page-wide spread the box is the whole grid, else one pocket. */
+export interface MatRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
 }
 
 /**
- * THE DEX WATERMARK ON A PALE PATCH (MIC-108): faint by design, the ink faded nearly to the
- * ground, but never so faint it disappears. `under` is the brightness behind the number after the
- * scrim. Fades less until it stands 1.5 to 1 against what is behind it.
+ * THE PAGE'S AUTO SCRIM (MIC-108; owner 2026-12-25: "please make all scrim uniform"). `text` and
+ * `dex` are every pocket's text block and dex corner, each read as a brightness under the picture
+ * (luminanceUnder). One scrim for the page, from the hardest pocket, but never more than
+ * SCRIM_LIFT over the look's own, so the picture stays clearly visible; where the hardest pocket
+ * still falls short, every pocket gets the thin outline instead of more scrim. The watermark is
+ * one colour too, readable over the palest corner.
  */
-export function dexWatermark(ink: string, ground: string, under: number): string {
+export function pageFit(mat: MatStyle, text: readonly number[], dex: readonly number[]): PageFit {
+  const ink = mat.ink ?? DEFAULT_MAT_INK;
+  const ground = mat.paper ?? DEFAULT_MAT_PAPER;
+  const base = mat.scrim ?? 0;
+  const hardest = text.length ? Math.max(...text.map((g) => scrimNeed(g, ink, ground))) : 0;
+  const scrim = Math.round(Math.min(Math.max(hardest, base), base + SCRIM_LIFT) * 100) / 100;
+  const darkInk = greyOf(ink) < greyOf(ground);
+  // The hardest corner for a faint watermark is the one most like the ground after the scrim.
+  const under = dex.map((g) => g + scrim * (greyOf(ground) - g));
+  const corner = under.length ? (darkInk ? Math.max(...under) : Math.min(...under)) : greyOf(ground);
+  return { scrim, halo: hardest > scrim + 0.005 ? 'thin' : undefined, watermark: dexWatermark(ink, ground, corner, mat.legible ? DEX_LEGIBLE : 0.94) };
+}
+
+/**
+ * Where a stock card `w` by `h` puts its text block and its dex corner, in its own coordinates
+ * (ArtViewCard StockCard: 7% margins, the window's height, the dex in the bottom 62 of 300 units).
+ */
+export function stockCardRects(w: number, h: number, dexSide?: MatAlign, compact = false): { text: MatRect; dex: MatRect } {
+  const m = Math.round(w * 0.07);
+  const ww = Math.max(0, w - m * 2);
+  const wh = ww * (compact ? Math.max(ART_WINDOW_H_OVER_W, GALLERY_ASPECT) : ART_WINDOW_H_OVER_W);
+  const u = w / 300;
+  const dw = ww * 0.5;
+  const dl = dexSide === 'left' ? m : dexSide === 'center' ? m + (ww - dw) / 2 : m + ww - dw;
+  return { text: { left: m, top: m + wh, width: ww, height: Math.max(1, h - m - wh) }, dex: { left: dl, top: Math.max(0, h - 62 * u), width: dw, height: 56 * u } };
+}
+
+/**
+ * pageFit for a page's stock cards, each `w` by `h`. `slices` holds one entry per card: its slice
+ * of a page-wide picture (spreadSlice), or undefined when the picture sits whole in every pocket.
+ */
+export function pageFitFor(mat: MatStyle, sample: LuminanceSample, slices: readonly (MatRect | undefined)[], w: number, h: number): PageFit {
+  const r = stockCardRects(w, h, mat.align?.dex, !!mat.compact);
+  const at = (sl: MatRect | undefined, x: MatRect) =>
+    luminanceUnder(sample, sl ? { width: sl.width, height: sl.height } : { width: w, height: h }, { ...x, left: (sl ? -sl.left : 0) + x.left, top: (sl ? -sl.top : 0) + x.top });
+  const all = slices.length ? slices : [undefined];
+  return pageFit(mat, all.map((sl) => at(sl, r.text)), all.map((sl) => at(sl, r.dex)));
+}
+
+/**
+ * THE DEX WATERMARK ON A PALE PATCH (MIC-108): a background detail, the ink faded toward the
+ * ground (`from` of the way), but never so faint it disappears. `under` is the brightness behind
+ * the number after the scrim. Fades less until it stands 1.6 to 1 against what is behind it.
+ */
+export function dexWatermark(ink: string, ground: string, under: number, from = 0.94): string {
   const bg = toLinear(Math.min(1, Math.max(0, under)));
-  for (let t = 0.94; t >= 0.5; t -= 0.02) {
+  for (let t = from; t >= 0.5; t -= 0.02) {
     const c = mix(ink, ground, t);
-    if (contrast(toLinear(greyOf(c)), bg) >= 1.5) return c;
+    if (contrast(toLinear(greyOf(c)), bg) >= 1.6) return c;
   }
   return mix(ink, ground, 0.5);
 }
@@ -505,12 +580,14 @@ export type MatLook = 'daylight' | 'midnight' | 'gallery' | 'paper';
 export const MAT_LOOKS: { id: MatLook; label: string; blurb: string }[] = [
   { id: 'daylight', label: 'Daylight', blurb: 'A light scrim and black text over one picture across the page.' },
   { id: 'midnight', label: 'Midnight', blurb: 'A dark scrim and white text over one picture across the page.' },
-  { id: 'gallery', label: 'Gallery', blurb: 'The art and the name only, no table.' },
+  { id: 'gallery', label: 'Gallery', blurb: 'Bigger art, the name centred with the set and number under it, no table.' },
   { id: 'paper', label: 'Paper', blurb: 'Plain cream and black text, no picture. The least ink to print.' },
 ];
 
 export const LOOK_CREAM = '#f6f3ea';
 export const LOOK_BLACK = '#111114';
+/** Midnight's page scrim: dark enough for white text, light enough that the picture reads as one piece. */
+export const MIDNIGHT_SCRIM = 0.6;
 
 /**
  * What a look changes. It never throws away a picture someone chose: Paper puts it away
@@ -518,8 +595,8 @@ export const LOOK_BLACK = '#111114';
  * when there has never been one. Gallery only changes the lines.
  */
 export function lookPatch(look: MatLook, current: MatStyle | undefined, fallbackPicture?: string): MatStylePatch {
-  if (look === 'gallery') return { fields: [] };
-  if (look === 'paper') return { paper: LOOK_CREAM, ink: LOOK_BLACK, autoInk: null, halo: null, fields: null, pictureOff: current?.picture ? true : null };
+  if (look === 'gallery') return { fields: ['set', 'number'], compact: true, legible: true };
+  if (look === 'paper') return { paper: LOOK_CREAM, ink: LOOK_BLACK, autoInk: null, halo: null, fields: null, compact: null, legible: true, pictureOff: current?.picture ? true : null };
   const picture = current?.picture ?? fallbackPicture;
   const day = look === 'daylight';
   return {
@@ -531,21 +608,23 @@ export function lookPatch(look: MatLook, current: MatStyle | undefined, fallback
     autoInk: null,
     halo: null,
     fields: null,
-    scrim: day ? 0.5 : 0.75,
+    compact: null,
+    scrim: day ? 0.5 : MIDNIGHT_SCRIM,
     adapt: true,
+    legible: true,
   };
 }
 
 /** Which look a style is, if it is exactly one (for the Looks row's highlight). */
 export function lookOf(mat: MatStyle | undefined): MatLook | undefined {
   if (!mat) return undefined;
-  if (mat.fields && mat.fields.length === 0) return 'gallery';
+  if (mat.compact) return 'gallery';
   const ink = mat.ink ?? DEFAULT_MAT_INK;
   const paper = mat.paper ?? DEFAULT_MAT_PAPER;
   if (mat.pictureOff || !mat.picture) return paper === LOOK_CREAM && ink === LOOK_BLACK && !mat.fields ? 'paper' : undefined;
-  if (!mat.adapt || mat.spread !== 'page' || mat.fields || mat.autoInk) return undefined;
+  if (!mat.adapt || mat.spread !== 'page' || mat.fields || mat.autoInk || mat.compact) return undefined;
   if (paper === LOOK_CREAM && ink === LOOK_BLACK && mat.scrim === 0.5) return 'daylight';
-  if (paper === DEFAULT_MAT_PAPER && ink === LOOK_CREAM && mat.scrim === 0.75) return 'midnight';
+  if (paper === DEFAULT_MAT_PAPER && ink === LOOK_CREAM && mat.scrim === MIDNIGHT_SCRIM) return 'midnight';
   return undefined;
 }
 

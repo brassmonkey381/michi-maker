@@ -10,8 +10,8 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { Fonts, Weight } from '@/constants/theme';
-import { ART_WINDOW, cutFor, nameFit, placement, rectAspect, stockCardText, WINDOW_CUT, type FrameClass, type SheetCut } from '@/data/artView';
-import { drawnMat, luminanceUnder, matFieldOfRow, matName, matPalette, matShows, withAlphaHex, type MatAlign, type MatStyle } from '@/data/matStyle';
+import { ART_WINDOW, coverPlacement, cutFor, galleryLine, NAME_MIN_SCALE, nameFit, placement, stockCardText, stockWindowAspect, WINDOW_CUT, type FrameClass, type SheetCut } from '@/data/artView';
+import { drawnMat, luminanceUnder, matFieldOfRow, matName, matPalette, matShows, withAlphaHex, type MatAlign, type MatStyle, pageFitFor, type PageFit } from '@/data/matStyle';
 import type { CatalogCard } from '@/lib/catalog';
 import { useFontsTick } from '@/lib/fontsTick';
 import { usePictureLuminance } from '@/lib/pictureLuminance';
@@ -28,11 +28,16 @@ export type RenderCardImage = () => ReactNode;
  * it follows the pocket. `cut` says which rectangle of the card lands on the box (artView.ts
  * SheetCut): the page's cut on a connected sheet, the card's own frame on a stock card.
  */
-export function ArtWindow({ renderImage, radius = 0, cut = WINDOW_CUT }: { renderImage: RenderCardImage; radius?: number; cut?: SheetCut }) {
+export function ArtWindow({ renderImage, radius = 0, cut = WINDOW_CUT, cover = false }: { renderImage: RenderCardImage; radius?: number; cut?: SheetCut; /** A box taller than the cut (Gallery): fill its height, cut at the sides (coverPlacement). */ cover?: boolean }) {
   const [boxW, setBoxW] = useState(0);
-  const place = boxW > 0 ? placement(boxW, cut.rect) : null;
+  const [boxH, setBoxH] = useState(0);
+  const place = boxW > 0 ? (cover && boxH > 0 ? coverPlacement(boxW, boxH, cut.rect) : placement(boxW, cut.rect)) : null;
   return (
-    <View onLayout={(e) => setBoxW(e.nativeEvent.layout.width)} style={[styles.fill, { overflow: 'hidden', borderRadius: radius, backgroundColor: '#000' }]}>
+    <View
+      onLayout={(e) => {
+        setBoxW(e.nativeEvent.layout.width);
+        setBoxH(e.nativeEvent.layout.height);
+      }} style={[styles.fill, { overflow: 'hidden', borderRadius: radius, backgroundColor: '#000' }]}>
       {place ? (
         <View style={{ position: 'absolute', left: place.left, top: place.top, width: place.width, height: place.height }}>{renderImage()}</View>
       ) : null}
@@ -48,11 +53,13 @@ export function ArtWindow({ renderImage, radius = 0, cut = WINDOW_CUT }: { rende
  * card's own class (artView.ts cardFrame): a V's bleed cut is taller than a window and takes the
  * room from the table, which is the right trade; the art is what the view is for.
  */
-export function StockCard({ card, radius, small, renderImage, frame, mat, slice }: { card: CatalogCard | undefined; radius: number; small: boolean; renderImage: RenderCardImage; frame?: FrameClass; mat?: MatStyle; /** This pocket's slice of a page-wide mat picture (matStyle.ts spreadSlice); absent means the whole picture. */ slice?: { left: number; top: number; width: number; height: number } }) {
+export function StockCard({ card, radius, small, renderImage, frame, mat, slice, pageFit }: { card: CatalogCard | undefined; radius: number; small: boolean; renderImage: RenderCardImage; frame?: FrameClass; mat?: MatStyle; /** The page's one Auto scrim (matStyle.ts pageFit, MIC-108), read by the grid. */ pageFit?: PageFit; /** This pocket's slice of a page-wide mat picture (matStyle.ts spreadSlice); absent means the whole picture. */ slice?: { left: number; top: number; width: number; height: number } }) {
   const [box, setBox] = useState({ w: 0, h: 0 });
   // The name's and the HP-over-rarity corner's natural widths, read off an unseen copy (MIC-107).
   const [nameW, setNameW] = useState(0);
   const [cornerW, setCornerW] = useState(0);
+  // Gallery's set-and-number line, measured the same way so it shrinks before it is cut.
+  const [lineW, setLineW] = useState(0);
   // Measured again once the web fonts are in: the fallback face is narrower.
   const fontsTick = useFontsTick();
   const rect = frame ?? ART_WINDOW;
@@ -60,22 +67,21 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice 
   // The card's own margins: 7% of its width each side, as the mock-up had them.
   const margin = Math.round(box.w * 0.07);
   const windowW = Math.max(0, box.w - margin * 2);
-  const windowH = windowW * rectAspect(rect);
+  // GALLERY (matStyle.ts compact, MIC-108): a taller art box, then the name and one small line, centred.
+  const compact = !!drawnMat(mat)?.compact;
+  const windowH = windowW * stockWindowAspect(rect, compact);
   // THE MAT (matStyle.ts): the paper, a picture over it, the ink, the face and which lines show.
   // An ink that follows the picture reads the brightness under this mat's text block: within
   // the whole picture, or within this pocket's slice of a page-wide one.
-  // MIC-108: a mat that adapts per pocket reads the picture too, under the text and under the dex.
+  // MIC-108: an Auto mat takes the page's one scrim (pageFit), read once by the grid; a card
+  // alone (no grid) reads its own.
   const drawn = drawnMat(mat);
-  const sample = usePictureLuminance(drawn?.picture && (drawn.autoInk || drawn.adapt) ? drawn.picture : undefined);
+  const sample = usePictureLuminance(drawn?.picture && (drawn.autoInk || (drawn.adapt && !pageFit)) ? drawn.picture : undefined);
   const under = (r: { left: number; top: number; width: number; height: number }) =>
     sample && box.w > 0 ? luminanceUnder(sample, slice ? { width: slice.width, height: slice.height } : { width: box.w, height: box.h }, { ...r, left: (slice ? -slice.left : 0) + r.left, top: (slice ? -slice.top : 0) + r.top }) : undefined;
   const luminance = under({ left: margin, top: margin + windowH, width: windowW, height: Math.max(1, box.h - margin - windowH) });
-  // The dex number's corner: the bottom 62 of 300 units, the side its alignment names.
-  const dexU = box.w / 300;
-  const dexW = windowW * 0.5;
-  const dexLeft = mat?.align?.dex === 'left' ? margin : mat?.align?.dex === 'center' ? margin + (windowW - dexW) / 2 : margin + windowW - dexW;
-  const dexLuminance = drawn?.adapt ? under({ left: dexLeft, top: Math.max(0, box.h - 62 * dexU), width: dexW, height: 56 * dexU }) : undefined;
-  const pal = matPalette(mat, luminance, dexLuminance);
+  const ownFit = !pageFit && drawn?.adapt && sample && box.w > 0 ? pageFitFor(drawn, sample, [slice], box.w, box.h) : undefined;
+  const pal = matPalette(mat, luminance, pageFit ?? ownFit);
   const family = Fonts[pal.font];
   const all = stockCardText(card, '');
   const text = {
@@ -110,6 +116,9 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice 
   const fit = nameFit(nameW, hasCorner ? cornerW : 0, windowW, 6);
   const nameScaled = nameSize * (align.name || fit.stacked || !hasCorner ? fit.scale : 1);
   // A stacked name and its small line sit tighter, so the rows under them barely move.
+  const line = compact ? galleryLine(text.rows) : '';
+  const lineSize = rowSize * 1.1;
+  const lineScale = lineW > windowW * 0.97 ? Math.max(NAME_MIN_SCALE, ((windowW * 0.97) / lineW)) : 1;
   const nameText = (shrinks: boolean) => (
     <Text numberOfLines={1} style={[styles.stockName, shrinks ? styles.stockNameText : null, { fontSize: nameScaled, lineHeight: nameScaled * (fit.stacked && !align.name ? 1.05 : 1.15), fontFamily: family, color: pal.ink }, halo]}>{text.name}</Text>
   );
@@ -136,7 +145,7 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice 
       {box.w > 0 ? (
         <>
           <View style={{ position: 'absolute', left: margin, top: margin, width: windowW, height: windowH }}>
-            <ArtWindow renderImage={renderImage} cut={cut} />
+            <ArtWindow renderImage={renderImage} cut={cut} cover={compact} />
           </View>
           {text.dex ? (
             // The dex number, large and a shade above the card's black, in the bottom corner as the
@@ -164,7 +173,23 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice 
               ) : null}
             </View>
           ) : null}
-          <View style={{ position: 'absolute', left: margin, right: margin, top: margin + windowH + 10 * unit }}>
+          {compact ? (
+            // Gallery: the name, then "Set · Number" on one smaller line, centred in the room under the art.
+            <View style={{ position: 'absolute', left: margin, right: margin, top: margin + windowH, bottom: margin * 0.6, alignItems: 'center', justifyContent: 'center' }}>
+              {text.name ? (
+                <Text numberOfLines={1} style={[styles.stockName, { fontSize: nameScaled, lineHeight: nameScaled * 1.15, fontFamily: family, color: pal.ink, textAlign: 'center' }, halo]}>{text.name}</Text>
+              ) : null}
+              {line ? (
+                <Text numberOfLines={1} style={{ fontSize: lineSize * lineScale, lineHeight: lineSize * 1.35, fontFamily: family, color: pal.sub, textAlign: 'center', marginTop: 2 * unit, ...halo }}>{line}</Text>
+              ) : null}
+              {line ? (
+                <View key={`l${fontsTick}`} pointerEvents="none" aria-hidden style={styles.measure}>
+                  <Text onLayout={(e) => setLineW(e.nativeEvent.layout.width)} style={{ fontSize: lineSize, fontFamily: family }}>{line}</Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
+          <View style={{ position: 'absolute', left: margin, right: margin, top: margin + windowH + 10 * unit, display: compact ? 'none' : 'flex' }}>
             {align.name ? (
               // A packed name section (matStyle.ts MatAlign): the name over an "HP · RARITY" line, at one side.
               <View style={{ alignItems: ALIGN_ITEMS[align.name] }}>

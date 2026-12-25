@@ -155,7 +155,7 @@ export function MatPanel({
   // THE LOOKS (MIC-108): one tap sets a whole style; every setting below stays editable.
   const looksRow = (
     <View style={local.looks} testID={id('looks')}>
-      <Text style={local.foldTitle}>Looks</Text>
+      <Text style={[local.foldTitle, local.looksTitle]}>Looks</Text>
       <View style={local.lookChips}>
         {MAT_LOOKS.map((l) => {
           const on = look === l.id;
@@ -343,15 +343,18 @@ const local = StyleSheet.create({
   table: { alignSelf: 'stretch', borderRadius: 12, borderWidth: 1, borderColor: Palette.hairlineStrong, backgroundColor: Palette.surface, overflow: 'hidden' },
   rule: { borderTopWidth: 1, borderTopColor: Palette.hairlineStrong },
   /** The Looks row (MIC-108): its title in the groups' column, four chips sharing the rest. */
-  looks: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 4 },
-  lookChips: { flex: 1, minWidth: 0, flexDirection: 'row', gap: 4 },
-  lookChip: { flex: 1, minWidth: 0, minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: Palette.controlBorder, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+  looks: { minHeight: 52, flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 10, paddingVertical: 4 },
+  // Two rows on a phone (MIC-108 stills: five in one row cut 'Daylight' to 'Dayli...').
+  lookChips: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  lookChip: { flexGrow: 1, flexBasis: '30%', minWidth: 0, minHeight: 44, borderRadius: Radius.control, borderWidth: 1, borderColor: Palette.controlBorder, backgroundColor: Palette.surface, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
   lookChipOn: { borderColor: Palette.accent, backgroundColor: Palette.accentSoft },
   lookText: { fontSize: 13, fontWeight: '600', color: Palette.ink },
   lookTextOn: { color: Palette.ink },
   fold: { height: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10 },
   foldOn: { backgroundColor: Palette.panel },
   foldTitle: { width: 48, fontSize: 15, fontWeight: '700', color: Palette.ink },
+  /** Level with the first row of chips. */
+  looksTitle: { marginTop: 12 },
   foldSays: { flex: 1, minWidth: 0, fontSize: 14, color: Palette.muted },
   picker: { gap: 8, padding: 8, borderTopWidth: 1, borderTopColor: Palette.hairline, backgroundColor: Palette.panel },
   /** Ten textures, five to a row, all on screen. */

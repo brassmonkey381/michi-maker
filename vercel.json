@@ -342,6 +342,10 @@
       "destination": "/app"
     },
     {
+      "source": "/creators",
+      "destination": "/creators"
+    },
+    {
       "source": "/sets",
       "destination": "/sets/index.html"
     },

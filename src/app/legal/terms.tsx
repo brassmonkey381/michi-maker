@@ -10,7 +10,7 @@ import { FAN_DISCLAIMER } from '@/components/layout/SiteFooter';
 import { ThemedText } from '@/components/themed-text';
 import { FontSize, Spacing } from '@/constants/theme';
 
-const LAST_UPDATED = 'November 9, 2026';
+const LAST_UPDATED = 'December 27, 2026';
 
 interface Section {
   heading: string;
@@ -80,7 +80,7 @@ const SECTIONS: Section[] = [
       // plans do deliver immediately is the limits coming off, which is the true version of the
       // same argument.
       'Because plans deliver their value immediately (higher limits, unlocked searches, digital output), we do not refund partial billing periods, except where the law of your country requires it. The one-time binder PDF unlock is delivered digital content: once your download has been generated it cannot be refunded. If a charge went wrong or you believe you were billed in error, contact support@michi-maker.com and we will make it right.',
-      'The free 3-day PRO trial requires no card and never turns into a charge on its own. When a trial or subscription ends and you are over the free limits, your extra binders are locked, not deleted: after a 3-day grace period the excess is archived, and it comes back when you subscribe again.',
+      'A free PRO trial starts at checkout and needs a payment method. It lasts 3 days unless checkout shows a longer offer. You are not charged during the trial; when it ends, the plan you picked begins at the price shown at checkout, unless you cancel first from Manage billing. When a trial or subscription ends and you are over the free limits, your extra binders are locked, not deleted: after a 3-day grace period the excess is archived, and it comes back when you subscribe again.',
     ],
   },
   {

@@ -656,14 +656,15 @@ export function lookPatch(look: MatLook, current: MatStyle | undefined, fallback
 }
 
 /**
- * THE ART WINDOW STARTS ON DAYLIGHT (MIC-113, owner 2026-12-28: "toggle on daylight by default when
- * art window is selected"). The mat a page or binder gets when it turns the art window on: Daylight
+ * THE ART WINDOW STARTS ON PLAIN (MIC-115, owner 2026-12-28: "make plain the default"; MIC-113 made it
+ * Daylight earlier that day). The mat a page or binder gets when it turns the art window on: Plain
  * when nothing has been chosen yet (no mat, or an empty one), otherwise `undefined`, meaning leave it.
- * A look someone picked, or any setting changed by hand, is a choice and is never overwritten.
+ * A look someone picked, any setting changed by hand, and a page that already got Daylight from
+ * MIC-113 are all saved mats, so they are never overwritten. Plain needs no picture.
  */
-export function artWindowStartMat(mat: MatStyle | undefined | null, fallbackPicture?: string): MatStyle | undefined {
+export function artWindowStartMat(mat: MatStyle | undefined | null): MatStyle | undefined {
   if (mat && Object.keys(mat).length) return undefined;
-  return withMatStyle(undefined, lookPatch('daylight', undefined, fallbackPicture));
+  return withMatStyle(undefined, lookPatch('paper', undefined));
 }
 
 /** Which look a style is, if it is exactly one (for the Looks row's highlight). */

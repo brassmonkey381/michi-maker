@@ -26,7 +26,7 @@ import { askNameIdeas } from '@/lib/nameIdeas';
 
 /** MIC-034 auto names ('dev'): the fields lock on the first edit or Keep, and save debounced. */
 const AUTO_NAMES = flag('auto-names');
-import { LOOK_PICTURE, MAT_HELP, MatPanel } from '@/components/binder/inspector/MatPanel';
+import { MAT_HELP, MatPanel } from '@/components/binder/inspector/MatPanel';
 import { artWindowStartMat } from '@/data/matStyle';
 import { REAL_PAGE_SIZES } from '@/data/binderPhysics';
 import type { BinderTrack, DemoBinder, DemoPage } from '@/data/binderTypes';
@@ -324,8 +324,8 @@ export function BinderLook({
               onChange={(id) => {
                 // One free taste for a free account (store.taste): the first change goes through.
                 if (!store.taste.pass('artViews', hasArtViews(store.tier), 'inspector')) return;
-                // MIC-113: the art window starts on Daylight when the binder has no mat chosen yet.
-                const start = id === 'window' && ps?.artView !== 'window' ? artWindowStartMat(ps?.mat, LOOK_PICTURE) : undefined;
+                // MIC-113: the art window starts on Plain (MIC-115) when the binder has no mat chosen yet.
+                const start = id === 'window' && ps?.artView !== 'window' ? artWindowStartMat(ps?.mat) : undefined;
                 store.setPageStyle(binder.id, { artView: id === 'card' ? null : id, ...(start ? { mat: start } : {}) });
               }}
             />

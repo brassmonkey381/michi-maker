@@ -17,7 +17,7 @@ import { useRef, useState, type Ref } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type View as ViewType } from 'react-native';
 
 import { PillButton, WearRow } from '@/components/binder/inspector/controls';
-import { LOOK_PICTURE, MAT_HELP, MatPanel } from '@/components/binder/inspector/MatPanel';
+import { MAT_HELP, MatPanel } from '@/components/binder/inspector/MatPanel';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BinderSurface, FontSize, Palette, Radius, Shadows, Weight } from '@/constants/theme';
@@ -115,10 +115,10 @@ export function PageWearBar({
     hint: v.id === 'inherit' ? `${ART_VIEWS.find((o) => o.id === (binder.pageStyle?.artView ?? 'card'))?.label ?? 'Full card'}, set for every page` : undefined,
   }));
   if (shownView === 'window' && page.mat) artChoices.push({ id: 'binder-mat', label: 'Use binder\u2019s mats', hint: 'Drops this page\u2019s own paper, text and lines.' });
-  // MIC-113: turning the art window on with no mat chosen yet starts the page on Daylight.
+  // MIC-113: turning the art window on with no mat chosen yet starts the page on Plain (MIC-115).
   const artWindowStart = (next: ArtViewSetting | null) => {
     if (shownView === 'window' || resolveArtView(next, binder.pageStyle?.artView) !== 'window') return {};
-    const mat = artWindowStartMat(page.mat ?? binder.pageStyle?.mat, LOOK_PICTURE);
+    const mat = artWindowStartMat(page.mat ?? binder.pageStyle?.mat);
     return mat ? { mat } : {};
   };
   const pickArtView = (id: ArtChoice) => {

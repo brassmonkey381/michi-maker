@@ -263,18 +263,20 @@ test('Match the art: the paper follows the art, colourful pixels first, and the 
   assert.equal(palette(m, undefined, undefined, t).paper, t.paper);
 });
 
-// MIC-113: turning the art window on starts on Daylight only when no mat was chosen yet.
-test('the art window starts on Daylight when nothing is chosen yet', () => {
+// MIC-115 (MIC-113 before it): turning the art window on starts on Plain only when no mat was chosen yet.
+test('the art window starts on Plain when nothing is chosen yet', () => {
   for (const none of [undefined, null, {}]) {
-    const mat = artWindowStartMat(none, 'https://x/sunset.jpg');
-    assert.equal(lookOf(mat), 'daylight');
-    assert.equal(mat?.picture, 'https://x/sunset.jpg');
+    const mat = artWindowStartMat(none);
+    assert.equal(lookOf(mat), 'paper');
+    assert.equal(mat?.picture, undefined);
   }
 });
 
 test('a look or a setting already chosen is never overwritten by the art window start', () => {
-  const midnight = withMatStyle(undefined, lookPatch('midnight', undefined, 'https://x/p.jpg'));
-  assert.equal(artWindowStartMat(midnight, 'https://x/sunset.jpg'), undefined);
-  assert.equal(artWindowStartMat(withMatStyle(undefined, lookPatch('paper', undefined)), 'https://x/sunset.jpg'), undefined);
-  assert.equal(artWindowStartMat({ paper: '#ff0000' }, 'https://x/sunset.jpg'), undefined);
+  // A page that got Daylight from MIC-113's start keeps it.
+  const daylight = withMatStyle(undefined, lookPatch('daylight', undefined, 'https://x/sunset.jpg'));
+  assert.equal(artWindowStartMat(daylight), undefined);
+  assert.equal(artWindowStartMat(withMatStyle(undefined, lookPatch('midnight', undefined, 'https://x/p.jpg'))), undefined);
+  assert.equal(artWindowStartMat(withMatStyle(undefined, lookPatch('match', undefined))), undefined);
+  assert.equal(artWindowStartMat({ paper: '#ff0000' }), undefined);
 });

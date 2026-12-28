@@ -51,7 +51,7 @@ const FITS: { id: 'card' | 'page'; label: string; hint: string }[] = [
 const SCRIM_CHOICES: { id: 'off' | 'light' | 'heavy' | 'auto'; label: string }[] = [...MAT_SCRIMS.map((o) => ({ id: o.id, label: o.label })), { id: 'auto', label: 'Auto' }];
 
 /** The picture a look uses when the mat has never had one (MIC-108): the Sunset preset. */
-/** The picture Daylight and Midnight use when there has never been one (also MIC-113's start). */
+/** The picture Daylight and Midnight use when there has never been one. */
 export const LOOK_PICTURE = presetsOf('theme').find((p) => p.id === 'sunset')?.url;
 
 /** The stock layout, then the three sides (matStyle.ts MatAlign). */

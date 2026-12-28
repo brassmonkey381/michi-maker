@@ -22,6 +22,7 @@ import { ArtUploadButton } from '@/components/binder/ArtUploadButton';
 import { ImageLinkField } from '@/components/binder/inspector/controls';
 import { CellFace, CellRow, CellSwatch, CheckCell, SelectCell, cellStyles } from '@/components/binder/inspector/MatCells';
 import { MatColorCell } from '@/components/binder/inspector/MatColorCell';
+import { PageArtMaker, type PageArtPage } from '@/components/binder/inspector/PageArtMaker';
 import { Palette, Radius } from '@/constants/theme';
 import { DEFAULT_MAT_INK, DEFAULT_MAT_PAPER, MAT_ALIGNS, MAT_FIELDS, MAT_FONTS, MAT_LOOKS, MAT_SCRIMS, lookOf, lookPatch, linesSummary, matFields, paperSummary, spreadFits, spreadMinimum, spreadSoftNote, textSummary, type MatAlign, type MatName, type MatStyle, type MatStylePatch } from '@/data/matStyle';
 import { presetFor, presetsOf } from '@/data/presetBackdrops';
@@ -65,8 +66,11 @@ export function MatPanel({
   fieldKey,
   grid,
   cardIds = [],
+  pageArt,
   testID,
 }: {
+  /** MIC-109: this page's cards in pocket order, for a picture drawn from them. One page only, never a binder. */
+  pageArt?: PageArtPage;
   /** The cards the mat sits behind, for the suggested backgrounds (MIC-108). */
   cardIds?: readonly string[];
   /** The style in effect here (the page's own, or the binder's when the page has none). */
@@ -321,6 +325,7 @@ export function MatPanel({
   return (
     <View style={local.table} testID={testID}>
       {looksRow}
+      {pageArt ? <PageArtMaker key={pageArt.pageId} page={pageArt} onChange={onChange} testID={id('page-art')} /> : null}
       {groups.map((g) => {
         const on = group === g.key;
         return (

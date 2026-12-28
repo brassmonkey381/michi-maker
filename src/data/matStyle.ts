@@ -655,6 +655,17 @@ export function lookPatch(look: MatLook, current: MatStyle | undefined, fallback
   };
 }
 
+/**
+ * THE ART WINDOW STARTS ON DAYLIGHT (MIC-113, owner 2026-12-28: "toggle on daylight by default when
+ * art window is selected"). The mat a page or binder gets when it turns the art window on: Daylight
+ * when nothing has been chosen yet (no mat, or an empty one), otherwise `undefined`, meaning leave it.
+ * A look someone picked, or any setting changed by hand, is a choice and is never overwritten.
+ */
+export function artWindowStartMat(mat: MatStyle | undefined | null, fallbackPicture?: string): MatStyle | undefined {
+  if (mat && Object.keys(mat).length) return undefined;
+  return withMatStyle(undefined, lookPatch('daylight', undefined, fallbackPicture));
+}
+
 /** Which look a style is, if it is exactly one (for the Looks row's highlight). */
 export function lookOf(mat: MatStyle | undefined): MatLook | undefined {
   if (!mat) return undefined;

@@ -22,7 +22,9 @@ import { askNameIdeas } from '@/lib/nameIdeas';
 
 /** MIC-034 auto names ('dev'): the fields lock on the first edit or Keep, and save debounced. */
 const AUTO_NAMES = flag('auto-names');
-import { PAGE_ART_VIEWS } from '@/data/artView';
+import { LOOK_PICTURE } from '@/components/binder/inspector/MatPanel';
+import { PAGE_ART_VIEWS, resolveArtView } from '@/data/artView';
+import { artWindowStartMat } from '@/data/matStyle';
 import type { DemoBinder, DemoPage } from '@/data/binderTypes';
 import { canEditArtView } from '@/data/betaFeatures';
 import { useAuth } from '@/store/auth';
@@ -132,7 +134,11 @@ export function PageFields({
                 onArtViewsLocked?.();
                 return;
               }
-              store.updatePage(binder.id, page.id, { artView: id === 'inherit' ? null : id });
+              const next = id === 'inherit' ? null : id;
+              // MIC-113: turning the art window on with no mat chosen yet starts the page on Daylight.
+              const turningOn = resolveArtView(next, binder.pageStyle?.artView) === 'window' && resolveArtView(page.artView, binder.pageStyle?.artView) !== 'window';
+              const start = turningOn ? artWindowStartMat(page.mat ?? binder.pageStyle?.mat, LOOK_PICTURE) : undefined;
+              store.updatePage(binder.id, page.id, { artView: next, ...(start ? { mat: start } : {}) });
             }}
           />
         </View>

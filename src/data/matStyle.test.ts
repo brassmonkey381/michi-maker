@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ALL_MAT_FIELDS, MAT_LOOKS, dexWatermark, drawnMat, lookOf, lookPatch, pageFit, scrimNeed, artTone, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
+import { ALL_MAT_FIELDS, MAT_LOOKS, artWindowStartMat, dexWatermark, drawnMat, lookOf, lookPatch, pageFit, scrimNeed, artTone, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
 
 test('an empty or bad value is no style', () => {
   assert.equal(normalizeMatStyle(undefined), undefined);
@@ -261,4 +261,20 @@ test('Match the art: the paper follows the art, colourful pixels first, and the 
   const m = withMat({ picture: PIC }, lookPatch('match', { picture: PIC }));
   assert.equal(lookOf(m), 'match');
   assert.equal(palette(m, undefined, undefined, t).paper, t.paper);
+});
+
+// MIC-113: turning the art window on starts on Daylight only when no mat was chosen yet.
+test('the art window starts on Daylight when nothing is chosen yet', () => {
+  for (const none of [undefined, null, {}]) {
+    const mat = artWindowStartMat(none, 'https://x/sunset.jpg');
+    assert.equal(lookOf(mat), 'daylight');
+    assert.equal(mat?.picture, 'https://x/sunset.jpg');
+  }
+});
+
+test('a look or a setting already chosen is never overwritten by the art window start', () => {
+  const midnight = withMatStyle(undefined, lookPatch('midnight', undefined, 'https://x/p.jpg'));
+  assert.equal(artWindowStartMat(midnight, 'https://x/sunset.jpg'), undefined);
+  assert.equal(artWindowStartMat(withMatStyle(undefined, lookPatch('paper', undefined)), 'https://x/sunset.jpg'), undefined);
+  assert.equal(artWindowStartMat({ paper: '#ff0000' }, 'https://x/sunset.jpg'), undefined);
 });

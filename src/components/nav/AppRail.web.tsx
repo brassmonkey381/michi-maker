@@ -29,7 +29,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Breakpoints, Fonts, FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { freshPinned } from '@/data/changelog';
 import { NavIcon } from '@/components/nav/NavIcon';
-import { navGroups, navHiddenOn, type NavGroup, type NavItem } from '@/components/nav/navItems';
+import { navGroups, openStaticPage, navHiddenOn, type NavGroup, type NavItem } from '@/components/nav/navItems';
 import { flag } from '@/lib/flags';
 import { useAuth } from '@/store/auth';
 
@@ -144,7 +144,7 @@ function RailGroup({
           return (
             <Pressable
               key={item.label}
-              onPress={() => (item.external ? setScanAsk(true) : onNavigate(item.href))}
+              onPress={() => (item.external ? setScanAsk(true) : item.page ? openStaticPage(item.href) : onNavigate(item.href))}
               disabled={busy}
               accessibilityRole="link"
               accessibilityState={{ selected: active, busy }}

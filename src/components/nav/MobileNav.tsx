@@ -43,7 +43,7 @@ const PLAIN = flag('side-nav');
  * a 44 pt close and Home link, and section labels, tags and the ↗ at the 13 pt floor.
  */
 const MODAL_SHELL = flag('modal-shell');
-import { navGroups, navHiddenOn, type NavItem } from '@/components/nav/navItems';
+import { navGroups, openStaticPage, navHiddenOn, type NavItem } from '@/components/nav/navItems';
 
 export function MobileNav() {
   const { width } = useWindowDimensions();
@@ -128,6 +128,8 @@ export function MobileNav() {
         return;
       }
       setOpen(false);
+      // MIC-111: a static page (/creators) needs a full page load; the app has no route for it.
+      if (item.page) return openStaticPage(item.href);
       router.push(item.href);
     },
     [router],

@@ -22,6 +22,7 @@
  * the page still calls itself Collector Binders in its eyebrow.
  */
 import type { Href } from 'expo-router';
+import { Platform } from 'react-native';
 
 import { TCGSCAN_URL } from '@/data/subscriptions';
 
@@ -40,7 +41,8 @@ export type NavIconName =
   | 'plans'
   | 'vote'
   | 'invite'
-  | 'feedback';
+  | 'feedback'
+  | 'creators';
 
 export type NavItem = {
   label: string;
@@ -52,6 +54,11 @@ export type NavItem = {
   external?: boolean;
   /** Opens in a new tab, so this site stays where it was. Only meaningful with `external`. */
   newTab?: boolean;
+  /**
+   * A static page of this site that the app does not route (/creators): it needs a full page load,
+   * and it exists on the web only, so the phone app never lists it (MIC-111).
+   */
+  page?: boolean;
   /** A glow and a chevron while there is something unread. Today only What's New earns it. */
   glow?: boolean;
   /** A small tag after the label: 'Beta' on a page still finding its feet (owner, 2026-10-29). */
@@ -106,6 +113,8 @@ export const NAV_ACCOUNT: NavItem[] = [
   },
   // MIC-069: refer a friend, paid in free prints.
   { label: 'Invite Friends', href: '/invite' as Href, icon: 'invite', match: (p) => p.startsWith('/invite') },
+  // MIC-111 (owner, 2026-12-28): the creators page, from inside the product. Web only: no chip, no banner.
+  { label: 'For creators', href: '/creators' as Href, icon: 'creators', match: () => false, page: true },
   { label: 'Vote on What’s Next', href: '/wishlist' as Href, icon: 'vote', match: (p) => p.startsWith('/wishlist') },
   { label: 'Leave Feedback', href: '/feedback' as Href, icon: 'feedback', match: (p) => p.startsWith('/feedback') },
 ];
@@ -122,8 +131,10 @@ export const NAV_GROUPS: NavGroup[] = [
  * state (data/changelog: freshPinned) and both the rail and the drawer ask at render time.
  */
 export function navGroups(whatsNewGlows: boolean): NavGroup[] {
-  if (!whatsNewGlows) return NAV_GROUPS;
-  return NAV_GROUPS.map((g) => ({
+  // A static page is a web page: the phone app leaves it out (MIC-111).
+  const groups = Platform.OS === 'web' ? NAV_GROUPS : NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => !i.page) }));
+  if (!whatsNewGlows) return groups;
+  return groups.map((g) => ({
     ...g,
     items: g.items.map((i) => (i.label === 'What’s New' ? { ...i, glow: true } : i)),
   }));
@@ -138,4 +149,9 @@ export function navHiddenOn(pathname: string): boolean {
   // The wizard too (MIC-020, 2026-11-08): its full-width Create bar sits where the menu button
   // floats, and the button covered the end of it. The wizard has its own Back and Cancel.
   return pathname === '/welcome' || pathname.startsWith('/binder/') || pathname.startsWith('/new-binder');
+}
+
+/** Opens a static page of this site with a full page load (MIC-111): the app has no route for it. */
+export function openStaticPage(href: Href): void {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') window.location.assign(String(href));
 }

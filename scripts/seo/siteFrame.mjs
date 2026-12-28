@@ -26,7 +26,7 @@ export const NAV = [
   ['Make', [['My Binders', '/my-binders'], ['Set Binders', '/collect', 'Beta'], ['Browse Cards', '/browse'], ['Scan Cards', 'https://biboscan.com']]],
   ['Explore', [['Discover Binders', '/discover'], ['Daily Puzzle', '/daily?from=nav'], ['Coverage', '/coverage']]],
   ['Learn', [['How-To', '/learn'], ['The Michi Method', '/michi-method'], ['Search Guide', '/search-guide'], ['What’s New', '/whats-new']]],
-  ['Account', [['Plans & Purchases', '/plans'], ['Invite Friends', '/invite'], ['Vote on What’s Next', '/wishlist'], ['Leave Feedback', '/feedback']]],
+  ['Account', [['Plans & Purchases', '/plans'], ['Invite Friends', '/invite'], ['For creators', '/creators'], ['Vote on What’s Next', '/wishlist'], ['Leave Feedback', '/feedback']]],
 ];
 
 export const FOOTER_LINKS = [

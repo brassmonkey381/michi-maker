@@ -4,7 +4,7 @@
  * can adopt just the links inside its own footer without restructuring.
  */
 import { Link, type Href } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { FontSize, Palette, Spacing } from '@/constants/theme';
@@ -55,6 +55,13 @@ export function FooterLinks() {
           </ThemedText>
         </Link>
       ))}
+      {/* MIC-111: the creators page is a static page, not an app route, so a plain <a href> (a full
+          page load). Web only: the phone app does not link it. */}
+      {Platform.OS === 'web' ? (
+        <ThemedText type="small" themeColor="textSecondary" style={[styles.anchor, styles.link]} {...({ href: '/creators' } as object)} testID="footer-creators">
+          For creators
+        </ThemedText>
+      ) : null}
     </View>
   );
 }

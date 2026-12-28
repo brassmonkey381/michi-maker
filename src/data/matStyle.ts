@@ -21,7 +21,7 @@
  * PURE: no react-native, so `node --test` reaches all of it.
  */
 
-import { ART_WINDOW_H_OVER_W, GALLERY_ASPECT } from './artView.ts';
+import { ART_WINDOW_H_OVER_W } from './artView.ts';
 import { speciesOf } from './collectorBinders.ts';
 
 export type MatFont = 'serif' | 'sans' | 'rounded' | 'mono';
@@ -152,12 +152,6 @@ export interface MatStyle {
   /** Set by a look (MIC-108): the labels nearer the ink and the dex watermark a little stronger. */
   legible?: true;
   /**
-   * The Gallery layout (MIC-108, owner 2026-12-25: "center aligned... include the set and number"):
-   * everything centred, the name over one small line of the lines it shows ("Surging Sparks ·
-   * 078/191"), no table, and the art taller to fill the card.
-   */
-  compact?: true;
-  /**
    * MIC-108 step 3: facts every card on the page shares (Series, Set, Released...) print on the
    * first card only, and every card's art grows into the room the others leave (artView.ts onceAspect).
    */
@@ -181,7 +175,6 @@ export interface MatStylePatch {
   adapt?: true | null;
   pictureOff?: true | null;
   legible?: true | null;
-  compact?: true | null;
   onceFacts?: true | null;
   match?: true | null;
   /** Each section set, cleared with null, or left alone; the whole alignment cleared with null. */
@@ -201,7 +194,7 @@ const FIELDS = new Set<string>(ALL_MAT_FIELDS);
  */
 export function normalizeMatStyle(value: unknown): MatStyle | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const raw = value as { paper?: unknown; picture?: unknown; ink?: unknown; font?: unknown; fields?: unknown; name?: unknown; spread?: unknown; halo?: unknown; scrim?: unknown; autoInk?: unknown; align?: unknown; adapt?: unknown; pictureOff?: unknown; legible?: unknown; compact?: unknown; onceFacts?: unknown; match?: unknown };
+  const raw = value as { paper?: unknown; picture?: unknown; ink?: unknown; font?: unknown; fields?: unknown; name?: unknown; spread?: unknown; halo?: unknown; scrim?: unknown; autoInk?: unknown; align?: unknown; adapt?: unknown; pictureOff?: unknown; legible?: unknown; onceFacts?: unknown; match?: unknown };
   const out: MatStyle = {};
   if (raw.name === 'clean' || raw.name === 'none') out.name = raw.name;
   if (raw.halo === 'thin' || raw.halo === 'wide') out.halo = raw.halo;
@@ -218,7 +211,6 @@ export function normalizeMatStyle(value: unknown): MatStyle | undefined {
   if (out.picture && raw.adapt === true) out.adapt = true;
   if (out.picture && raw.pictureOff === true) out.pictureOff = true;
   if (raw.legible === true) out.legible = true;
-  if (raw.compact === true) out.compact = true;
   if (raw.onceFacts === true) out.onceFacts = true;
   if (raw.match === true) out.match = true;
   if (typeof raw.ink === 'string' && HEX.test(raw.ink) && raw.ink.toLowerCase() !== DEFAULT_MAT_INK) out.ink = raw.ink.toLowerCase();
@@ -249,7 +241,7 @@ function normalizeAlign(value: unknown): MatAlignment | undefined {
 /** Merge a change into a style: null clears a field, undefined leaves it. Normalised on the way out. */
 export function withMatStyle(current: MatStyle | undefined | null, patch: MatStylePatch): MatStyle | undefined {
   const next: Record<string, unknown> = { ...(current ?? {}) };
-  for (const key of ['paper', 'picture', 'ink', 'font', 'fields', 'name', 'spread', 'halo', 'scrim', 'autoInk', 'adapt', 'pictureOff', 'legible', 'compact', 'onceFacts', 'match'] as const) {
+  for (const key of ['paper', 'picture', 'ink', 'font', 'fields', 'name', 'spread', 'halo', 'scrim', 'autoInk', 'adapt', 'pictureOff', 'legible', 'onceFacts', 'match'] as const) {
     if (patch[key] === undefined) continue;
     if (patch[key] === null) delete next[key];
     else next[key] = patch[key];
@@ -595,7 +587,7 @@ export function stockCardRects(w: number, h: number, dexSide?: MatAlign, aspect 
  * of a page-wide picture (spreadSlice), or undefined when the picture sits whole in every pocket.
  */
 export function pageFitFor(mat: MatStyle, sample: LuminanceSample, slices: readonly (MatRect | undefined)[], w: number, h: number, aspect?: number): PageFit {
-  const r = stockCardRects(w, h, mat.align?.dex, aspect ?? (mat.compact ? Math.max(ART_WINDOW_H_OVER_W, GALLERY_ASPECT) : ART_WINDOW_H_OVER_W));
+  const r = stockCardRects(w, h, mat.align?.dex, aspect ?? ART_WINDOW_H_OVER_W);
   const at = (sl: MatRect | undefined, x: MatRect) =>
     luminanceUnder(sample, sl ? { width: sl.width, height: sl.height } : { width: w, height: h }, { ...x, left: (sl ? -sl.left : 0) + x.left, top: (sl ? -sl.top : 0) + x.top });
   const all = slices.length ? slices : [undefined];
@@ -616,13 +608,16 @@ export function dexWatermark(ink: string, ground: string, under: number, from = 
   return mix(ink, ground, 0.5);
 }
 
-/** THE LOOKS (MIC-108, owner 2026-12-25): whole mat styles one tap away, every setting editable after. */
-export type MatLook = 'daylight' | 'midnight' | 'gallery' | 'paper' | 'match';
+/**
+ * THE LOOKS (MIC-108, owner 2026-12-25): whole mat styles one tap away, every setting editable after.
+ * Gallery (bigger art, no table) was removed 2026-12-28: a printed mat's hole is the card's real art
+ * window, so the bigger art could never be cut out. A page saved with it opens as the stock layout.
+ */
+export type MatLook = 'daylight' | 'midnight' | 'paper' | 'match';
 
 export const MAT_LOOKS: { id: MatLook; label: string; blurb: string }[] = [
   { id: 'daylight', label: 'Daylight', blurb: 'A light scrim and black text over one picture across the page.' },
   { id: 'midnight', label: 'Midnight', blurb: 'A dark scrim and white text over one picture across the page.' },
-  { id: 'gallery', label: 'Gallery', blurb: 'Bigger art, the name centred with the set and number under it, no table.' },
   { id: 'paper', label: 'Plain', blurb: 'Plain cream and black text, no picture. The least ink to print.' },
   { id: 'match', label: 'Match the art', blurb: 'Each card on paper in its own art\u2019s colour, with the ink that reads on it.' },
 ];
@@ -635,12 +630,11 @@ export const MIDNIGHT_SCRIM = 0.6;
 /**
  * What a look changes. It never throws away a picture someone chose: Paper puts it away
  * (pictureOff), and Daylight and Midnight bring it back, or use `fallbackPicture` (a preset)
- * when there has never been one. Gallery only changes the lines.
+ * when there has never been one.
  */
 export function lookPatch(look: MatLook, current: MatStyle | undefined, fallbackPicture?: string): MatStylePatch {
-  if (look === 'match') return { match: true, paper: null, ink: null, autoInk: null, halo: null, fields: null, compact: null, onceFacts: null, legible: true, pictureOff: current?.picture ? true : null };
-  if (look === 'gallery') return { fields: ['set', 'number'], compact: true, onceFacts: null, match: null, legible: true };
-  if (look === 'paper') return { paper: LOOK_CREAM, ink: LOOK_BLACK, autoInk: null, halo: null, fields: null, compact: null, onceFacts: true, match: null, legible: true, pictureOff: current?.picture ? true : null };
+  if (look === 'match') return { match: true, paper: null, ink: null, autoInk: null, halo: null, fields: null, onceFacts: null, legible: true, pictureOff: current?.picture ? true : null };
+  if (look === 'paper') return { paper: LOOK_CREAM, ink: LOOK_BLACK, autoInk: null, halo: null, fields: null, onceFacts: true, match: null, legible: true, pictureOff: current?.picture ? true : null };
   const picture = current?.picture ?? fallbackPicture;
   const day = look === 'daylight';
   return {
@@ -652,7 +646,7 @@ export function lookPatch(look: MatLook, current: MatStyle | undefined, fallback
     autoInk: null,
     halo: null,
     fields: null,
-    compact: null,
+   
     onceFacts: true,
     match: null,
     scrim: day ? 0.5 : MIDNIGHT_SCRIM,
@@ -665,11 +659,10 @@ export function lookPatch(look: MatLook, current: MatStyle | undefined, fallback
 export function lookOf(mat: MatStyle | undefined): MatLook | undefined {
   if (!mat) return undefined;
   if (mat.match) return 'match';
-  if (mat.compact) return 'gallery';
   const ink = mat.ink ?? DEFAULT_MAT_INK;
   const paper = mat.paper ?? DEFAULT_MAT_PAPER;
   if (mat.pictureOff || !mat.picture) return paper === LOOK_CREAM && ink === LOOK_BLACK && !mat.fields ? 'paper' : undefined;
-  if (!mat.adapt || mat.spread !== 'page' || mat.fields || mat.autoInk || mat.compact) return undefined;
+  if (!mat.adapt || mat.spread !== 'page' || mat.fields || mat.autoInk) return undefined;
   if (paper === LOOK_CREAM && ink === LOOK_BLACK && mat.scrim === 0.5) return 'daylight';
   if (paper === DEFAULT_MAT_PAPER && ink === LOOK_CREAM && mat.scrim === MIDNIGHT_SCRIM) return 'midnight';
   return undefined;

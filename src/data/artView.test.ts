@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
-  GALLERY_ASPECT,
+  TALLEST_ASPECT,
   onceAspect,
   sharedLabels,
   ART_FULL_GAP_OVER_W,
@@ -238,9 +238,9 @@ test('shared facts: the labels every card has with the same value (MIC-108 step 
   assert.equal(sharedLabels([a]).size, 0, 'one card shares nothing');
 });
 
-test('the shared-facts art box grows with the rows it frees, up to Gallery', () => {
+test('the shared-facts art box grows with the rows it frees, up to a limit', () => {
   const w = 300, h = 419;
   assert.equal(onceAspect(ART_WINDOW, w, h, 8), rectAspect(ART_WINDOW), 'never shorter than the window');
   assert.ok(onceAspect(ART_WINDOW, w, h, 3) > onceAspect(ART_WINDOW, w, h, 4));
-  assert.equal(onceAspect(ART_WINDOW, w, h, 1), GALLERY_ASPECT);
+  assert.equal(onceAspect(ART_WINDOW, w, h, 1), TALLEST_ASPECT);
 });

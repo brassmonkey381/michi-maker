@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ALL_MAT_FIELDS, dexWatermark, drawnMat, lookOf, lookPatch, pageFit, scrimNeed, artTone, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
+import { ALL_MAT_FIELDS, MAT_LOOKS, dexWatermark, drawnMat, lookOf, lookPatch, pageFit, scrimNeed, artTone, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
 
 test('an empty or bad value is no style', () => {
   assert.equal(normalizeMatStyle(undefined), undefined);
@@ -209,12 +209,9 @@ test('Paper puts the picture away without losing it, and Daylight brings it back
   assert.equal(back?.pictureOff, undefined);
 });
 
-test('Gallery is the name over set and number, centred, and keeps everything else', () => {
-  const g = withMat({ picture: PIC, ink: '#123456' }, lookPatch('gallery', { picture: PIC }));
-  assert.deepEqual(g?.fields, ['set', 'number']);
-  assert.equal(g?.compact, true);
-  assert.equal(g?.ink, '#123456');
-  assert.equal(lookOf(g), 'gallery');
+test('a page saved with the removed Gallery look opens as the stock layout, its other settings kept', () => {
+  assert.deepEqual(normalizeMatStyle({ picture: PIC, ink: '#123456', fields: ['set', 'number'], compact: true, legible: true }), { picture: PIC, ink: '#123456', fields: ['set', 'number'], legible: true });
+  assert.equal(MAT_LOOKS.some((l) => l.label === 'Gallery'), false);
 });
 
 test('saved pages keep their look: no adapt, the one scrim and the faint watermark', () => {

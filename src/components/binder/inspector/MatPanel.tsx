@@ -325,7 +325,7 @@ export function MatPanel({
   return (
     <View style={local.table} testID={testID}>
       {looksRow}
-      {pageArt ? <PageArtMaker key={pageArt.pageId} page={pageArt} onChange={onChange} testID={id('page-art')} /> : null}
+      {pageArt ? <PageArtMaker key={pageArt.pageId} page={pageArt} testID={id('page-art')} /> : null}
       {groups.map((g) => {
         const on = group === g.key;
         return (

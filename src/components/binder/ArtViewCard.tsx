@@ -10,7 +10,7 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View, type TextStyle } from 'react-native';
 
 import { Fonts, Weight } from '@/constants/theme';
-import { ART_WINDOW, coverPlacement, cutFor, galleryLine, NAME_MIN_SCALE, nameFit, placement, stockCardText, stockWindowAspect, WINDOW_CUT, type FrameClass, type SheetCut } from '@/data/artView';
+import { ART_WINDOW, coverPlacement, cutFor, nameFit, placement, rectAspect, stockCardText, WINDOW_CUT, type FrameClass, type SheetCut } from '@/data/artView';
 import { drawnMat, luminanceUnder, matFieldOfRow, matName, matPalette, matShows, withAlphaHex, type MatAlign, type MatStyle, pageFitFor, type PageFit } from '@/data/matStyle';
 import type { CatalogCard } from '@/lib/catalog';
 import { useFontsTick } from '@/lib/fontsTick';
@@ -31,7 +31,7 @@ export type RenderCardImage = () => ReactNode;
  * it follows the pocket. `cut` says which rectangle of the card lands on the box (artView.ts
  * SheetCut): the page's cut on a connected sheet, the card's own frame on a stock card.
  */
-export function ArtWindow({ renderImage, radius = 0, cut = WINDOW_CUT, cover = false }: { renderImage: RenderCardImage; radius?: number; cut?: SheetCut; /** A box taller than the cut (Gallery): fill its height, cut at the sides (coverPlacement). */ cover?: boolean }) {
+export function ArtWindow({ renderImage, radius = 0, cut = WINDOW_CUT, cover = false }: { renderImage: RenderCardImage; radius?: number; cut?: SheetCut; /** A box taller than the cut (shared facts): fill its height, cut at the sides (coverPlacement). */ cover?: boolean }) {
   const [boxW, setBoxW] = useState(0);
   const [boxH, setBoxH] = useState(0);
   const place = boxW > 0 ? (cover && boxH > 0 ? coverPlacement(boxW, boxH, cut.rect) : placement(boxW, cut.rect)) : null;
@@ -67,8 +67,6 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice,
   // The name's and the HP-over-rarity corner's natural widths, read off an unseen copy (MIC-107).
   const [nameW, setNameW] = useState(0);
   const [cornerW, setCornerW] = useState(0);
-  // Gallery's set-and-number line, measured the same way so it shrinks before it is cut.
-  const [lineW, setLineW] = useState(0);
   // Measured again once the web fonts are in: the fallback face is narrower.
   const fontsTick = useFontsTick();
   const rect = frame ?? ART_WINDOW;
@@ -76,11 +74,9 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice,
   // The card's own margins: 7% of its width each side, as the mock-up had them.
   const margin = Math.round(box.w * 0.07);
   const windowW = Math.max(0, box.w - margin * 2);
-  // GALLERY (matStyle.ts compact, MIC-108): a taller art box, then the name and one small line, centred.
-  const compact = !!drawnMat(mat)?.compact;
   // Every card on a shared-facts page grows its art the same (the facts show under the page).
   const grown = !!once;
-  const windowH = windowW * (grown ? once.aspect : stockWindowAspect(rect, compact));
+  const windowH = windowW * (grown ? once.aspect : rectAspect(rect));
   // THE MAT (matStyle.ts): the paper, a picture over it, the ink, the face and which lines show.
   // An ink that follows the picture reads the brightness under this mat's text block: within
   // the whole picture, or within this pocket's slice of a page-wide one.
@@ -129,9 +125,6 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice,
   const fit = nameFit(nameW, hasCorner ? cornerW : 0, windowW, 6);
   const nameScaled = nameSize * (align.name || fit.stacked || !hasCorner ? fit.scale : 1);
   // A stacked name and its small line sit tighter, so the rows under them barely move.
-  const line = compact ? galleryLine(text.rows) : '';
-  const lineSize = rowSize * 1.1;
-  const lineScale = lineW > windowW * 0.97 ? Math.max(NAME_MIN_SCALE, ((windowW * 0.97) / lineW)) : 1;
   const nameText = (shrinks: boolean) => (
     <Text numberOfLines={1} style={[styles.stockName, shrinks ? styles.stockNameText : null, { fontSize: nameScaled, lineHeight: nameScaled * (fit.stacked && !align.name ? 1.05 : 1.15), fontFamily: family, color: pal.ink }, halo]}>{text.name}</Text>
   );
@@ -158,7 +151,7 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice,
       {box.w > 0 ? (
         <>
           <View style={{ position: 'absolute', left: margin, top: margin, width: windowW, height: windowH }}>
-            <ArtWindow renderImage={renderImage} cut={cut} cover={compact || grown} />
+            <ArtWindow renderImage={renderImage} cut={cut} cover={grown} />
           </View>
           {text.dex ? (
             // The dex number, large and a shade above the card's black, in the bottom corner as the
@@ -186,23 +179,7 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice,
               ) : null}
             </View>
           ) : null}
-          {compact ? (
-            // Gallery: the name, then "Set · Number" on one smaller line, centred in the room under the art.
-            <View style={{ position: 'absolute', left: margin, right: margin, top: margin + windowH, bottom: margin * 0.6, alignItems: 'center', justifyContent: 'center' }}>
-              {text.name ? (
-                <Text numberOfLines={1} style={[styles.stockName, { fontSize: nameScaled, lineHeight: nameScaled * 1.15, fontFamily: family, color: pal.ink, textAlign: 'center' }, halo]}>{text.name}</Text>
-              ) : null}
-              {line ? (
-                <Text numberOfLines={1} style={{ fontSize: lineSize * lineScale, lineHeight: lineSize * 1.35, fontFamily: family, color: pal.sub, textAlign: 'center', marginTop: 2 * unit, ...halo }}>{line}</Text>
-              ) : null}
-              {line ? (
-                <View key={`l${fontsTick}`} pointerEvents="none" aria-hidden style={styles.measure}>
-                  <Text onLayout={(e) => setLineW(e.nativeEvent.layout.width)} style={{ fontSize: lineSize, fontFamily: family }}>{line}</Text>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-          <View style={{ position: 'absolute', left: margin, right: margin, top: margin + windowH + 10 * unit, display: compact ? 'none' : 'flex' }}>
+          <View style={{ position: 'absolute', left: margin, right: margin, top: margin + windowH + 10 * unit }}>
             {align.name ? (
               // A packed name section (matStyle.ts MatAlign): the name over an "HP · RARITY" line, at one side.
               <View style={{ alignItems: ALIGN_ITEMS[align.name] }}>

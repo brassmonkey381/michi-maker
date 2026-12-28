@@ -10,6 +10,7 @@ import { initRedditPixel } from '@/lib/redditPixel';
 import { AvatarConsentPrompt } from '@/components/auth/AvatarConsentPrompt';
 import { UsernameGate } from '@/components/auth/UsernameGate';
 import { ProStatusBanner } from '@/components/monetization/ProStatusBanner';
+import { PageArtProgress } from '@/components/binder/PageArtProgress';
 import { HolidayPopup } from '@/components/monetization/HolidayPopup';
 import { ThemedView } from '@/components/themed-view';
 import { AppRail } from '@/components/nav/AppRail';
@@ -95,6 +96,8 @@ export default function TabLayout() {
                 {/* PRO trial nudge / over-cap reclaim warning / restore — null unless it applies. */}
                 <ProStatusBanner />
                 <Slot />
+                {/* MIC-109: a page picture being drawn, on every screen until it lands. Null otherwise. */}
+                <PageArtProgress />
                 {/* The phone's navigation: renders EXACTLY where the rail does not (narrow web and
                     native), so the app is never left with no way between pages. Inside this column
                     rather than beside the rail, because it is pinned over the routed screen. */}

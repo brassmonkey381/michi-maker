@@ -590,7 +590,7 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
   // pockets (Triage 2026-12-25: nine equal cards); the art grows into the room.
   // The React Compiler memoizes these two; a hand-written useMemo could not be preserved.
   const once = (() => {
-    if (!mat?.onceFacts || mat.compact || pageView !== 'window' || connected || !(cellW > 0)) return undefined;
+    if (!mat?.onceFacts || pageView !== 'window' || connected || !(cellW > 0)) return undefined;
     const cards = page.slots
       .filter((s) => s.type === 'card' && s.cardId)
       .sort((a, b) => a.row - b.row || a.col - b.col)

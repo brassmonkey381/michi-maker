@@ -319,7 +319,7 @@ export function PageWearBar({
                       }}
                       grid={{ rows: page.rows, cols: page.cols }}
                       cardIds={page.slots.flatMap((s) => (s.type === 'card' && s.cardId ? [s.cardId] : []))}
-                      pageArt={artViews && !artViews.locked ? { pageId: page.id, rows: page.rows, cols: page.cols, slots: page.slots } : undefined}
+                      pageArt={artViews && !artViews.locked ? { binderId: binder.id, pageId: page.id, where: `Page ${binder.pages.findIndex((p) => p.id === page.id) + 1} of ${binder.title}`, rows: page.rows, cols: page.cols, slots: page.slots } : undefined}
                       testID="page-mat"
                     />
                   </ScrollView>

@@ -172,7 +172,7 @@ export function placement(boxW: number, rect: Rect): { width: number; height: nu
 }
 
 /**
- * placement() for a box taller than the rectangle (the Gallery look, MIC-108): the rectangle fills
+ * placement() for a box taller than the rectangle (a page that shows shared facts once, MIC-108): the rectangle fills
  * the box's height and is cut evenly at both sides, so the art grows without showing the card
  * around it. A box no taller than the rectangle is placement() exactly.
  */
@@ -184,18 +184,8 @@ export function coverPlacement(boxW: number, boxH: number, rect: Rect): { width:
   return { width, height, left: -rect.x0 * width - (rw * width - boxW) / 2, top: -rect.y0 * height - (rh * height - boxH) / 2 };
 }
 
-/**
- * THE GALLERY WINDOW (MIC-108, owner 2026-12-25: "too sparse"): the art box's height over its
- * width. Taller than the art window (0.6), so the art takes the room the table left, and cut at
- * the sides no further than two thirds of the illustration's width.
- */
-export const GALLERY_ASPECT = 0.9;
-
-/** The art box's height over width on a stock card: the rectangle's own, or Gallery's when taller. */
-export function stockWindowAspect(rect: Rect, compact: boolean): number {
-  const a = rectAspect(rect);
-  return compact ? Math.max(a, GALLERY_ASPECT) : a;
-}
+/** The tallest an art box may grow (height over width): cut at the sides no further than two thirds of the art's width. */
+export const TALLEST_ASPECT = 0.9;
 
 /**
  * FACTS EVERY CARD SHARES (MIC-108 step 3): the row labels whose value is the same on every stock
@@ -211,22 +201,14 @@ export function sharedLabels(cards: readonly (readonly { label: string; value: s
 /**
  * The art box for a page that shows its shared facts once: as tall as the card leaves room for,
  * with the name and `rowsLeft` table rows under it (StockCard's measures, in 300ths of the width),
- * never shorter than the rectangle and never taller than Gallery's.
+ * never shorter than the rectangle and never taller than TALLEST_ASPECT.
  */
 export function onceAspect(rect: Rect, w: number, h: number, rowsLeft: number): number {
   const u = w / 300;
   const margin = Math.round(w * 0.07);
   const ww = Math.max(1, w - margin * 2);
   const room = h - margin - (38 + 18 + 14) * u - 24 * u - rowsLeft * 24 * u;
-  return Math.min(GALLERY_ASPECT, Math.max(rectAspect(rect), room / ww));
-}
-
-/** Gallery's one small line under the name: "Surging Sparks · 078/191", from the rows it shows. */
-export function galleryLine(rows: readonly { label: string; value: string }[]): string {
-  return rows
-    .filter((r) => r.label === 'Set' || r.label === 'Number')
-    .map((r) => r.value)
-    .join(' \u00b7 ');
+  return Math.min(TALLEST_ASPECT, Math.max(rectAspect(rect), room / ww));
 }
 
 /** placement() for the art window, or for a card's own rectangle when it has one. */

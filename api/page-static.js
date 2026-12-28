@@ -95,7 +95,7 @@ async function michiMethod({ examples } = {}) {
     })),
   };
   const head = headFor({
-    title: 'What is a michi binder? The michi method explained',
+    title: 'Michi binder: what it is, page layouts and how to make one',
     description:
       'A michi binder treats every Pokémon binder page as a canvas: anchor pages, single-Pokémon spreads, colour themes, and art sliced across pockets. The method, its creator, and how to build one for free.',
     url,

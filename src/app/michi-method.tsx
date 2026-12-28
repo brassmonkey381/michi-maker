@@ -26,7 +26,7 @@ export default function MichiMethodScreen() {
   const router = useRouter();
 
   return (
-    <PageShell title="What is a michi binder? The michi method explained" description="A michi binder treats every Pokémon binder page as a canvas: anchor pages, single-Pokémon spreads, colour themes, and art sliced across pockets. The method, its creator, and how to build one for free." maxWidth={MaxContentWidthDoc} footer={false}>
+    <PageShell title="Michi binder: what it is, page layouts and how to make one" description="A michi binder treats every Pokémon binder page as a canvas: anchor pages, single-Pokémon spreads, colour themes, and art sliced across pockets. The method, its creator, and how to build one for free." maxWidth={MaxContentWidthDoc} footer={false}>
 
           {/* Hero: the pages first, the name second. */}
           <ThemedText type="smallBold" style={styles.kicker}>

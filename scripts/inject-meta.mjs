@@ -15,7 +15,7 @@ const shell = path.join(root, 'dist/index.html');
 
 // MIC-037: the same title and description as the landing at "/" (public/landing-v2/index.html), so the
 // app shell and the front door share one generic preview text.
-const TITLE = 'Michi-Maker: binder pages worth staring at';
+const TITLE = 'Pokémon binder page planner: design, fill and print · Michi-Maker';
 const DESCRIPTION =
   'Compose curated Pokémon card binder pages around one card, then print them at true card size and slide them into a real binder.';
 const ORIGIN = 'https://michi-maker.com';

@@ -13,7 +13,7 @@ module.exports = async (req, res) => {
   sendHtml(
     res,
     ogHtml({
-      title: `What is a michi binder? The michi method explained · ${SITE_NAME}`,
+      title: `Michi binder: what it is, page layouts and how to make one · ${SITE_NAME}`,
       description:
         'The Michi Method, created by the collector Michi (@peeplop), turns a binder page into a canvas: anchor pages, single-Pokémon spreads, colour themes, and art sliced across pockets. Learn it and build your own on michi-maker.',
       image: null,

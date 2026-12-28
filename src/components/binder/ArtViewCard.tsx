@@ -59,7 +59,9 @@ export function ArtWindow({ renderImage, radius = 0, cut = WINDOW_CUT, cover = f
 /** A page that shows its shared facts once (BinderGrid, MIC-108 step 3). */
 export interface OnceFacts {
   shared: ReadonlySet<string>;
-  aspect: number;
+  /** The page's one art box, or absent under a page-wide picture: the art keeps its printed size there, so a picture drawn to
+   *  meet its edges does (MIC-112), and the screen matches the printed mat's hole. */
+  aspect?: number;
 }
 
 export function StockCard({ card, radius, small, renderImage, frame, mat, slice, pageFit, once }: { /** Facts the page shows once (MIC-108 step 3): the shared labels and the page's art box. */ once?: OnceFacts; card: CatalogCard | undefined; radius: number; small: boolean; renderImage: RenderCardImage; frame?: FrameClass; mat?: MatStyle; /** The page's one Auto scrim (matStyle.ts pageFit, MIC-108), read by the grid. */ pageFit?: PageFit; /** This pocket's slice of a page-wide mat picture (matStyle.ts spreadSlice); absent means the whole picture. */ slice?: { left: number; top: number; width: number; height: number } }) {
@@ -74,9 +76,9 @@ export function StockCard({ card, radius, small, renderImage, frame, mat, slice,
   // The card's own margins: 7% of its width each side, as the mock-up had them.
   const margin = Math.round(box.w * 0.07);
   const windowW = Math.max(0, box.w - margin * 2);
-  // Every card on a shared-facts page grows its art the same (the facts show under the page).
-  const grown = !!once;
-  const windowH = windowW * (grown ? once.aspect : rectAspect(rect));
+  // Every card on a shared-facts page grows its art the same (the facts show under the page), unless one picture runs behind them.
+  const grown = once?.aspect !== undefined;
+  const windowH = windowW * (once?.aspect ?? rectAspect(rect));
   // THE MAT (matStyle.ts): the paper, a picture over it, the ink, the face and which lines show.
   // An ink that follows the picture reads the brightness under this mat's text block: within
   // the whole picture, or within this pocket's slice of a page-wide one.

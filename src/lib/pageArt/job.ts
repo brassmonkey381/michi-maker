@@ -9,6 +9,8 @@ export interface PageArtJob {
   pageId: string;
   /** "Page 3 of Bugs", for the progress card. */
   where: string;
+  /** An extended picture lines up with the art, so it lands under the page's own text look instead of names only. */
+  extended?: boolean;
   began: number;
   /** drawing: Claude and the engine. saving: the picture is uploading. ready: waiting to be put on its page. */
   state: 'drawing' | 'saving' | 'ready' | 'done' | 'failed';
@@ -46,7 +48,7 @@ export const dismissPageArt = (): void => {
 };
 
 /** Starts one, unless one is already going (false). A paid picture is worth three tries at saving it. */
-export function startPageArt(at: { binderId: string; pageId: string; where: string }, work: PageArtWork, wait = 2000): boolean {
+export function startPageArt(at: { binderId: string; pageId: string; where: string; extended?: boolean }, work: PageArtWork, wait = 2000): boolean {
   if (pageArtBusy(job)) return false;
   const id = ++ids;
   const patch = (p: Partial<PageArtJob>) => {

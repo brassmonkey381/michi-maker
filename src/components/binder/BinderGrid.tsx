@@ -568,6 +568,9 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
   // ONE PICTURE ACROSS THE PAGE'S MATS (matStyle.ts spread): every stock card on a window page
   // shows its slice, and so does every empty pocket, so the page reads as one unified mat.
   const spread = !!mat?.picture && mat.spread === 'page' && pageView === 'window' && !connected;
+  // The picture is laid over the pockets alone: a caption strip under each row would otherwise stretch it past the cards' edges.
+  const matRowStep = cellH + gap;
+  const matInnerH = cellH * page.rows + gap * (page.rows - 1);
   // The height a page of CARDS would have had, so a connected sheet can sit in its middle.
   const cardsH = cellW * CARD_ASPECT * page.rows + gapFor(cellW) * (page.rows - 1);
   const sheetTop = connected ? Math.max(0, (cardsH - innerH) / 2) : 0;
@@ -600,12 +603,12 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
     const left = Math.max(...cards.map((c) => c.rows.filter((r) => !shared.has(r.label)).length));
     // A thumbnail has no room for the line: the shared rows still come off the cards.
     const line = small ? '' : cards[0].rows.filter((r) => shared.has(r.label)).map((r) => r.value).join(' \u00b7 ');
-    return { shared, line, aspect: onceAspect(ART_WINDOW, cellW - ringPad * 2, cellH - ringPad * 2, left) };
+    return { shared, line, aspect: spread ? undefined : onceAspect(ART_WINDOW, cellW - ringPad * 2, cellH - ringPad * 2, left) };
   })();
   const pageFit = (() => {
     if (!fitSample || !mat || !(cellW > 0)) return undefined;
     const cards = page.slots.filter((s) => s.type === 'card');
-    return pageFitFor(mat, fitSample, cards.map((s) => (spread ? spreadSlice(s.row, s.col, colStep, rowStep, innerW, innerH) : undefined)), cellW - ringPad * 2, cellH - ringPad * 2, once?.aspect);
+    return pageFitFor(mat, fitSample, cards.map((s) => (spread ? spreadSlice(s.row, s.col, colStep, matRowStep, innerW, matInnerH) : undefined)), cellW - ringPad * 2, cellH - ringPad * 2, once?.aspect);
   })();
 
   const box = (row: number, col: number, rowSpan: number, colSpan: number): BoxStyle => ({
@@ -752,7 +755,7 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
               mat={mat}
               pageFit={pageFit}
               once={once ? { shared: once.shared, aspect: once.aspect } : undefined}
-              matSlice={spread ? spreadSlice(slot.row, slot.col, colStep, rowStep, innerW, innerH) : undefined}
+              matSlice={spread ? spreadSlice(slot.row, slot.col, colStep, matRowStep, innerW, matInnerH) : undefined}
               price={slot.cardId ? priceFor(priceSummary, slot.cardId, variantOf?.(slot)) : undefined}
             chipScale={chipScale}
             onLabel={onLabel}
@@ -941,7 +944,7 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
         {spread
           ? emptyCells.map(({ row, col }) => (
               <View key={`spread-${row}-${col}`} pointerEvents="none" style={[box(row, col, 1, 1), { borderRadius: slotRadius, overflow: 'hidden' }]} testID="mat-spread-empty">
-                <Image source={{ uri: mat!.picture }} style={{ position: 'absolute', ...spreadSlice(row, col, colStep, rowStep, innerW, innerH) }} contentFit="cover" cachePolicy="memory-disk" transition={0} />
+                <Image source={{ uri: mat!.picture }} style={{ position: 'absolute', ...spreadSlice(row, col, colStep, matRowStep, innerW, matInnerH) }} contentFit="cover" cachePolicy="memory-disk" transition={0} />
               </View>
             ))
           : null}
@@ -1283,7 +1286,7 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
               mat={mat}
               pageFit={pageFit}
               once={once ? { shared: once.shared, aspect: once.aspect } : undefined}
-              matSlice={spread ? spreadSlice(dragged.row, dragged.col, colStep, rowStep, innerW, innerH) : undefined}
+              matSlice={spread ? spreadSlice(dragged.row, dragged.col, colStep, matRowStep, innerW, matInnerH) : undefined}
               price={dragged.cardId ? priceFor(priceSummary, dragged.cardId, variantOf?.(dragged)) : undefined}
             chipScale={chipScale}
             />

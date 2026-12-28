@@ -9,7 +9,7 @@ import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Breakpoints, FontSize, Palette, Radius, Shadows, Weight } from '@/constants/theme';
-import { withMatStyle } from '@/data/matStyle';
+import { lookPatch, withMatStyle } from '@/data/matStyle';
 import { usePageArtJob } from '@/hooks/use-page-art-job';
 import { artClock, dismissPageArt, pageArtSays, pageArtShort, settlePageArt } from '@/lib/pageArt/job';
 import { useBinders } from '@/store/binders';
@@ -30,7 +30,10 @@ export function PageArtProgress() {
     if (!binder) return;
     const page = binder.pages.find((p) => p.id === job.pageId);
     if (!page) return settlePageArt(job.id, 'That page is no longer in the binder.');
-    const mat = withMatStyle(page.mat ?? binder.pageStyle?.mat, { picture: job.picture, pictureOff: null, spread: 'page', ink: job.ink, halo: 'wide', fields: [], scrim: null, autoInk: null, adapt: null, match: null });
+    const now = page.mat ?? binder.pageStyle?.mat;
+    // An extended picture (MIC-112) keeps the text look of a page that already tints one picture; any other page gets Daylight.
+    const worn = !!now?.picture && !now.pictureOff && now.spread === 'page' && !!(now.scrim || now.adapt);
+    const mat = withMatStyle(now, job.extended ? { ...(worn ? {} : lookPatch('daylight', { picture: job.picture })), picture: job.picture } : { picture: job.picture, pictureOff: null, spread: 'page', ink: job.ink, halo: 'wide', fields: [], scrim: null, autoInk: null, adapt: null, match: null });
     updatePage(job.binderId, job.pageId, { mat: mat ?? null });
     settlePageArt(job.id);
   }, [job, binders, canEdit, updatePage]);

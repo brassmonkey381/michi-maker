@@ -6,7 +6,6 @@
  * say otherwise on top (see PocketSection). The composition notes at the end say why the page
  * looks the way it does: what the open pockets mean and what each reserved art panel is for.
  */
-import { usePageFactsLine } from '@/lib/pageFactsStore';
 import { Fragment, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -20,6 +19,8 @@ import { flag } from '@/lib/flags';
 import { factsText } from '@/data/autoNames';
 import { cardsOf, useNameCards } from '@/hooks/use-auto-names';
 import { askNameIdeas } from '@/lib/nameIdeas';
+import { usePageFactsLine } from '@/lib/pageFactsStore';
+import { ThemedText } from '@/components/themed-text';
 
 /** MIC-034 auto names ('dev'): the fields lock on the first edit or Keep, and save debounced. */
 const AUTO_NAMES = flag('auto-names');

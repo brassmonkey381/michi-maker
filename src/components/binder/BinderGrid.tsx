@@ -56,7 +56,7 @@ function SleeveSlide({ dx, delay, duration, leaving, animate, children }: { dx: 
 const slotSig = (s: DemoSlot) => `${s.id}|${s.cardId ?? s.imageUrl ?? s.type}|${s.row},${s.col}|${s.rowSpan}x${s.colSpan}`;
 
 import { CardPlaceholder } from '@/components/CardPlaceholder';
-import { BinderSurface, Fonts, FontSize, Palette, Radii, Radius, Shadows, SlotBackingFallback, Weight } from '@/constants/theme';
+import { BinderSurface, FontSize, Palette, Radii, Radius, Shadows, SlotBackingFallback, Weight } from '@/constants/theme';
 import { BINDER_STITCH_OPACITY, STITCH, STITCH_TINY, isImageRef, luminance, resolveWear, seamLines, stitchStops, threadInk, weaveStops, binderZip, type PageStyle } from '@/data/pageStyle';
 import { UNSET_CHIP, chipFor } from '@/constants/printVariant';
 import { attributionLabel, deriveAttribution, type ArtAttribution } from '@/data/artworkLibrary';

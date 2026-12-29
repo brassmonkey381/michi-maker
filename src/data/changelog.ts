@@ -281,19 +281,10 @@ export const CHANGELOG: ChangelogEntry[] = [
     // MIC-041 Want/Trade (+ 041b instant circle), MIC-077 chips, MIC-069 + MIC-073 holiday launch.
     // Featured rotation (owner, 2026-11-26): holiday, Invite Friends, Want and Trade, Set Binders.
     // 2026-12-24 (owner, MIC-101): the Pokemon pages take Want and Trade's place.
+    // 2026-12-29 (Brian, MIC-123): the holiday offer item is gone with the offer.
     date: '2026-11-26',
     title: 'Want and Trade lists, and a holiday gift',
     items: [
-      {
-        products: ['michi'],
-        head: 'Happy Holidays! PRO is free until Jan 1',
-        kind: 'new',
-        area: 'account',
-        big: true,
-        pinned: true,
-        featured: true,
-        body: 'Start the free trial today and keep PRO through the holidays, even if you tried PRO before and never subscribed. Cancelling during the trial ends PRO right away. After Jan 1, $2.99 a month or $24.99 a year.',
-      },
       {
         products: ['michi'],
         head: 'Invite Friends, earn free prints',

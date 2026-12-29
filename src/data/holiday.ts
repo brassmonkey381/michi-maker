@@ -26,9 +26,17 @@ export function holidayTrialEnd(now: number = Date.now()): number | null {
   return now < HOLIDAY_LAST_START ? HOLIDAY_TRIAL_END : null;
 }
 
+/**
+ * MIC-123 (Brian, 2026-12-29: "the holiday offer ... needs to be removed from the site, pop-ups, etc.
+ * ... it's time to bring back the 3 day PRO Free trial flow"): the site stops showing the offer before
+ * the Dec 30 switch-over. Only the site's words and pop-up read this; the server's own cut-off
+ * (holidayTrialEnd, used by stripe-checkout) is unchanged, and trials already running keep Jan 1.
+ */
+export const HOLIDAY_SITE_ENDED = true;
+
 /** Whether the holiday offer is on (the banner, the button words, the pop-up). */
 export function holidayActive(now: number = Date.now()): boolean {
-  return holidayTrialEnd(now) !== null;
+  return !HOLIDAY_SITE_ENDED && holidayTrialEnd(now) !== null;
 }
 
 /** The button at every PRO wall while the offer is on (owner: "Try PRO for FREE until Jan 1"). */

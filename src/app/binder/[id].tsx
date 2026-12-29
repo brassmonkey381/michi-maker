@@ -24,6 +24,8 @@ import {
   useHoverReveal,
 } from '@/components/binder/AboutPopup';
 import { BinderPages } from '@/components/binder/BinderPages';
+import { pageAboutText } from '@/data/pageFacts';
+import { usePageFactsLine } from '@/lib/pageFactsStore';
 import { TrackPill } from '@/components/binder/TrackPill';
 import { LikeButton } from '@/components/binder/LikeButton';
 import { ReportSheet } from '@/components/binder/ReportSheet';
@@ -391,6 +393,11 @@ function Viewer({
   // the pages here too. They are a dialog now, opened from the gear beside the like button, so a
   // visitor's first sight of a shared binder is the binder.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // MIC-125: a reader opens a page's description, with the facts its cards share, from the page's title.
+  const [pageAboutOpen, setPageAboutOpen] = useState(false);
+  const shownPage = binder.pages[Math.min(pageIndex, binder.pages.length - 1)];
+  const shownFacts = usePageFactsLine(shownPage?.id);
+  const shownAbout = pageAboutText(shownPage?.description, shownFacts);
   const [infoOpen, setInfoOpen] = useState(false);
   // The title row and byline sit between the top of this screen and the binder, and BinderPages
   // cannot see them: it measures only its own chrome. Measured here and added to viewportTop,
@@ -525,6 +532,13 @@ function Viewer({
           onClose={() => setInfoOpen(false)}
         />
       ) : null}
+      {pageAboutOpen && shownPage && shownAbout ? (
+        <AboutPopup
+          kicker={shownPage.title || `Page ${Math.min(pageIndex, binder.pages.length - 1) + 1}`}
+          text={shownAbout}
+          onClose={() => setPageAboutOpen(false)}
+        />
+      ) : null}
 
       {/* The same page-browsing surface the owner sees — read-only here. */}
       <BinderPages
@@ -538,6 +552,7 @@ function Viewer({
         onPageChange={onPage}
         availableWidth={availableWidth}
         editable={false}
+        onEditPage={shownAbout ? () => setPageAboutOpen(true) : undefined}
         renderGrid={({ page, width, captionFields, decorative }) => (
           <BinderGrid
             page={page}

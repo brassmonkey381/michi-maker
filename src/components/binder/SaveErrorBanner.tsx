@@ -164,7 +164,7 @@ export function SaveErrorBanner() {
     : afterPutBack && restore!.error === "unreachable"
       ? sum?.headline ?? "A change didn’t save"
       : afterPutBack && restore!.tried > 0
-        ? putBackHeadline(restore!.back, restore!.tried)
+        ? putBackHeadline(restore!.back, restore!.tried, items.length)
         : allSaved
       ? "Everything is saved"
       : sum

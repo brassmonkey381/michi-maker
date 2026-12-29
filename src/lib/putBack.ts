@@ -152,9 +152,16 @@ export function verifyPutBack(writes: readonly PutBackWrite[], server: readonly 
   return { back, missing };
 }
 
-/** "All 6 are back." / "4 of 6 are back." / "None could go back." */
-export function putBackHeadline(back: number, tried: number): string {
+/**
+ * "All 6 are back." / "4 of 6 are back." / "None could go back."
+ *
+ * `left` is how many changes are still listed after the press (failures, and the moves and removals
+ * that are only listed). When any are, the line counts only the cards that went back and says how
+ * many did not, so "All 2 are back" never sits over a list of ones that are not (MIC-118, save-failure-d-02).
+ */
+export function putBackHeadline(back: number, tried: number, left = 0): string {
   if (tried === 0 || back === 0) return 'None could go back yet';
+  if (left > 0) return `${back === 1 ? '1 card is' : `${back} cards are`} back · ${left} couldn’t go back`;
   if (back === tried) return tried === 1 ? 'It’s back' : `All ${tried} are back`;
   return `${back} of ${tried} are back`;
 }

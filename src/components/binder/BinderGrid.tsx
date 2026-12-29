@@ -81,6 +81,7 @@ import { insideEdgePairStarts, pocketOpening } from '@/data/binderPhysics';
 import { flag } from '@/lib/flags';
 import { cutBoundaries } from '@/data/printFit';
 import { useCatalog } from '@/hooks/use-catalog';
+import { useCardsById } from '@/hooks/use-cards-by-id';
 import { useTheme } from '@/hooks/use-theme';
 import { trackAffiliateClick } from '@/lib/analytics';
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
@@ -490,7 +491,12 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
   // drawnMat: a mat whose picture is put away (the Paper look, MIC-108) draws as its paper alone.
   const mat = drawnMat(resolveMatStyle(page.mat, pageStyle?.mat));
   const artSomewhere = !!pageView || page.slots.some((s) => s.artView === 'window');
-  const { catalog } = useCatalog(captionOn || artSomewhere);
+  const { catalog: fullCatalog } = useCatalog(captionOn || artSomewhere);
+  // A SIGNED-OUT READER has no catalogue (use-catalog's tier gate), so the page's own cards come by
+  // id from the data server instead, as the Daily Puzzle's do (MIC-118, art-looks-d-01).
+  const pageCardIds = useMemo(() => page.slots.flatMap((s) => (s.type === 'card' && s.cardId ? [s.cardId] : [])), [page.slots]);
+  const byIdCatalog = useCardsById(captionOn || artSomewhere, fullCatalog, pageCardIds);
+  const catalog = fullCatalog ?? byIdCatalog;
   // The frame table (lib/frames): where each card's art is, so an art view cuts the card's own
   // frame and not one window for every era. Fetched once, only when a page shows art.
   const frames = useFrames(artSomewhere);

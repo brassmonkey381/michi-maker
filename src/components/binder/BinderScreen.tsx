@@ -448,6 +448,8 @@ export function BinderScreen({
   const pocketAim = useRef(
     parsePocketParam(initialPocketAt) && initialPageIndex > 0 ? { page: initialPageIndex, cell: parsePocketParam(initialPocketAt)! } : null,
   );
+  /** The aim the last quick add left on a page it filled (see placeCardInPocket). */
+  const spentAim = useRef<{ row: number; col: number } | null>(null);
   const [pickerCell, setPickerCell] = useState<{ row: number; col: number } | null>(() =>
     initialPageIndex > 0 ? null : parsePocketParam(initialPocketAt),
   );
@@ -2003,6 +2005,14 @@ export function BinderScreen({
     // same unasked-for disappearance the old toggle's off state caused.
     const next = nextEmptyCell(row, col, rows, cols);
     if (next) setPickerCell(next);
+    else {
+      // THE PAGE IS NOW FULL (MIC-118, browse-dock-d-01). The browser stays aimed at this pocket,
+      // but as a fresh object marked spent, so the next quick add says the page is full instead of
+      // silently replacing the card just placed. A tap on any pocket aims anew and clears it.
+      const stay = { row, col };
+      spentAim.current = stay;
+      setPickerCell(stay);
+    }
     // SAY WHERE IT WENT (owner, 2026-10-30: "fire a toast on card add or swap to pocket on
     // mobile"). On a phone the card sheet covers the page, so a placed card changed nothing anyone
     // could see; the Reddit lane saw 4 phones open the browser and 1 place a card. The toast sits
@@ -2245,7 +2255,9 @@ export function BinderScreen({
       return !!n;
     }
     const { rows, cols } = footprintForKind(card?.kind ?? resolveCard(cardId)?.kind);
-    const aim = pickerCell ?? firstFreePlacement(page, rows, cols);
+    // Aimed only by the last quick add on a page it filled: nothing was asked to be replaced.
+    const spent = pickerCell !== null && pickerCell === spentAim.current;
+    const aim = spent ? firstFreePlacement(page, rows, cols) : (pickerCell ?? firstFreePlacement(page, rows, cols));
     if (!aim) {
       showToast(rows > 1 || cols > 1 ? 'No room on this page for a card this big. Turn to a page with space, or tap a pocket to replace its card.' : 'This page is full. Turn to a page with an empty pocket, or tap a pocket to replace its card.');
       return false;

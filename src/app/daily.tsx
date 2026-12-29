@@ -75,6 +75,8 @@ export default function DailyScreen() {
   useImageManifest();
 
   const [loaded, setLoaded] = useState(false);
+  /** `loaded` says the fetch STARTED; this says it answered. The empty state waits for this. */
+  const [fetched, setFetched] = useState(false);
   const [puzzle, setPuzzle] = useState<DailyPuzzle | null>(null);
   const [found, setFound] = useState<string[]>([]);
   const [solved, setSolved] = useState(false);
@@ -153,9 +155,14 @@ export default function DailyScreen() {
    */
   const load = useCallback(async () => {
     setLoaded(true);
-    const p = await todaysPuzzle();
-    setPuzzle(p);
-    if (p) setYesterday(await revealedAnswer(p.id));
+    try {
+      const p = await todaysPuzzle();
+      setPuzzle(p);
+      if (p) setYesterday(await revealedAnswer(p.id));
+    } finally {
+      // The answer is in (or failed): only now may the page say there is no puzzle (MIC-118).
+      setFetched(true);
+    }
   }, []);
 
   /**
@@ -358,7 +365,7 @@ export default function DailyScreen() {
             </View>
           </View>
 
-          {!loaded ? (
+          {!fetched ? (
             <ActivityIndicator style={styles.loading} />
           ) : !puzzle ? (
             <View style={styles.panel}>

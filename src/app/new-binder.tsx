@@ -33,8 +33,9 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Breakpoints, FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { emptyPage, pagesForCards } from '@/data/binderTypes';
-import { fetchCardsWhere } from '@/data/guestFill';
+import { fetchAllCardsWhere } from '@/data/guestFill';
 import { where } from '@/data/guestFillQuery';
+import { oneOfEachNumber } from '@/data/setChecklist';
 import { wizardSetLanguage, withoutEmptySet } from '@/data/wizardSets';
 import { walkthroughLanding, wizardEditorHref } from '@/data/firstOpenPocket';
 import { track } from '@/lib/analytics';
@@ -176,7 +177,8 @@ function NewBinderWizard() {
         if (!s) return;
         setSet(s);
         const found = await fetchSetCards(s.id, ['en']);
-        if (live) setCards(released(found));
+        // One card per number, as the set page counts it (MIC-118).
+        if (live) setCards(oneOfEachNumber(released(found)));
       })
       .catch(() => {})
       .finally(() => {
@@ -205,7 +207,7 @@ function NewBinderWizard() {
     const t = setTimeout(() => {
       setLoading(true);
       const filters = kind === 'artist' ? [`illustrator=ilike.*${q}*`] : where.nameHas(q);
-      fetchCardsWhere(filters, ['en'])
+      fetchAllCardsWhere(filters, ['en'])
         .then((found) => {
           if (live) setCards(released(found));
         })
@@ -224,7 +226,7 @@ function NewBinderWizard() {
     setLoading(true);
     fetchSetCards(s.id, [wizardSetLanguage(s.series)])
       .then((found) => {
-        const cards = released(found);
+        const cards = oneOfEachNumber(released(found));
         if (cards.length) {
           setCards(cards);
           return;

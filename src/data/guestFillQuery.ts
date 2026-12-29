@@ -14,6 +14,8 @@ import type { DemoPage } from './binderTypes.ts';
 export interface Window {
   order: string;
   limit: number;
+  /** Rows to skip first: the wizard reads a long result page by page (MIC-118). */
+  offset?: number;
 }
 
 export const WINDOWS: readonly Window[] = [
@@ -62,6 +64,7 @@ export function cardsQuery(filters: readonly string[], window: Window, languages
   const parts = ['select=id', 'jumbo=is.false', 'browse_visible=is.true', ...filters];
   if (languages?.length) parts.push(`language=in.(${languages.join(',')})`);
   parts.push(`order=${window.order}`, `limit=${window.limit}`);
+  if (window.offset) parts.push(`offset=${window.offset}`);
   const keep: Record<string, string> = { '%2A': '*', '%28': '(', '%29': ')', '%2C': ',', '%7B': '{', '%7D': '}', '%22': '"' };
   return `/cards?${parts
     .map((p) => {

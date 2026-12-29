@@ -146,6 +146,10 @@ test('headlines', () => {
   assert.equal(putBackHeadline(1, 1), 'It’s back');
   assert.equal(putBackHeadline(4, 6), '4 of 6 are back');
   assert.equal(putBackHeadline(0, 3), 'None could go back yet');
+  // MIC-118: with changes still listed, the line counts only what went back and says how many did not.
+  assert.equal(putBackHeadline(2, 2, 2), '2 cards are back · 2 couldn’t go back');
+  assert.equal(putBackHeadline(1, 1, 1), '1 card is back · 1 couldn’t go back');
+  assert.equal(putBackHeadline(0, 2, 2), 'None could go back yet');
 });
 
 test('the button is offered only while another try can help', () => {

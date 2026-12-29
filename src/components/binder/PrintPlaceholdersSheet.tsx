@@ -50,6 +50,7 @@ import { PrintCapExceededError, recordPrintEvent, type RecordedPrint } from '@/d
 import { TRIAL_CTA_TEXT } from '@/data/holiday';
 import { ANNUAL_POOL, BINDER_PDF_LOOKUP_KEY, BINDER_PDF_PRICE, CHECKOUT_OPEN } from '@/data/subscriptions';
 import { useCatalog } from '@/hooks/use-catalog';
+import { useCardsById } from '@/hooks/use-cards-by-id';
 import { useFrames } from '@/hooks/use-frames';
 import { getFrames } from '@/lib/frames';
 import { printMatsForPage } from '@/lib/matPrintArt';
@@ -99,7 +100,12 @@ export function PrintPlaceholdersSheet({
   /** Fired after a successful download (for a host toast): the sheets and a line naming the files. */
   onDone?: (done: { sheets: number; files: number; summary: string }) => void;
 }) {
-  const { catalog, guestGated, loading } = useCatalog(true);
+  const { catalog: fullCatalog, guestGated, loading } = useCatalog(true);
+  // A GUEST HAS NO CATALOGUE (use-catalog's tier gate), so the preview waited on it forever above
+  // the price (MIC-118, print-d-01). The binder's own cards come by id instead, as on a public page.
+  const binderCardIds = useMemo(() => binder.pages.flatMap((p) => p.slots.flatMap((s) => (s.cardId ? [s.cardId] : []))), [binder.pages]);
+  const byIdCatalog = useCardsById(true, fullCatalog, binderCardIds);
+  const catalog = fullCatalog ?? byIdCatalog;
   const cutWarnings = useMemo(() => printCutWarnings(binder), [binder]);
   // Printing your OWN binder is this binder's one-time purchase (`pdf_binder:<id>`). Before that,
   // everyone can PREVIEW their own binder: the real sheets, watermarked and at half resolution,
@@ -856,7 +862,7 @@ export function PrintPlaceholdersSheet({
   return (
     <DialogCard title="Print fill sheets" onClose={closeWithDecline}>
             {guestGated ? (
-              <SignInPerk surface="print_sheet" message="Placeholder labels read the full card catalog. Create a free account to print them." />
+              <SignInPerk surface="print_sheet" message="Create a free account to preview your sheets and get the print-ready file." />
             ) : Platform.OS !== 'web' ? (
               <ThemedText type="small" themeColor="textSecondary" style={styles.sub}>
                 PDF download is available on the web app for now. Open michi-maker.com to print
@@ -1477,7 +1483,7 @@ function PrintGuestSheet({ subtitle, onClose }: { subtitle: string; onClose: () 
   return (
     <>
       <ModalShell title="Print fill sheets" subtitle={subtitle} onClose={onClose} primary={{ label: perk.label, onPress: perk.open, testID: 'print-v2-signin' }} testID="print-v2">
-        <Lede>Placeholder labels read the full card catalog. Create a free account to print them.</Lede>
+        <Lede>Create a free account to preview your sheets and get the print-ready file.</Lede>
       </ModalShell>
       {perk.sheet}
     </>

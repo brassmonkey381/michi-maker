@@ -16,7 +16,8 @@ import type { DemoBinder } from '@/data/binderTypes';
 import { facePage } from '@/data/previewPages';
 import { useBinders } from '@/store/binders';
 
-const PERKS = ['Open and edit it on any device', 'Print fill sheets and share a link', 'Free, no card needed'] as const;
+// The print file is paid ($1.99, or a plan's prints), so no perk says print is free (MIC-118, print-d-02).
+const PERKS = ['Open and edit it on any device', 'Share a link and preview your print', 'Free account, no card needed'] as const;
 
 /** The guest's binder the strip names: the one touched last (an example binder has no updatedAt). */
 function latestBinder(binders: readonly DemoBinder[]): DemoBinder | null {
@@ -73,7 +74,7 @@ export function KeepBinderStrip({ compact }: { compact: boolean }) {
         </ThemedText>
         {compact ? (
           <ThemedText type="small" themeColor="textSecondary" style={styles.perkLine}>
-            Edit it anywhere, print and share. Free.
+            Edit it anywhere and share it. Free account.
           </ThemedText>
         ) : (
           PERKS.map((p) => (

@@ -45,6 +45,38 @@ export async function fetchCardsWhere(filters: readonly string[], languages?: re
   return ids.length ? fetchCardsByIds(ids) : [];
 }
 
+/**
+ * EVERY CARD ONE FILTER FINDS, for the new binder wizard (MIC-118, QA finding new-binder-d-01).
+ * fetchCardsWhere asks for two windows, 120 newest and 80 oldest, which is right for a page's fill
+ * candidates but made the wizard build a 200-card Pikachu binder and call it the whole run. This
+ * reads the result in pages of PAGE_ROWS, newest first, up to `max`, then fetches the cards by id
+ * in pieces so no address grows too long.
+ */
+const PAGE_ROWS = 1000;
+const ID_PIECE = 150;
+export async function fetchAllCardsWhere(filters: readonly string[], languages?: readonly CardLanguage[], max = 2000): Promise<CatalogCard[]> {
+  const url = getApiUrl();
+  const key = getApiKey();
+  if (!url || !key || !filters.length) return [];
+  const ids: string[] = [];
+  for (let offset = 0; offset < max; offset += PAGE_ROWS) {
+    const limit = Math.min(PAGE_ROWS, max - offset);
+    const res = await fetch(`${url}${cardsQuery(filters, { order: 'release_date.desc.nullslast,id', limit, offset }, languages)}`, { headers: { apikey: key } });
+    if (!res.ok) break;
+    const rows = (await res.json()) as { id: string | number }[] | null;
+    if (!Array.isArray(rows)) break;
+    ids.push(...rows.map((r) => String(r.id)));
+    if (rows.length < limit) break;
+  }
+  const unique = [...new Set(ids)];
+  const pieces: string[][] = [];
+  for (let i = 0; i < unique.length; i += ID_PIECE) pieces.push(unique.slice(i, i + ID_PIECE));
+  const lists = await Promise.all(pieces.map((p) => fetchCardsByIds(p)));
+  // fetchCardsByIds answers in its own order: put the newest-first order back.
+  const byId = new Map(lists.flat().map((c) => [c.id, c]));
+  return unique.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+}
+
 /** Several filters, one deduped list. */
 async function fetchCardsWhereAny(filterSets: readonly (readonly string[])[], languages?: readonly CardLanguage[]): Promise<CatalogCard[]> {
   const lists = await Promise.all(filterSets.filter((f) => f.length).map((f) => fetchCardsWhere(f, languages)));

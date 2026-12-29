@@ -17,7 +17,7 @@ import type { CatalogCard } from 'tcgscan-browse';
 import { ThemedView } from '@/components/themed-view';
 import { Fonts, FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { pagesForCards } from '@/data/binderTypes';
-import { fetchCardsWhere } from '@/data/guestFill';
+import { fetchAllCardsWhere } from '@/data/guestFill';
 import { where } from '@/data/guestFillQuery';
 import { track } from '@/lib/analytics';
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
@@ -92,7 +92,7 @@ export function NewBinderChat() {
     say([{ from: 'me', text: nice }]);
     setTyped('');
     setBusy(true);
-    fetchCardsWhere(where.nameHas(q), ['en'])
+    fetchAllCardsWhere(where.nameHas(q), ['en'])
       .then((found) => {
         const out = released(found);
         if (!out.length) {

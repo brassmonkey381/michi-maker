@@ -124,3 +124,60 @@ test('a mat prints the lines its page shows', () => {
   const [n] = collectFillTiles(some, cards, undefined, 'white').tiles.filter((t): t is MatTile => t.kind === 'mat');
   assert.deepEqual([n.hp, n.rarity, n.rows.map((r) => r.label)], ['90 HP', '', ['Set']]);
 });
+
+// MIC-114: mats drawn as the screen draws them.
+test('look mats carry the page style, where each pocket sits, and its card', () => {
+  const day = { picture: 'https://x/p.jpg', spread: 'page' as const, adapt: true as const, scrim: 0.5 };
+  const b = binder([{ id: 'p1', rows: 3, cols: 3, artView: 'window', mat: day, slots: [slot('w1', 0, 0), slot('w2', 1, 2)] }]);
+  const mats = collectFillTiles(b, cards, undefined, 'look').tiles.filter((t): t is MatTile => t.kind === 'mat');
+  assert.equal(mats.length, 2);
+  assert.deepEqual(mats.map((m) => m.spot), [{ row: 0, col: 0, rows: 3, cols: 3 }, { row: 1, col: 2, rows: 3, cols: 3 }]);
+  assert.deepEqual(mats.map((m) => m.cardId), ['w1', 'w2']);
+  assert.equal(mats[0].style, day);
+  assert.equal(describeFiles(collectFillTiles(b, cards, undefined, 'look').counts).find((f) => f.section === 'mats')?.paper, 'matte photo paper');
+});
+
+test('look mats ask for their pictures page by page and embed what comes back', async () => {
+  const { buildFillSheetPdfs } = await import('./placeholderPdf.ts');
+  const { matPalette } = await import('./matStyle.ts');
+  const day = { picture: 'https://x/p.jpg', spread: 'page' as const };
+  const plain = { paper: '#f6f3ea', ink: '#111114' };
+  const b = binder([
+    { id: 'p1', rows: 3, cols: 3, artView: 'window', mat: day, slots: [slot('w1', 0, 0), slot('w2', 0, 1)] },
+    { id: 'p2', rows: 2, cols: 2, artView: 'window', mat: plain, slots: [slot('w1', 1, 1)] },
+  ]);
+  // A 1x1 white JPEG stands in for the browser's backdrop.
+  const jpg = Uint8Array.from(Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64'));
+  const calls: { style: unknown; spots: unknown[] }[] = [];
+  const files = await buildFillSheetPdfs(b, cards, {
+    mats: 'look',
+    matArt: async (style, mats) => {
+      calls.push({ style, spots: mats.map((m) => m.spot) });
+      return mats.map(() => ({ palette: matPalette(style), backdrop: style === day ? { bytes: jpg, kind: 'jpg' as const, width: 1, height: 1 } : null }));
+    },
+  });
+  assert.equal(calls.length, 2, 'one call a page');
+  assert.equal(calls[0].style, day);
+  assert.deepEqual(calls[1].spots, [{ row: 1, col: 1, rows: 2, cols: 2 }]);
+  const matsFile = files.find((f) => f.section === 'mats')!;
+  assert.equal(matsFile.pieces, 3);
+  assert.ok(Buffer.from(matsFile.bytes).toString('latin1').includes('/DCTDecode'), 'the picture is in the file');
+  // Without a picture maker (a phone, a test) the file still builds, in the look's colours.
+  const flat = await buildFillSheetPdfs(b, cards, { mats: 'look' });
+  assert.ok(!Buffer.from(flat.find((f) => f.section === 'mats')!.bytes).toString('latin1').includes('/DCTDecode'));
+});
+
+test('a page that shows its shared facts once prints each mat without them, and the line once', () => {
+  const META2 = { ...META, w3: { ...META.w1, name: 'Squirtle', number: '015/078', hp: 60 } };
+  const c2 = { getCard: (id: string) => META2[id as keyof typeof META2] };
+  const once = { paper: '#f6f3ea', ink: '#111114', onceFacts: true as const };
+  const b = binder([{ id: 'p1', rows: 3, cols: 3, artView: 'window', mat: once, slots: [slot('w1', 0, 0), slot('w3', 0, 1)] }]);
+  const mats = collectFillTiles(b, c2, undefined, 'look').tiles.filter((t): t is MatTile => t.kind === 'mat');
+  const labels = mats[0].rows.map((r) => r.label.toLowerCase());
+  assert.ok(!labels.some((l) => l.includes('set')), 'the shared set row is off the mat');
+  assert.ok(labels.some((l) => l.includes('number')), 'the card\u2019s own number stays');
+  assert.match(mats[0].pageLine ?? '', /Pokemon GO/);
+  // The plain mats of 2026-10-26 keep every row.
+  const plain = collectFillTiles(b, c2, undefined, 'black').tiles.filter((t): t is MatTile => t.kind === 'mat');
+  assert.ok(plain[0].rows.length > mats[0].rows.length);
+});

@@ -72,8 +72,9 @@ import {
 } from 'pdf-lib';
 
 // Relative, not '@/': this module is exercised by node --test (fillSheetPacking.test.ts).
-import { matFieldOfRow, matName, matShows, resolveMatStyle, type MatStyle } from './matStyle.ts';
-import { cardFrame, connectedCut, nameFit, resolveArtView, stockCardText, type FrameTable, type Rect } from './artView.ts';
+import { matFieldOfRow, matName, matShows, resolveMatStyle, type MatPalette, type MatStyle } from './matStyle.ts';
+import { printFace, printPalettes, matSlice, type MatSpot } from './matPrint.ts';
+import { cardFrame, connectedCut, nameFit, resolveArtView, sharedLabels, stockCardText, type FrameTable, type Rect } from './artView.ts';
 import { printsAsPicture } from './artworkLibrary.ts';
 import { insideEdgePairStarts, pageSide } from './binderPhysics.ts';
 import { cutPieces } from './printFit.ts';
@@ -247,8 +248,19 @@ export interface InsertTile {
   color: string;
 }
 
-/** The colour of a mat: black as the stock card on screen, or white, which costs no ink. */
-export type MatColor = 'black' | 'white';
+/**
+ * The colour of a mat: 'look' draws it as the screen does (MIC-114: paper, picture, scrim, ink, face,
+ * lines). 'black' and 'white' are the plain mats of 2026-10-26, kept for files built with them.
+ */
+export type MatColor = 'black' | 'white' | 'look';
+
+/** A look mat's colours and backdrop, made per page before drawing (lib/matPrintArt). */
+export interface MatPrint {
+  palette: MatPalette;
+  backdrop: LoadedArt | null;
+}
+/** Makes one page's mats (lib/matPrintArt printMatsForPage); handed in so this module stays pure. */
+export type MatArtMaker = (style: MatStyle | undefined, mats: { spot: MatSpot; cut: Rect; cardId?: string }[], preview: boolean) => Promise<MatPrint[]>;
 
 /** A mat (see the header): a card-sized frame with the art window to cut out and the card's facts under it. */
 export interface MatTile {
@@ -266,6 +278,12 @@ export interface MatTile {
   /** The hole, in card fractions: the card's own frame, or the sheet's cut on a connected page (artView.ts). */
   cut: Rect;
   color: MatColor;
+  /** A look mat: the page's mat style, where the pocket sits on its page, and its card. */
+  style?: MatStyle;
+  spot?: MatSpot;
+  cardId?: string;
+  /** The facts every card on its page shares, shown once (MIC-108 onceFacts): off this mat, into the sheet's footer. */
+  pageLine?: string;
 }
 
 export type FillTile = CardTile | ArtTile | InsertTile | MatTile;
@@ -314,7 +332,7 @@ export function describeFiles(counts: FillCounts): FillFileDescription[] {
   const out: FillFileDescription[] = [];
   if (counts.cards + counts.inserts > 0) out.push({ section: 'placeholders', name: 'Placeholders', size: sheets(counts.placeholderSheets), paper: 'plain paper' });
   if (counts.art > 0) out.push({ section: 'art', name: 'Art', size: sheets(counts.artSheets), paper: 'matte cardstock' });
-  if (counts.mats > 0) out.push({ section: 'mats', name: 'Mats', size: sheets(counts.matSheets), paper: counts.matColor === 'black' ? 'matte photo paper' : 'white cardstock' });
+  if (counts.mats > 0) out.push({ section: 'mats', name: 'Mats', size: sheets(counts.matSheets), paper: counts.matColor === 'black' || counts.matColor === 'look' ? 'matte photo paper' : 'white cardstock' });
   if (out.length > 0) out.push({ section: 'instructions', name: 'Read me first', size: '1 page', paper: '' });
   return out;
 }
@@ -626,6 +644,11 @@ export function collectFillTiles(
       const pageMat = resolveMatStyle(page.mat, binder.pageStyle?.mat);
       const metas = pockets.map((s) => cards.getCard(s.cardId!));
       const sheet = pageView === 'connected' ? connectedCut(metas.map(fullArtOf), frames).rect : null;
+      // MIC-114: a look page that shows its shared facts once (the screen's line under the page)
+      // prints each mat without them, as the screen's cards are; the line goes in the sheet's footer.
+      const texts = metas.map((m) => (m ? matTextFor(m, pageMat) : undefined));
+      const shared = mats === 'look' && pageMat?.onceFacts && pageView === 'window' ? sharedLabels(texts.map((t) => t?.rows ?? [])) : new Set<string>();
+      const pageLine = shared.size ? (texts[0]?.rows ?? []).filter((r) => shared.has(r.label)).map((r) => r.value).join(' \u00b7 ') : undefined;
       pockets.forEach((slot, i) => {
         const m = metas[i];
         const own = cardFrame(fullArtOf(m), frames);
@@ -633,8 +656,9 @@ export function collectFillTiles(
         const cut: Rect = sheet ?? { x0: own.x0, y0: own.y0, x1: own.x1, y1: own.y1 };
         tiles.push({
           kind: 'mat', page: pageIndex + 1, row: slot.row + 1, col: slot.col + 1,
-          ...(m ? matTextFor(m, pageMat) : { name: 'Unknown card', hp: '', rarity: '', rows: [], dex: '' }),
+          ...(texts[i] ? { ...texts[i]!, rows: texts[i]!.rows.filter((r) => !shared.has(r.label)) } : { name: 'Unknown card', hp: '', rarity: '', rows: [], dex: '' }),
           cut, color: mats!,
+          ...(mats === 'look' ? { style: pageMat, spot: { row: slot.row, col: slot.col, rows: page.rows, cols: page.cols }, cardId: slot.cardId, pageLine } : {}),
         });
       });
     }
@@ -844,6 +868,8 @@ export async function buildFillSheetPdfs(
     mats?: MatColor;
     /** The frame table (lib/frames) for the mats' holes. */
     frames?: FrameTable | null;
+    /** Look mats' pictures (lib/matPrintArt); without it they print their colours on plain paper. */
+    matArt?: MatArtMaker;
   },
 ): Promise<FillSheetPdf[]> {
   const title = sanitize(binder.title);
@@ -864,7 +890,8 @@ export async function buildFillSheetPdfs(
     sections.push('art');
   }
   if (matTiles.length > 0) {
-    const { bytes, sheets } = await buildSectionDoc('mats', title, tiles, counts, undefined, opts?.preview);
+    const prints = await matPrints(matTiles as MatTile[], opts?.matArt, !!opts?.preview);
+    const { bytes, sheets } = await buildSectionDoc('mats', title, tiles, counts, undefined, opts?.preview, prints);
     out.push({ section: 'mats', bytes, sheets, pieces: matTiles.length });
     sections.push('mats');
   }
@@ -903,10 +930,21 @@ async function buildSectionDoc(
   counts: FillCounts,
   loadImage?: ArtLoader,
   preview = false,
+  prints?: Map<MatTile, MatPrint>,
 ): Promise<{ bytes: Uint8Array; sheets: number }> {
   const doc = await PDFDocument.create();
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const regular = await doc.embedFont(StandardFonts.Helvetica);
+  // A look mat's face (matPrint.ts printFace) and its backdrop, embedded once each.
+  const faces = new Map<string, MatFaces>();
+  const backdrops = new Map<MatTile, PDFImage>();
+  if (prints) {
+    for (const [tile, pr] of prints) {
+      const face = printFace(pr.palette.font);
+      if (!faces.has(face)) faces.set(face, await embedFaces(doc, face));
+      if (pr.backdrop) backdrops.set(tile, pr.backdrop.kind === 'png' ? await doc.embedPng(pr.backdrop.bytes) : await doc.embedJpg(pr.backdrop.bytes));
+    }
+  }
   const kind = section === 'art' ? 'art' : section === 'mats' ? 'mat' : 'placeholder';
   doc.setTitle(`${title} - ${kind} sheets${preview ? ' (PREVIEW)' : ''}`);
 
@@ -944,7 +982,9 @@ async function buildSectionDoc(
         drawTag(page, `P${tile.page} · R${tile.row}C${tile.col} · insert ${tile.color}`, x, y, regular, L);
         edges.push({ x, y, w: CARD_W, h: CARD_H });
       } else if (tile.kind === 'mat') {
-        drawMatTile(page, tile, x, y, bold, regular);
+        const pr = prints?.get(tile);
+        if (pr) drawLookMatTile(page, tile, x, y, pr.palette, backdrops.get(tile) ?? null, faces.get(printFace(pr.palette.font))!);
+        else drawMatTile(page, tile, x, y, bold, regular);
         drawSideMarginTag(page, `P${tile.page} · R${tile.row}C${tile.col} · mat`, x, y, col, gridLeft(mixed), bold);
         edges.push({ x, y, w: CARD_W, h: CARD_H });
       } else {
@@ -967,6 +1007,8 @@ async function buildSectionDoc(
       batch.map((p) => p.tile).filter((t): t is ArtTile => t.kind === 'art').map((t) => artHost(t.group.imageUrl)),
     )].filter(Boolean);
     const label = section === 'art' ? 'art sheet' : section === 'mats' ? 'mat sheet' : 'sheet';
+    const lines = [...new Map(batch.map((p) => p.tile).filter((t): t is MatTile => t.kind === 'mat' && !!t.pageLine).map((t) => [t.page, `page ${t.page}: ${sanitize(t.pageLine!)}`])).values()];
+    if (lines.length) drawCentered(page, lines.join('   '), 12, regular, 7, MUTED);
     const footer = [
       `${title} · ${label} ${s + 1} of ${sheetCount}`,
       'cards 2.5" × 3.5" (63.5 × 88.9 mm)',
@@ -1247,6 +1289,169 @@ function drawMatTile(page: PDFPage, tile: MatTile, x: number, y: number, bold: P
   }
 }
 
+/** A look mat's two weights in one standard face. */
+interface MatFaces {
+  bold: PDFFont;
+  regular: PDFFont;
+}
+
+async function embedFaces(doc: PDFDocument, face: 'times' | 'courier' | 'helvetica'): Promise<MatFaces> {
+  const [b, r] = face === 'times'
+    ? [StandardFonts.TimesRomanBold, StandardFonts.TimesRoman]
+    : face === 'courier'
+      ? [StandardFonts.CourierBold, StandardFonts.Courier]
+      : [StandardFonts.HelveticaBold, StandardFonts.Helvetica];
+  return { bold: await doc.embedFont(b), regular: await doc.embedFont(r) };
+}
+
+/**
+ * Every look mat's colours and backdrop, page by page (one style a page, so a page-wide picture and
+ * its one Auto scrim are read once). Without a maker (node, a phone) the colours come from the same
+ * palette with no picture, so the file still prints the paper and ink the screen chose.
+ */
+async function matPrints(tiles: MatTile[], maker: MatArtMaker | undefined, preview: boolean): Promise<Map<MatTile, MatPrint>> {
+  const out = new Map<MatTile, MatPrint>();
+  const byPage = new Map<number, MatTile[]>();
+  for (const t of tiles) {
+    if (t.color !== 'look' || !t.spot) continue;
+    byPage.set(t.page, [...(byPage.get(t.page) ?? []), t]);
+  }
+  for (const group of byPage.values()) {
+    const style = group[0].style;
+    const ins = group.map((t) => ({ spot: t.spot!, cut: t.cut, cardId: t.cardId }));
+    let made: MatPrint[] | null = null;
+    if (maker) made = await maker(style, ins, preview).catch(() => null);
+    if (!made || made.length !== group.length) {
+      const pals = printPalettes(style, null, ins.map((m) => matSlice(style, m.spot)), ins.map(() => undefined));
+      made = pals.map((palette) => ({ palette: { ...palette, picture: undefined, scrim: 0 }, backdrop: null }));
+    }
+    group.forEach((t, i) => out.set(t, made![i]));
+  }
+  return out;
+}
+
+/** "#rrggbb" to a pdf-lib colour; anything else is black. */
+function hexRgb(hex: string) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  const n = m ? parseInt(m[1], 16) : 0;
+  return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+}
+
+/**
+ * A MAT DRAWN AS THE SCREEN DRAWS IT (MIC-114). The same layout as drawMatTile (the hole at the
+ * card's own art window, outlined to cut; the name line; the ruled rows; the dex in the corner), in
+ * the look's paper, picture, scrim, ink, face, lines and alignment. The backdrop (paper, picture,
+ * scrim) is one image; a mat with no picture fills its paper as a vector. An outline (halo) is the
+ * text drawn first in the ground colour, nudged round each letter.
+ */
+function drawLookMatTile(page: PDFPage, tile: MatTile, x: number, y: number, pal: MatPalette, backdrop: PDFImage | null, faces: MatFaces) {
+  const { bold, regular } = faces;
+  const iw = CARD_W - ART_INSET * 2;
+  const ih = CARD_H - ART_INSET * 2;
+  if (backdrop) {
+    // The backdrop is the whole card; the cut margin stays white, as on every other piece.
+    page.pushOperators(pushGraphicsState(), moveTo(x + ART_INSET, y + ART_INSET), lineTo(x + ART_INSET + iw, y + ART_INSET), lineTo(x + ART_INSET + iw, y + ART_INSET + ih), lineTo(x + ART_INSET, y + ART_INSET + ih), closePath(), clip(), endPath());
+    page.drawImage(backdrop, { x, y, width: CARD_W, height: CARD_H });
+    page.pushOperators(popGraphicsState());
+  } else {
+    page.drawRectangle({ x: x + ART_INSET, y: y + ART_INSET, width: iw, height: ih, color: hexRgb(pal.paper) });
+  }
+  const t = tile.cut;
+  const hx = x + t.x0 * CARD_W;
+  const hw = (t.x1 - t.x0) * CARD_W;
+  const hh = (t.y1 - t.y0) * CARD_H;
+  const hy = y + CARD_H - t.y0 * CARD_H - hh;
+  page.drawRectangle({ x: hx, y: hy, width: hw, height: hh, color: WHITE });
+  page.drawRectangle({ x: hx, y: hy, width: hw, height: hh, borderColor: GUIDE, borderWidth: 0.5, borderDashArray: [3, 3] });
+  drawCentered(page, 'cut out', hy + hh / 2 - 3, regular, 7, GUIDE, hx + hw / 2);
+
+  const ink = hexRgb(pal.ink);
+  const sub = hexRgb(pal.sub);
+  const label = hexRgb(pal.label);
+  const value = hexRgb(pal.value);
+  const rule = hexRgb(pal.rule);
+  const ground = hexRgb(pal.ground);
+  const halo = pal.halo === 'wide' ? 0.9 : pal.halo === 'thin' ? 0.45 : 0;
+  const align = tile.style?.align ?? {};
+  const text = (str: string, at: { x: number; y: number; size: number; font: PDFFont; color: ReturnType<typeof rgb> }) => {
+    if (!str) return;
+    if (halo) {
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) {
+        page.drawText(str, { ...at, x: at.x + dx * halo, y: at.y + dy * halo, color: ground });
+      }
+    }
+    page.drawText(str, at);
+  };
+  const left = hx;
+  const right = hx + hw;
+  const w = hw;
+  const bottom = y + 10;
+  const at = (side: 'left' | 'center' | 'right' | undefined, width: number) => (side === 'left' ? left : side === 'center' ? left + (w - width) / 2 : right - width);
+  if (tile.dex) {
+    const size = 34;
+    text(tile.dex, { x: at(align.dex ?? 'right', bold.widthOfTextAtSize(tile.dex, size)), y: bottom, size, font: bold, color: hexRgb(pal.watermark) });
+  }
+  let cursor = hy - 16;
+  if (cursor - 12 < bottom) return;
+  const hp = sanitize(tile.hp);
+  const rarity = sanitize(tile.rarity).toUpperCase();
+  const hpW = hp ? bold.widthOfTextAtSize(hp, 8) : 0;
+  const rarityW = rarity ? regular.widthOfTextAtSize(rarity, 5) : 0;
+  const cornerW = Math.min(w * 0.45, Math.max(hpW, rarityW));
+  const nameText = sanitize(tile.name);
+  const nameFitted = nameFit(bold.widthOfTextAtSize(nameText, 12), Math.max(hpW, rarityW), w, 6);
+  if (align.name || nameFitted.stacked) {
+    // The name over an "HP  RARITY" line, packed to the chosen side (or left when it is too long).
+    const side = align.name ?? 'left';
+    const size = 12 * nameFitted.scale;
+    const [name] = wrap(nameText, bold, size, w, 1);
+    if (name) text(name, { x: at(side, bold.widthOfTextAtSize(name, size)), y: cursor, size, font: bold, color: ink });
+    const line = cursor - 9;
+    const gap = hp && rarity ? 5 : 0;
+    const lineW = hpW + gap + rarityW;
+    const start = at(side, Math.min(w, lineW));
+    if (hp) text(hp, { x: start, y: line, size: 8, font: bold, color: ink });
+    if (rarity) {
+      const [r] = wrap(rarity, regular, 5, right - (start + hpW + gap), 1);
+      if (r) text(r, { x: start + hpW + gap, y: line, size: 5, font: regular, color: sub });
+    }
+    cursor -= 17;
+  } else {
+    const size = 12 * (cornerW ? 1 : nameFitted.scale);
+    const [name] = wrap(nameText, bold, size, w - (cornerW ? cornerW + 6 : 0), 1);
+    if (name) text(name, { x: left, y: cursor, size, font: bold, color: ink });
+    if (hp) text(hp, { x: right - hpW, y: cursor + 3, size: 8, font: bold, color: ink });
+    if (rarity) {
+      const [r] = wrap(rarity, regular, 5, w * 0.45, 1);
+      if (r) text(r, { x: right - regular.widthOfTextAtSize(r, 5), y: cursor - 4, size: 5, font: regular, color: sub });
+    }
+    cursor -= cornerW ? 14 : 11;
+  }
+  const rowH = 14;
+  const fit = Math.max(0, Math.floor((cursor - 4 - bottom) / rowH));
+  const rows = tile.rows.slice(0, fit);
+  if (!rows.length) return;
+  cursor -= 2;
+  page.drawLine({ start: { x: left, y: cursor }, end: { x: right, y: cursor }, thickness: 0.6, color: rule });
+  for (const r of rows) {
+    cursor -= rowH;
+    const lab = sanitize(r.label).toUpperCase();
+    const labW = regular.widthOfTextAtSize(lab, 5.5);
+    const [val] = wrap(sanitize(r.value), regular, 7.5, w - labW - 8, 1);
+    const valW = val ? regular.widthOfTextAtSize(val, 7.5) : 0;
+    if (align.rows) {
+      // A label beside its value, the pair packed to the chosen side.
+      const start = at(align.rows, labW + 6 + valW);
+      text(lab, { x: start, y: cursor + 3, size: 5.5, font: regular, color: label });
+      if (val) text(val, { x: start + labW + 6, y: cursor + 3, size: 7.5, font: regular, color: value });
+    } else {
+      text(lab, { x: left, y: cursor + 3, size: 5.5, font: regular, color: label });
+      if (val) text(val, { x: right - valW, y: cursor + 3, size: 7.5, font: regular, color: value });
+    }
+    page.drawLine({ start: { x: left, y: cursor - 1 }, end: { x: right, y: cursor - 1 }, thickness: 0.4, color: rule });
+  }
+}
+
 /** Art piece whose image couldn't be fetched: a labeled gray tile instead of a hole. */
 function drawArtFallback(page: PDFPage, tile: ArtTile, x: number, y: number, bold: PDFFont, regular: PDFFont) {
   const pieceW = tile.w * CARD_W + (tile.w - 1) * POCKET_GAP;
@@ -1499,7 +1704,7 @@ function drawCover(
  * cardstock soaks up and dries grey; a white mat is almost no ink and prints on anything.
  */
 function drawMatsCover(page: PDFPage, binderTitle: string, counts: FillCounts, bold: PDFFont, regular: PDFFont) {
-  const black = counts.matColor === 'black';
+  const black = counts.matColor === 'black' || counts.matColor === 'look';
   let y = SHEET_H - 120;
   drawCentered(page, 'Mat fill sheets', y, bold, 26);
   y -= 26;
@@ -1509,7 +1714,7 @@ function drawMatsCover(page: PDFPage, binderTitle: string, counts: FillCounts, b
   y -= 20;
   drawCentered(
     page,
-    `${counts.mats} ${black ? 'black' : 'white'} mat${counts.mats === 1 ? '' : 's'} · ${counts.matSheets} sheet${counts.matSheets === 1 ? '' : 's'}`,
+    `${counts.mats} ${counts.matColor === 'look' ? '' : black ? 'black ' : 'white '}mat${counts.mats === 1 ? '' : 's'} · ${counts.matSheets} sheet${counts.matSheets === 1 ? '' : 's'}`,
     y,
     regular,
     11,
@@ -1521,7 +1726,9 @@ function drawMatsCover(page: PDFPage, binderTitle: string, counts: FillCounts, b
   drawCentered(
     page,
     black
-      ? '170 to 200 gsm (65 lb cover). Plain cardstock soaks the black in and dries grey; coated matte paper keeps it black and flat.'
+      ? counts.matColor === 'look'
+        ? '170 to 200 gsm (65 lb cover). These mats carry colour and pictures edge to edge; coated matte paper keeps them sharp and flat.'
+        : '170 to 200 gsm (65 lb cover). Plain cardstock soaks the black in and dries grey; coated matte paper keeps it black and flat.'
       : '176 to 216 gsm (65 to 80 lb cover). There is almost no ink on a white mat, so any bright white matte stock prints it well.',
     y,
     regular,
@@ -1533,7 +1740,7 @@ function drawMatsCover(page: PDFPage, binderTitle: string, counts: FillCounts, b
 
   y -= 48;
   const steps = [
-    `Print at 100% scale (“Actual size”), NOT “Fit to page”.${black ? ' Choose the matte photo media type so the printer lays down enough black, and let the sheet dry flat before cutting.' : ''}`,
+    `Print at 100% scale (“Actual size”), NOT “Fit to page”.${black ? ' Choose the matte photo media type so the printer lays down enough ink, and let the sheet dry flat before cutting.' : ''}`,
     'Check the calibration square below: it must measure exactly 1 inch (2.54 cm).',
     'Cut along the dashed lines. Mats print edge to edge: neighbors share a cut line, so one straight cut frees two edges at once. Each pocket location is printed in the sheet margin beside its row.',
     'Cut out the dashed window of each mat with a craft knife on a cutting mat. The hole sits at the card’s own art window, so nothing needs lining up.',

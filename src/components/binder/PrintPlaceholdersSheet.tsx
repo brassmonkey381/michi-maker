@@ -52,6 +52,7 @@ import { ANNUAL_POOL, BINDER_PDF_LOOKUP_KEY, BINDER_PDF_PRICE, CHECKOUT_OPEN } f
 import { useCatalog } from '@/hooks/use-catalog';
 import { useFrames } from '@/hooks/use-frames';
 import { getFrames } from '@/lib/frames';
+import { printMatsForPage } from '@/lib/matPrintArt';
 import { loadOtherGameCatalog, otherGameCard, otherGameCatalogFor, otherGameVersion, subscribeOtherGame } from '@/lib/otherGame';
 import { track, trackProOfferDeclined } from '@/lib/analytics';
 import { usePrintAllowance } from '@/hooks/use-print-allowance';
@@ -59,14 +60,13 @@ import { useTier } from '@/hooks/use-tier';
 import { useAuth } from '@/store/auth';
 
 /**
- * MATS ARE OFF THE PRINT SHEET FOR NOW (owner, 2026-11-03): the printed mat is still the plain
- * black or white card with every line, while the screen draws the paper, picture, ink, face and
- * lines a person chose. A paid file that does not match the preview is worse than no file, so the
- * section is hidden and an art-view page prints as placeholders until the share image and its
- * download draw the mat style, then the print sheet follows. Everything below stays wired: flip
- * this to true to offer the choice again.
+ * MATS ARE BACK (MIC-114, owner 2026-12-28), drawn as the screen draws them: the paper, the picture
+ * (whole on each card or one across the page, page art included), the scrim, the ink, the face and
+ * the lines a person chose (data/matPrint.ts, lib/matPrintArt). They were off from 2026-11-03
+ * because the printed mat was still plain black or white: "a paid file that does not match the
+ * preview is worse than no file". The preview is built by the same code, so it shows these mats.
  */
-const MATS_PRINT = false;
+const MATS_PRINT = true;
 /** MIC-086 ('dev'): the sheet on the one modal shell. */
 const MODAL_SHELL = flag('modal-shell');
 /** The mat choice on the print sheet. "Off" prints an art-view page as placeholders, as before. */
@@ -76,9 +76,8 @@ const MODAL_SHELL = flag('modal-shell');
  */
 const ShellPrintPreview = PrintPreview as ComponentType<ComponentProps<typeof PrintPreview> & { primary?: ModalAction }>;
 const MAT_OPTIONS = [
+  { id: 'look', label: 'As on screen', blurb: 'Each mat as the page shows it: paper, picture, text and lines.' },
   { id: 'off', label: 'Off', blurb: 'Those pages print as placeholders.' },
-  { id: 'black', label: 'Black mats', blurb: 'Dark mats, as the page looks on screen.' },
-  { id: 'white', label: 'White mats', blurb: 'Mats that cost no ink.' },
 ] as const;
 
 export function PrintPlaceholdersSheet({
@@ -229,10 +228,14 @@ export function PrintPlaceholdersSheet({
    * header). Offered only when the binder has such a page, and on by default then. The colour is
    * the mat's: black as on screen, or white for no ink.
    */
-  const hasArtView = useMemo(() => binder.pages.some((p) => p.artView === 'window' || p.artView === 'connected'), [binder.pages]);
+  // The binder's own view counts too (every page inherits it), and a pocket's (MIC-114).
+  const hasArtView = useMemo(
+    () => !!binder.pageStyle?.artView || binder.pages.some((p) => p.artView === 'window' || p.artView === 'connected' || p.slots.some((s) => s.artView === 'window')),
+    [binder.pages, binder.pageStyle?.artView],
+  );
   // On by default for a binder shown in the art view (owner, 2026-10-26: the Collect page's art
   // window choice is a choice to print mats); black as on screen, white a tap away.
-  const [matChoice, setMatChoice] = useState<'off' | MatColor>(() => (hasArtView && MATS_PRINT ? 'black' : 'off'));
+  const [matChoice, setMatChoice] = useState<'off' | 'look'>(() => (hasArtView && MATS_PRINT ? 'look' : 'off'));
   const mats: MatColor | undefined = MATS_PRINT && hasArtView && matChoice !== 'off' ? matChoice : undefined;
   /**
    * EVERY GAME'S CARDS, NOT POKÉMON'S ALONE (2026-09-20). The builder asks one lookup for a name,
@@ -297,6 +300,7 @@ export function PrintPlaceholdersSheet({
         ownedIds: effectiveOwned,
         mats,
         frames: frames ?? getFrames(),
+        matArt: printMatsForPage,
         // Art pixels: direct CORS fetch → art-proxy edge fn fallback → webp/canvas convert.
         loadImage: createWebArtLoader(),
       });
@@ -412,6 +416,7 @@ export function PrintPlaceholdersSheet({
           ownedIds: effectiveOwned,
           mats,
           frames: frames ?? getFrames(),
+          matArt: printMatsForPage,
           loadImage: createWebArtLoader(),
         });
         if (files.length === 0) throw new Error('This purchased version has nothing to print.');
@@ -567,6 +572,9 @@ export function PrintPlaceholdersSheet({
         const files = await buildFillSheetPdfs(source, meta, {
           ownedIds: owned,
           mats: matsNow,
+          // The same holes and mats as the file (MIC-114: the preview shows what is bought).
+          frames: getFrames(),
+          matArt: printMatsForPage,
           loadImage: createWebArtLoader({ preview: true }),
           preview: true,
         });
@@ -958,7 +966,7 @@ export function PrintPlaceholdersSheet({
                     <ThemedText type="smallBold">Art-view pages as mats</ThemedText>
                     <Seg options={MAT_OPTIONS} value={matChoice} onChange={setMatChoice} />
                     <ThemedText type="small" themeColor="textSecondary">
-                      A mat is cardstock with the art window cut out. The card slides in behind it. No card art is printed. Mats come as their own file; the instructions name the paper.
+                      A mat is cardstock with the art window cut out, printed as the page shows it. The card slides in behind it. No card art is printed. Mats come as their own file; the instructions name the paper.
                     </ThemedText>
                   </View>
                 ) : null}

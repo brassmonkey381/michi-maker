@@ -4,6 +4,7 @@
  */
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { CreatorsBanner } from '@/components/referrals/CreatorsBanner';
 import { ThemedText } from '@/components/themed-text';
 import { FontSize, MaxContentWidth, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import {
@@ -121,6 +122,9 @@ export function InviteBody({
             trial changes nothing.
           </ThemedText>
         </View>
+
+        {/* MIC-121: the creators program, prominent and near the bottom. */}
+        <CreatorsBanner />
       </View>
   );
 }

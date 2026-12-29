@@ -10,12 +10,14 @@
  */
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform } from 'react-native';
+import { Platform, View } from 'react-native';
 import { StatePanel } from 'tcgscan-ui';
 
 import { AuthSheet } from '@/components/auth/AuthSheet';
 import { PageShell } from '@/components/layout/PageShell';
+import { CreatorsBanner } from '@/components/referrals/CreatorsBanner';
 import { InviteBody } from '@/components/referrals/InviteBody';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { ensureReferralCode, fetchReferralSummary, inviteUrl, type ReferralSummary } from '@/data/referrals';
 import { syncPrintCodes } from '@/data/checkout';
 import { track } from '@/lib/analytics';
@@ -61,6 +63,10 @@ export default function InvitePage() {
           primary={{ label: 'Create account', onPress: () => setAuthOpen(true) }}
           secondary={{ label: 'See plans', onPress: () => router.push('/plans' as Href) }}
         />
+        {/* MIC-121: a creator reading this signed out still finds the program. */}
+        <View style={{ width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center', marginTop: Spacing.four }}>
+          <CreatorsBanner />
+        </View>
         <AuthSheet visible={authOpen} onClose={() => setAuthOpen(false)} />
       </PageShell>
     );

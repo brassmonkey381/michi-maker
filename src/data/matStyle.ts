@@ -638,7 +638,7 @@ export const MIDNIGHT_SCRIM = 0.6;
  * shows all the text line items? we need consistency of reason"): Match the art does too, including
  * pages saved with it before, which carry no onceFacts flag.
  */
-export function showsOnceFacts(mat: { onceFacts?: true; match?: true } | null | undefined): boolean {
+export function showsOnceFacts(mat: MatStyle | null | undefined): boolean {
   return !!(mat?.onceFacts || mat?.match);
 }
 

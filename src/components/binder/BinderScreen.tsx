@@ -68,10 +68,10 @@ import { BinderFields, BinderLook } from '@/components/binder/inspector/BinderSe
 import { PageFields } from '@/components/binder/inspector/PageSection';
 import { PocketWear, PocketsWear } from '@/components/binder/inspector/PocketSection';
 import { PageWearBar } from '@/components/binder/PageWearBar';
-import { PAGE_NUMBER_DEBOUNCE_MS, PLAIN_KEYS, SHORTCUTS_SEEN_KEY } from '@/data/keyboardShortcuts';
+import { PAGE_NUMBER_DEBOUNCE_MS, PLAIN_KEYS } from '@/data/keyboardShortcuts';
 import { canSplitSlice, isSlicedArt, mergeRefusalText, mergeSlices } from '@/data/sliceMerge';
 import { pageHalfFull } from '@/data/editorHints';
-import { useEditorHint } from '@/hooks/use-editor-hint';
+import { useEditorHint, useTip } from '@/hooks/use-editor-hint';
 import { loadPokemonColorIndexes } from '@/lib/colorIndexes';
 import { MovePageSheet } from '@/components/binder/MovePageSheet';
 import { QuickPreviewModal, SharePictureChooser } from '@/components/binder/SharePreview';
@@ -649,18 +649,20 @@ export function BinderScreen({
   /**
    * THE SHORTCUTS CARD (owner, 2026-09-14). Opened by the ⌨ button, and once by itself: the first
    * time this device edits a binder with a keyboard in front of it. Web only, wide only: on a phone
-   * there is no keyboard to learn. The device remembers under SHORTCUTS_SEEN_KEY; a private window
+   * there is no keyboard to learn. The account and the device remember it (MIC-122); a guest's private window
    * sees it again, which is the right way to be wrong.
    */
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // MIC-122: its one unprompted showing is a tip like the others: closed for good on the account as
+  // well as the device, and only while it holds the one-tip-at-a-time turn (hooks/use-editor-hint).
+  const [shortcutsAuto, setShortcutsAuto] = useState(false);
+  const shortcutsTip = useTip('shortcuts', shortcutsAuto);
   const dismissShortcuts = useCallback(() => {
     setShortcutsOpen(false);
-    try {
-      if (typeof localStorage !== 'undefined') localStorage.setItem(SHORTCUTS_SEEN_KEY, '1');
-    } catch {
-      /* storage refused: it shows once more next time, and no more than that per visit */
-    }
-  }, []);
+    setShortcutsAuto(false);
+    shortcutsTip.dismiss();
+  }, [shortcutsTip]);
+  const shortcutsShown = shortcutsOpen || shortcutsTip.turn;
   // Where the scroller starts in the window: the only part of the page's height budget that lives
   // outside the scroller, so the only part BinderPages cannot measure for itself.
   // What the page settled on, reported up by BinderPages so the panel beside it can be sized from
@@ -1041,19 +1043,19 @@ export function BinderScreen({
   // the floor while it is speaking, and the pocket hint outranks the page one.
   const hintPage = binder?.pages[Math.max(0, Math.min(pageIndex, (binder?.pages.length ?? 1) - 1))];
   const hintSlot = selectedSlotId ? hintPage?.slots.find((s) => s.id === selectedSlotId) : undefined;
-  const pocketHint = useEditorHint('pocket-bar', editing && !studio && !walkthrough.copy && !moving && !!hintSlot?.cardId);
+  const pocketHint = useEditorHint('pocket-bar', !shortcutsOpen && editing && !studio && !walkthrough.copy && !moving && !!hintSlot?.cardId);
   // NOT ON A PHONE (owner, 2026-10-30): the card sits at the top while the bar it names is at
   // the bottom, and the ring is lost on a small screen. Wide screens only.
   const pageHint = useEditorHint(
     'page-bar',
-    editing && !studio && !walkthrough.copy && !moving && !tipOpen && !selectedSlotId && pickerCell === null && !!hintPage && pageHalfFull(hintPage) && width >= PHONE_MAX_WIDTH,
+    !shortcutsOpen && editing && !studio && !walkthrough.copy && !moving && !tipOpen && !selectedSlotId && pickerCell === null && !!hintPage && pageHalfFull(hintPage) && width >= PHONE_MAX_WIDTH,
   );
   const editorHint = pocketHint.copy ? pocketHint : pageHint.copy ? pageHint : null;
   // The move banner, once (owner, 2026-11-28): Got it retires it for good on this device. A move is
   // still left by tapping the card again, Escape, or landing it.
   const moveHint = useEditorHint('move', !!moving);
   // The first-visit tip, once per device: Got it retires it for good (owner, 2026-11-28).
-  const swapTip = useEditorHint('swap-tip', tipOpen && editing && !walkthrough.copy);
+  const swapTip = useEditorHint('swap-tip', !shortcutsOpen && tipOpen && editing && !walkthrough.copy);
   /**
    * WHERE THE HINT CARD SITS (owner, 2026-11-05): just above the thing it names. The pocket bar
    * sits on the top edge of the selected pocket, so the card hangs above that pocket; the page
@@ -1095,15 +1097,10 @@ export function BinderScreen({
     // Not over a seeded arrival's walkthrough: an ad click on a wide screen was meeting the
     // shortcuts card and the Complete callout in the same second.
     // Nor over B1-A's first-run tip: that arrival gets ONE tip (QA 2026-11-11 found three at once).
-    if (Platform.OS !== 'web' || !editing || width < PHONE_MAX_WIDTH || seeded || firstRunTip) return;
-    try {
-      if (typeof localStorage === 'undefined' || localStorage.getItem(SHORTCUTS_SEEN_KEY)) return;
-    } catch {
-      return;
-    }
-    const t = setTimeout(() => setShortcutsOpen(true), 400);
+    if (Platform.OS !== 'web' || !editing || width < PHONE_MAX_WIDTH || seeded || firstRunTip || shortcutsTip.seen !== false) return;
+    const t = setTimeout(() => setShortcutsAuto(true), 400);
     return () => clearTimeout(t);
-  }, [editing, width, seeded, firstRunTip]);
+  }, [editing, width, seeded, firstRunTip, shortcutsTip.seen]);
   /**
    * WHERE THE RING GOES: the first empty pocket in reading order on the page being edited, in
    * window coords. Re-measured on everything that moves that grid - the window's width, either
@@ -1205,7 +1202,9 @@ export function BinderScreen({
       return;
     }
     shortcutsArmed.current = false;
-    const t = setTimeout(() => setShortcutsOpen(true), 400);
+    // After the celebration: the same one-time showing, so a member who closed it never sees it again.
+    if (shortcutsTip.seen !== false) return;
+    const t = setTimeout(() => setShortcutsAuto(true), 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the next edit after arming, not every render
   }, [cardCount, selectedSlotId]);
@@ -3548,7 +3547,7 @@ export function BinderScreen({
         {editing && Platform.OS === 'web' && !phone ? (
           <Tipped text="Keyboard shortcuts">
             <Pressable
-              onPress={() => setShortcutsOpen((v) => !v)}
+              onPress={() => (shortcutsShown ? dismissShortcuts() : setShortcutsOpen(true))}
               hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel="Keyboard shortcuts"
@@ -4640,7 +4639,7 @@ export function BinderScreen({
           onToggleArt={phone ? undefined : () => setArtworkOpen((v) => !v)}
           onToggleCards={phone ? undefined : () => setCardsCollapsed((v) => !v)}
           onToggleSettings={() => setSettingsOpen((v) => !v)}
-          onToggleShortcuts={phone ? undefined : () => setShortcutsOpen((v) => !v)}
+          onToggleShortcuts={phone ? undefined : () => (shortcutsShown ? dismissShortcuts() : setShortcutsOpen(true))}
           onQuickPreview={() => (quickOpen ? setQuick(null) : setPictureStep((v) => (v ? null : 'quick')))}
           onShare={isSupabaseConfigured ? () => setShareOpen((v) => !v) : undefined}
           onPrint={() => {
@@ -4742,7 +4741,7 @@ export function BinderScreen({
         ) : null}
         {/* THE SHORTCUTS CARD: once, on a keyboard, the first time this device edits a binder;
             again from ⌨ in the tools row. Bottom centre, over the page, under the docks. */}
-        {shortcutsOpen ? (
+        {shortcutsShown ? (
           <View style={styles.shortcutsFloat}>
             <ShortcutsCard onDismiss={dismissShortcuts} />
           </View>

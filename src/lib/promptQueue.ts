@@ -29,11 +29,26 @@
 
 let holder: string | null = null;
 const waiting = new Set<() => void>();
+/** Told on every change of holder (MIC-122: the editor tips read the holder in render). */
+const watchers = new Set<() => void>();
+const changed = () => {
+  for (const w of [...watchers]) w();
+};
+
+/** Every change of holder, taken or handed back. Returns an unsubscribe (useSyncExternalStore). */
+export function onTurnChange(fn: () => void): () => void {
+  watchers.add(fn);
+  return () => {
+    watchers.delete(fn);
+  };
+}
 
 /** Take the turn, or report it taken. Re-taking your own succeeds, so an effect may re-run. */
 export function takeTurn(id: string): boolean {
   if (holder !== null && holder !== id) return false;
+  const was = holder;
   holder = id;
+  if (was !== id) changed();
   return true;
 }
 
@@ -47,6 +62,7 @@ export function takeTurn(id: string): boolean {
 export function endTurn(id: string): void {
   if (holder !== id) return;
   holder = null;
+  changed();
   for (const notify of [...waiting]) notify();
 }
 
@@ -67,4 +83,5 @@ export function turnHolder(): string | null {
 export function resetTurns(): void {
   holder = null;
   waiting.clear();
+  watchers.clear();
 }

@@ -72,7 +72,7 @@ import {
 } from 'pdf-lib';
 
 // Relative, not '@/': this module is exercised by node --test (fillSheetPacking.test.ts).
-import { matFieldOfRow, matName, matShows, resolveMatStyle, type MatPalette, type MatStyle } from './matStyle.ts';
+import { matFieldOfRow, matName, matShows, resolveMatStyle, showsOnceFacts, type MatPalette, type MatStyle } from './matStyle.ts';
 import { printFace, printPalettes, matSlice, type MatSpot } from './matPrint.ts';
 import { cardFrame, connectedCut, nameFit, resolveArtView, sharedLabels, stockCardText, type FrameTable, type Rect } from './artView.ts';
 import { printsAsPicture } from './artworkLibrary.ts';
@@ -653,7 +653,7 @@ export function collectFillTiles(
       // MIC-114: a look page that shows its shared facts once (the screen's line under the page)
       // prints each mat without them, as the screen's cards are; the line goes in the sheet's footer.
       const texts = metas.map((m) => (m ? matTextFor(m, pageMat) : undefined));
-      const shared = mats === 'look' && pageMat?.onceFacts && pageView === 'window' ? sharedLabels(texts.map((t) => t?.rows ?? [])) : new Set<string>();
+      const shared = mats === 'look' && showsOnceFacts(pageMat) && pageView === 'window' ? sharedLabels(texts.map((t) => t?.rows ?? [])) : new Set<string>();
       const pageLine = shared.size ? (texts[0]?.rows ?? []).filter((r) => shared.has(r.label)).map((r) => r.value).join(' \u00b7 ') : undefined;
       pockets.forEach((slot, i) => {
         const m = metas[i];

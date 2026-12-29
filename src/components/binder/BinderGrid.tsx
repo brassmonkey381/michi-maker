@@ -74,7 +74,7 @@ import { AboutHoverCard } from '@/components/binder/AboutPopup';
 import { ArtWindow, StockCard, type OnceFacts } from '@/components/binder/ArtViewCard';
 import { cellWidthFor, gapFor } from '@/data/binderLayout';
 import { ART_WINDOW, cardFrame, connectedCut, onceAspect, resolveArtView, sharedLabels, stockCardText, WINDOW_CUT, type ArtView, type FrameTable, type SheetCut } from '@/data/artView';
-import { drawnMat, matFieldOfRow, matShows, pageFitFor, resolveMatStyle, spreadSlice, type MatStyle, type PageFit } from '@/data/matStyle';
+import { drawnMat, matFieldOfRow, matShows, pageFitFor, resolveMatStyle, showsOnceFacts, spreadSlice, type MatStyle, type PageFit } from '@/data/matStyle';
 import { usePictureLuminance } from '@/lib/pictureLuminance';
 import { useFrames } from '@/hooks/use-frames';
 import { insideEdgePairStarts, pocketOpening } from '@/data/binderPhysics';
@@ -599,7 +599,7 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
   // pockets (Triage 2026-12-25: nine equal cards); the art grows into the room.
   // The React Compiler memoizes these two; a hand-written useMemo could not be preserved.
   const once = (() => {
-    if (!mat?.onceFacts || pageView !== 'window' || connected || !(cellW > 0)) return undefined;
+    if (!showsOnceFacts(mat) || pageView !== 'window' || connected || !(cellW > 0)) return undefined;
     const cards = page.slots
       .filter((s) => s.type === 'card' && s.cardId)
       .sort((a, b) => a.row - b.row || a.col - b.col)

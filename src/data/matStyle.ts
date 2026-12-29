@@ -632,8 +632,18 @@ export const MIDNIGHT_SCRIM = 0.6;
  * (pictureOff), and Daylight and Midnight bring it back, or use `fallbackPicture` (a preset)
  * when there has never been one.
  */
+/**
+ * Whether a page's mat shows the facts every card shares once, under the pockets (MIC-108 onceFacts).
+ * MIC-124 (Brian, 2026-12-29: "why are daylight, midnight, and plain minimalist, but "Match the art"
+ * shows all the text line items? we need consistency of reason"): Match the art does too, including
+ * pages saved with it before, which carry no onceFacts flag.
+ */
+export function showsOnceFacts(mat: { onceFacts?: true; match?: true } | null | undefined): boolean {
+  return !!(mat?.onceFacts || mat?.match);
+}
+
 export function lookPatch(look: MatLook, current: MatStyle | undefined, fallbackPicture?: string): MatStylePatch {
-  if (look === 'match') return { match: true, paper: null, ink: null, autoInk: null, halo: null, fields: null, onceFacts: null, legible: true, pictureOff: current?.picture ? true : null };
+  if (look === 'match') return { match: true, paper: null, ink: null, autoInk: null, halo: null, fields: null, onceFacts: true, legible: true, pictureOff: current?.picture ? true : null };
   if (look === 'paper') return { paper: LOOK_CREAM, ink: LOOK_BLACK, autoInk: null, halo: null, fields: null, onceFacts: true, match: null, legible: true, pictureOff: current?.picture ? true : null };
   const picture = current?.picture ?? fallbackPicture;
   const day = look === 'daylight';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ALL_MAT_FIELDS, MAT_LOOKS, artWindowStartMat, dexWatermark, drawnMat, lookOf, lookPatch, pageFit, scrimNeed, artTone, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
+import { ALL_MAT_FIELDS, MAT_LOOKS, artWindowStartMat, dexWatermark, drawnMat, lookOf, lookPatch, pageFit, scrimNeed, artTone, AUTO_INK_DARK, AUTO_INK_LIGHT, luminanceUnder, matName, matPalette, matShows, mix, normalizeMatStyle, resolveMatStyle, showsOnceFacts, spreadFits, spreadMinimum, spreadSoftNote, spreadSlice, withAlphaHex, withMatStyle, linesSummary, paperSummary, textSummary } from './matStyle.ts';
 
 test('an empty or bad value is no style', () => {
   assert.equal(normalizeMatStyle(undefined), undefined);
@@ -279,4 +279,14 @@ test('a look or a setting already chosen is never overwritten by the art window 
   assert.equal(artWindowStartMat(withMatStyle(undefined, lookPatch('midnight', undefined, 'https://x/p.jpg'))), undefined);
   assert.equal(artWindowStartMat(withMatStyle(undefined, lookPatch('match', undefined))), undefined);
   assert.equal(artWindowStartMat({ paper: '#ff0000' }), undefined);
+});
+
+test('Match the art shows the shared facts once, like Daylight, Midnight and Plain (MIC-124)', () => {
+  for (const look of ['match', 'paper', 'daylight', 'midnight'] as const) {
+    assert.equal(showsOnceFacts(withMatStyle(undefined, lookPatch(look, { picture: PIC }))), true, look);
+  }
+  // A page saved with Match the art before MIC-124 carries no onceFacts flag, and shows them once too.
+  assert.equal(showsOnceFacts({ match: true }), true);
+  assert.equal(showsOnceFacts({ paper: '#ff0000' }), false);
+  assert.equal(showsOnceFacts(undefined), false);
 });

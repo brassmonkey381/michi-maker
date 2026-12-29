@@ -490,7 +490,9 @@ function NewBinderWizard() {
         </View>
       ) : null}
 
-      {step > 1 && !(kind === 'three' && !ready) ? (
+      {/* MIC-119: the three-cards step always shows Create, greyed with a hint until three are picked
+          (it used to appear only at three, and 89 of 299 left the wizard with no binder). */}
+      {step > 1 ? (
         <View style={[styles.foot, kind === 'three' && styles.footThree]}>
           {refused ? (
             <View style={styles.refused}>
@@ -508,6 +510,11 @@ function NewBinderWizard() {
             </View>
           ) : null}
           {chosen.length > capped.length && store.tier !== 'guest' ? <Text style={styles.capLine}>The first {cardCap} cards go in. PRO holds more.</Text> : null}
+          {kind === 'three' && !ready ? (
+            <Text style={styles.threeHint} testID="wizard-three-hint">
+              Pick {3 - picked.length} more {3 - picked.length === 1 ? 'card' : 'cards'} to create your binder.
+            </Text>
+          ) : null}
           <Pressable
             onPress={() => create()}
             disabled={!ready || loading}
@@ -637,6 +644,7 @@ const styles = StyleSheet.create({
   capNote: { backgroundColor: Palette.accentSoft, borderRadius: Radius.control, paddingHorizontal: Spacing.three, paddingVertical: 10 },
   capNoteText: { fontSize: FontSize.sm, lineHeight: 19, color: Palette.ink },
   capLine: { fontSize: FontSize.sm, color: Palette.muted, textAlign: 'center' },
+  threeHint: { fontSize: FontSize.label, color: Palette.muted, textAlign: 'center' },
   primary: { height: 50, borderRadius: Radius.control, backgroundColor: Palette.accent, alignItems: 'center', justifyContent: 'center' },
   primaryOff: { opacity: 0.4 },
   primaryText: { fontSize: FontSize.control, fontWeight: Weight.bold, color: Palette.accentText },

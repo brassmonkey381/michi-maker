@@ -22,6 +22,7 @@ import type { Json } from '@/types/database';
 import { readAuthHop } from '@/lib/authHop';
 import { DEV_MODE } from '@/lib/devMode';
 import { redditFirstCardPlaced, redditSignUp } from '@/lib/redditPixel';
+import { markCardPlaced } from './cardPlaced';
 import { classifySendError } from '@/lib/saveErrorTracking';
 
 /** This app always reports as 'michi' (tcgscan-app shares the same tables under 'tcgscan'). */
@@ -731,6 +732,8 @@ function unbindLifecycleListeners(): void {
  */
 export function track(name: string, props?: Record<string, unknown>): void {
   try {
+    // The holiday offer waits for the visitor's first card (lib/cardPlaced, MIC-119).
+    if (name === 'card.add' && props?.kind !== 'seed') markCardPlaced();
     // REDDIT PIXEL CONVERSIONS ride the same call as the analytics event, so the studio's
     // account.created and Reddit's SignUp are one moment (src/lib/redditPixel.ts lists what the
     // page sends). SignUp: account.created, conversionId = the uid. ViewContent: the first card

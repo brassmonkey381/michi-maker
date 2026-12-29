@@ -8,7 +8,7 @@
  * never stacks on another uninvited dialog. Web only; never on scripted QA visits.
  */
 import { useRouter, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -23,6 +23,7 @@ import { useHolidayTrial } from '@/hooks/use-holiday-trial';
 import { useTier } from '@/hooks/use-tier';
 import { useTrial } from '@/hooks/use-trial';
 import { track } from '@/lib/analytics';
+import { cardPlaced, subscribeCardPlaced } from '@/lib/cardPlaced';
 import { hadCheckoutReturn } from '@/lib/checkoutReturn';
 import { endTurn, takeTurn } from '@/lib/promptQueue';
 import { useAuth } from '@/store/auth';
@@ -188,8 +189,12 @@ export function HolidayPopup() {
     eligible: holiday.eligible,
   });
 
+  // THE OFFER WAITS FOR A FIRST CARD (MIC-119): shown 3 s after arrival it reached 775 of 834 new
+  // users before they had placed anything, and 19 pressed it. The thank-you to a subscriber does not wait.
+  const placed = useSyncExternalStore(subscribeCardPlaced, cardPlaced, () => false);
+  const waiting = variant === 'offer' && !placed;
   useEffect(() => {
-    if (!variant || seen() || isQaVisit()) return;
+    if (!variant || waiting || seen() || isQaVisit()) return;
     const t = setTimeout(() => {
       if (seen() || !takeTurn(TURN)) return;
       setOpen(variant);
@@ -208,7 +213,7 @@ export function HolidayPopup() {
       }
     }, 3000);
     return () => clearTimeout(t);
-  }, [variant, isSignedIn]);
+  }, [variant, waiting, isSignedIn]);
 
   if (!open) return null;
   const close = () => {

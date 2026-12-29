@@ -258,9 +258,15 @@ export type MatColor = 'black' | 'white' | 'look';
 export interface MatPrint {
   palette: MatPalette;
   backdrop: LoadedArt | null;
+  /** The words are drawn in the backdrop, in the browser's own fonts (owner, 2026-12-28): the PDF adds only the hole. */
+  textDrawn?: boolean;
 }
 /** Makes one page's mats (lib/matPrintArt printMatsForPage); handed in so this module stays pure. */
-export type MatArtMaker = (style: MatStyle | undefined, mats: { spot: MatSpot; cut: Rect; cardId?: string }[], preview: boolean) => Promise<MatPrint[]>;
+export type MatArtMaker = (
+  style: MatStyle | undefined,
+  mats: { spot: MatSpot; cut: Rect; cardId?: string; text?: { name: string; hp: string; rarity: string; rows: { label: string; value: string }[]; dex: string } }[],
+  preview: boolean,
+) => Promise<MatPrint[]>;
 
 /** A mat (see the header): a card-sized frame with the art window to cut out and the card's facts under it. */
 export interface MatTile {
@@ -983,7 +989,7 @@ async function buildSectionDoc(
         edges.push({ x, y, w: CARD_W, h: CARD_H });
       } else if (tile.kind === 'mat') {
         const pr = prints?.get(tile);
-        if (pr) drawLookMatTile(page, tile, x, y, pr.palette, backdrops.get(tile) ?? null, faces.get(printFace(pr.palette.font))!);
+        if (pr) drawLookMatTile(page, tile, x, y, pr.palette, backdrops.get(tile) ?? null, faces.get(printFace(pr.palette.font))!, pr.textDrawn);
         else drawMatTile(page, tile, x, y, bold, regular);
         drawSideMarginTag(page, `P${tile.page} · R${tile.row}C${tile.col} · mat`, x, y, col, gridLeft(mixed), bold);
         edges.push({ x, y, w: CARD_W, h: CARD_H });
@@ -1318,7 +1324,7 @@ async function matPrints(tiles: MatTile[], maker: MatArtMaker | undefined, previ
   }
   for (const group of byPage.values()) {
     const style = group[0].style;
-    const ins = group.map((t) => ({ spot: t.spot!, cut: t.cut, cardId: t.cardId }));
+    const ins = group.map((t) => ({ spot: t.spot!, cut: t.cut, cardId: t.cardId, text: { name: t.name, hp: t.hp, rarity: t.rarity, rows: t.rows, dex: t.dex } }));
     let made: MatPrint[] | null = null;
     if (maker) made = await maker(style, ins, preview).catch(() => null);
     if (!made || made.length !== group.length) {
@@ -1344,7 +1350,7 @@ function hexRgb(hex: string) {
  * scrim) is one image; a mat with no picture fills its paper as a vector. An outline (halo) is the
  * text drawn first in the ground colour, nudged round each letter.
  */
-function drawLookMatTile(page: PDFPage, tile: MatTile, x: number, y: number, pal: MatPalette, backdrop: PDFImage | null, faces: MatFaces) {
+function drawLookMatTile(page: PDFPage, tile: MatTile, x: number, y: number, pal: MatPalette, backdrop: PDFImage | null, faces: MatFaces, textDrawn = false) {
   const { bold, regular } = faces;
   const iw = CARD_W - ART_INSET * 2;
   const ih = CARD_H - ART_INSET * 2;
@@ -1364,6 +1370,7 @@ function drawLookMatTile(page: PDFPage, tile: MatTile, x: number, y: number, pal
   page.drawRectangle({ x: hx, y: hy, width: hw, height: hh, color: WHITE });
   page.drawRectangle({ x: hx, y: hy, width: hw, height: hh, borderColor: GUIDE, borderWidth: 0.5, borderDashArray: [3, 3] });
   drawCentered(page, 'cut out', hy + hh / 2 - 3, regular, 7, GUIDE, hx + hw / 2);
+  if (textDrawn && backdrop) return;
 
   const ink = hexRgb(pal.ink);
   const sub = hexRgb(pal.sub);

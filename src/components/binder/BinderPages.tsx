@@ -71,6 +71,8 @@ function readPhoneStrip(): boolean {
 
 import { pillChip, toggleChip, sheet } from '@/constants/ui';
 import { setHoverSuspended } from '@/components/binder/hoverGate';
+import { pageAboutText } from '@/data/pageFacts';
+import { usePageFactsLine } from '@/lib/pageFactsStore';
 import { AboutHoverCard, PAGE_DESCRIPTION_PLACEHOLDER, useHoverReveal } from '@/components/binder/AboutPopup';
 import { hasTextCaption, pickerFields, type CaptionFieldKey } from '@/data/cardCaption';
 import { PAGE_PAD, PEEK_MIN_WIDTH, PHONE_DOCK_MIN_WIDTH, SPREAD_GAP, bookLayout, pageHeightAt, spreadLayout } from '@/data/binderLayout';
@@ -2833,7 +2835,8 @@ function SpreadColumn({
     () => ({ zIndex: col.value === columnIndex ? 30 : hovering ? 40 : 1 }),
     [hovering, columnIndex],
   );
-  const hoverText = page?.description?.trim() || PAGE_DESCRIPTION_PLACEHOLDER;
+  const factsLine = usePageFactsLine(page?.id);
+  const hoverText = pageAboutText(page?.description, factsLine) || PAGE_DESCRIPTION_PLACEHOLDER;
   // A column with no page reserves only a peek's worth of space, not a whole page's. On page 1
   // the old layout left a full-page-wide empty band where the previous page would have been.
   if (!page) return <View style={{ width: peekWidth ?? width }} />;
@@ -2844,6 +2847,8 @@ function SpreadColumn({
     <ThemedText type="small" themeColor="textSecondary" style={styles.neighborLabel} numberOfLines={1}>
       {label}
       {editable && onPressLabel ? <Text style={styles.labelPen}> ✎</Text> : null}
+      {/* MIC-125: in view mode a title with something to read (a description or the shared facts) says so. */}
+      {!editable && onPressLabel ? <Text style={styles.labelPen}> ⓘ</Text> : null}
     </ThemedText>
   );
   return (

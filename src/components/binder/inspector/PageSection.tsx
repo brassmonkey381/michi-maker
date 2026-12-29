@@ -6,6 +6,7 @@
  * say otherwise on top (see PocketSection). The composition notes at the end say why the page
  * looks the way it does: what the open pockets mean and what each reserved art panel is for.
  */
+import { usePageFactsLine } from '@/lib/pageFactsStore';
 import { Fragment, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -50,6 +51,7 @@ export function PageFields({
   const artView = page.artView ?? 'inherit';
   const lookup = useNameCards(binder, AUTO_NAMES);
   const facts = AUTO_NAMES ? factsText(cardsOf(page, lookup)) : '';
+  const factsLine = usePageFactsLine(page.id);
   const ideasFor = (field: 'title' | 'description') => (facts ? () => askNameIdeas({ kind: 'page', field, subjectId: page.id, facts }) : undefined);
   // MIC-086 ('dev'): inside the modal shell the rows group under NAME / LOOK / ON THIS PAGE. The
   // old Page dialog draws one flat column, as before.
@@ -99,6 +101,12 @@ export function PageFields({
           />
         </>
       )}
+      {factsLine ? (
+        // MIC-125: worked out from the cards, shown with the description; never saved into it.
+        <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 13, marginTop: 4 }} testID="page-shared-facts">
+          {`Shared by every card: ${factsLine}`}
+        </ThemedText>
+      ) : null}
       </Group>
       <Group on={shell} title="Look">
       <WearRow

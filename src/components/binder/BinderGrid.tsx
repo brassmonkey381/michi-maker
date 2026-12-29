@@ -73,8 +73,10 @@ import {
 import { AboutHoverCard } from '@/components/binder/AboutPopup';
 import { ArtWindow, StockCard, type OnceFacts } from '@/components/binder/ArtViewCard';
 import { cellWidthFor, gapFor } from '@/data/binderLayout';
-import { cardFrame, connectedCut, resolveArtView, sharedLabels, stockCardText, WINDOW_CUT, type ArtView, type FrameTable, type SheetCut } from '@/data/artView';
-import { drawnMat, matFieldOfRow, matShows, pageFitFor, resolveMatStyle, showsOnceFacts, spreadSlice, type MatStyle, type PageFit } from '@/data/matStyle';
+import { cardFrame, connectedCut, resolveArtView, WINDOW_CUT, type ArtView, type FrameTable, type SheetCut } from '@/data/artView';
+import { pageSharedFacts } from '@/data/pageFacts';
+import { setPageFactsLine } from '@/lib/pageFactsStore';
+import { drawnMat, pageFitFor, resolveMatStyle, spreadSlice, type MatStyle, type PageFit } from '@/data/matStyle';
 import { usePictureLuminance } from '@/lib/pictureLuminance';
 import { useFrames } from '@/hooks/use-frames';
 import { insideEdgePairStarts, pocketOpening } from '@/data/binderPhysics';
@@ -599,20 +601,24 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
   // pockets (Triage 2026-12-25: nine equal cards); the art grows into the room.
   // The React Compiler memoizes these two; a hand-written useMemo could not be preserved.
   const once = (() => {
-    if (!showsOnceFacts(mat) || pageView !== 'window' || connected || !(cellW > 0)) return undefined;
-    const cards = page.slots
-      .filter((s) => s.type === 'card' && s.cardId)
-      .sort((a, b) => a.row - b.row || a.col - b.col)
-      .map((s) => ({ id: s.id, rows: stockCardText(resolveCatalogCardWith(catalog, s.cardId)).rows.filter((r) => { const f = matFieldOfRow(r.label); return !f || matShows(mat, f); }) }));
-    const shared = sharedLabels(cards.map((c) => c.rows));
-    if (!shared.size) return undefined;
-    // A thumbnail has no room for the line: the shared rows still come off the cards.
-    const line = small ? '' : cards[0].rows.filter((r) => shared.has(r.label)).map((r) => r.value).join(' \u00b7 ');
+    if (connected || !(cellW > 0)) return undefined;
+    const facts = pageSharedFacts(
+      page.slots.filter((s) => s.type === 'card' && s.cardId).sort((a, b) => a.row - b.row || a.col - b.col).map((s) => resolveCatalogCardWith(catalog, s.cardId)),
+      mat ?? undefined,
+      pageView,
+    );
+    if (!facts) return undefined;
     // THE ART KEEPS ITS PRINTED SIZE (owner, 2026-12-30: "We should never be increasing the size of the image"). The
     // window used to grow into the room the shared facts left on every look without a page-wide picture (Plain, Match
     // the art, Daylight or Midnight with no picture), while the printed mat's hole never did. Now it never grows.
-    return { shared, line, aspect: undefined };
+    return { shared: facts.shared, line: facts.line, aspect: undefined };
   })();
+  // MIC-125: the line goes to the page's description (About card, details), not under the pockets.
+  // A thumbnail skips it: the full-size grid of the same page publishes it.
+  const onceLine = once?.line;
+  useEffect(() => {
+    if (!small) setPageFactsLine(page.id, onceLine);
+  }, [page.id, onceLine, small]);
   const pageFit = (() => {
     if (!fitSample || !mat || !(cellW > 0)) return undefined;
     const cards = page.slots.filter((s) => s.type === 'card');
@@ -1382,13 +1388,7 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
           />
         ) : null}
       </View>
-      {once?.line ? (
-        // THE PAGE'S SHARED FACTS (MIC-108; Triage 2026-12-25): once, on one line under the pockets,
-        // so all nine cards stay the same size. A thumbnail leaves it off (the rows stay off too).
-        <Text numberOfLines={1} testID="page-shared-facts" style={[styles.sharedFacts, { color: darkMat || matImage ? 'rgba(255,255,255,0.88)' : 'rgba(17,17,20,0.72)' }]}>
-          {once.line}
-        </Text>
-      ) : null}
+      {/* MIC-125: the shared facts moved off the page into its description (About card, print sheet). */}
     </View>
     </PocketImages.Provider>
   );
@@ -3149,7 +3149,6 @@ export function Weave({ w, h, dark }: { w: number; h: number; dark: boolean }) {
 
 const styles = StyleSheet.create({
   /** The page's shared facts line (MIC-108): 13px, centred under the pockets. */
-  sharedFacts: { marginTop: 6, marginBottom: -2, fontSize: 13, lineHeight: 16, textAlign: 'center', fontFamily: Fonts.serif },
   page: {
     ...Shadows.page,
   },

@@ -181,3 +181,18 @@ test('a page that shows its shared facts once prints each mat without them, and 
   const plain = collectFillTiles(b, c2, undefined, 'black').tiles.filter((t): t is MatTile => t.kind === 'mat');
   assert.ok(plain[0].rows.length > mats[0].rows.length);
 });
+
+test('every page with a title, description or shared facts gets a label for the tape-in sheet (MIC-125)', () => {
+  const META2 = { ...META, w3: { ...META.w1, name: 'Squirtle', number: '015/078', hp: 60 } };
+  const c2 = { getCard: (id: string) => META2[id as keyof typeof META2] };
+  const once = { paper: '#f6f3ea', ink: '#111114', onceFacts: true as const };
+  const b = binder([
+    { id: 'p1', rows: 3, cols: 3, artView: 'window', mat: once, title: 'Tide pools', description: 'Water types at the beach.', slots: [slot('w1', 0, 0), slot('w3', 0, 1)] },
+    { id: 'p2', rows: 3, cols: 3, slots: [slot('w1', 0, 0)] },
+  ]);
+  const { labels } = collectFillTiles(b, c2);
+  assert.equal(labels.length, 1, 'a page with nothing to say gets no rectangle');
+  assert.equal(labels[0].title, 'Tide pools');
+  assert.equal(labels[0].description, 'Water types at the beach.');
+  assert.match(labels[0].facts, /Pokemon GO/);
+});

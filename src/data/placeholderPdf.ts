@@ -564,9 +564,28 @@ export function collectFillTiles(
   mats?: MatColor,
   /** The frame table (lib/frames), so a mat's hole is the card's own frame. */
   frames?: FrameTable | null,
-): { tiles: FillTile[]; counts: FillCounts } {
+): { tiles: FillTile[]; counts: FillCounts; labels: PageLabel[] } {
   const tiles: FillTile[] = [];
+  const labels: PageLabel[] = [];
   binder.pages.forEach((page, pageIndex) => {
+    // MIC-125: this page's rectangle on the title-and-description sheet. The shared facts are
+    // worked out as the screen does (pocket order, the look's own fields); nothing is saved.
+    {
+      const look = resolveMatStyle(page.mat, binder.pageStyle?.mat);
+      const view = resolveArtView(page.artView, binder.pageStyle?.artView);
+      let facts = '';
+      if (showsOnceFacts(look) && view === 'window') {
+        const rows = page.slots
+          .filter((s) => s.type === 'card' && s.cardId)
+          .sort((a, b) => a.row - b.row || a.col - b.col)
+          .map((s) => cards.getCard(s.cardId!))
+          .map((m) => (m ? matTextFor(m, look).rows : []));
+        const shared = rows.length ? sharedLabels(rows) : new Set<string>();
+        facts = shared.size ? rows[0].filter((r) => shared.has(r.label)).map((r) => r.value).join(' \u00b7 ') : '';
+      }
+      const label: PageLabel = { page: pageIndex + 1, title: page.title?.trim() ?? '', description: page.description?.trim() ?? '', facts };
+      if (label.title || label.description || label.facts) labels.push(label);
+    }
     const byCell = new Map<string, FillTile>();
     // Printed art PIECES follow slot boundaries: a merged 1×2 slot is ONE folded piece
     // (printed at true assembled width, art continuous across the fold); separate 1×1
@@ -689,7 +708,16 @@ export function collectFillTiles(
     artSheetsSpaced,
     sheets: placeholderSheets + artSheets + matSheets,
   };
-  return { tiles, counts };
+  return { tiles, counts, labels };
+}
+
+/** MIC-125: one binder page's rectangle on the title-and-description sheet. */
+export interface PageLabel {
+  page: number;
+  title: string;
+  description: string;
+  /** The facts every card on the page shares (shown once on its look), or ''. */
+  facts: string;
 }
 
 /** A tile placed on the print layout: which sheet, and its bottom-left corner (points). */
@@ -879,14 +907,14 @@ export async function buildFillSheetPdfs(
   },
 ): Promise<FillSheetPdf[]> {
   const title = sanitize(binder.title);
-  const { tiles, counts } = collectFillTiles(binder, cards, opts?.ownedIds, opts?.mats, opts?.frames);
+  const { tiles, counts, labels } = collectFillTiles(binder, cards, opts?.ownedIds, opts?.mats, opts?.frames);
   const plain = tiles.filter((t) => t.kind !== 'art' && t.kind !== 'mat');
   const art = tiles.filter((t) => t.kind === 'art');
   const matTiles = tiles.filter((t) => t.kind === 'mat');
   const out: FillSheetPdf[] = [];
   const sections: PrintSection[] = [];
   if (plain.length > 0) {
-    const { bytes, sheets } = await buildSectionDoc('placeholders', title, tiles, counts, undefined, opts?.preview);
+    const { bytes, sheets } = await buildSectionDoc('placeholders', title, tiles, counts, undefined, opts?.preview, undefined, labels);
     out.push({ section: 'placeholders', bytes, sheets, pieces: plain.length });
     sections.push('placeholders');
   }
@@ -897,7 +925,7 @@ export async function buildFillSheetPdfs(
   }
   if (matTiles.length > 0) {
     const prints = await matPrints(matTiles as MatTile[], opts?.matArt, !!opts?.preview);
-    const { bytes, sheets } = await buildSectionDoc('mats', title, tiles, counts, undefined, opts?.preview, prints);
+    const { bytes, sheets } = await buildSectionDoc('mats', title, tiles, counts, undefined, opts?.preview, prints, labels);
     out.push({ section: 'mats', bytes, sheets, pieces: matTiles.length });
     sections.push('mats');
   }
@@ -937,6 +965,8 @@ async function buildSectionDoc(
   loadImage?: ArtLoader,
   preview = false,
   prints?: Map<MatTile, MatPrint>,
+  /** MIC-125: the binder's page titles and descriptions, on their own sheet(s) after the rest. */
+  labels: PageLabel[] = [],
 ): Promise<{ bytes: Uint8Array; sheets: number }> {
   const doc = await PDFDocument.create();
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -1013,8 +1043,7 @@ async function buildSectionDoc(
       batch.map((p) => p.tile).filter((t): t is ArtTile => t.kind === 'art').map((t) => artHost(t.group.imageUrl)),
     )].filter(Boolean);
     const label = section === 'art' ? 'art sheet' : section === 'mats' ? 'mat sheet' : 'sheet';
-    const lines = [...new Map(batch.map((p) => p.tile).filter((t): t is MatTile => t.kind === 'mat' && !!t.pageLine).map((t) => [t.page, `page ${t.page}: ${sanitize(t.pageLine!)}`])).values()];
-    if (lines.length) drawCentered(page, lines.join('   '), 12, regular, 7, MUTED);
+    // MIC-125: the shared facts no longer print in this footer; they are on the page's label (drawLabelSheets).
     const footer = [
       `${title} · ${label} ${s + 1} of ${sheetCount}`,
       'cards 2.5" × 3.5" (63.5 × 88.9 mm)',
@@ -1025,7 +1054,68 @@ async function buildSectionDoc(
     if (preview) drawPreviewWatermark(page, bold);
   }
 
-  return { bytes: await doc.save(), sheets: sheetCount };
+  const labelSheets = drawLabelSheets(doc, labels, title, bold, regular, preview);
+  return { bytes: await doc.save(), sheets: sheetCount + labelSheets };
+}
+
+/**
+ * MIC-125 THE TITLE-AND-DESCRIPTION SHEET (Brian, 2026-12-29: "when we print, let's add another page with
+ * the binder page titles & descriptions in rectangles so the user can optionally tape them somewhere in
+ * the binder"). One dashed rectangle per page that has a title, a description or shared facts, a binder
+ * page wide (three pockets), stacked down the sheet; more sheets as needed. Returns how many it drew.
+ */
+function drawLabelSheets(doc: PDFDocument, labels: PageLabel[], title: string, bold: PDFFont, regular: PDFFont, preview: boolean): number {
+  if (!labels.length) return 0;
+  const W = 3 * CARD_W + 2 * POCKET_GAP;
+  const X = (SHEET_W - W) / 2;
+  const PAD = 12;
+  const TOP = SHEET_H - 0.6 * PT;
+  const BOTTOM = 0.5 * PT;
+  const GAP = 14;
+  const inner = W - PAD * 2;
+  const boxes = labels.map((l) => {
+    const head = sanitize(l.title ? `Page ${l.page} · ${l.title}` : `Page ${l.page}`);
+    const desc = l.description ? wrap(sanitize(l.description), regular, 10, inner, 6) : [];
+    const facts = l.facts ? wrap(sanitize(l.facts), regular, 9, inner, 2) : [];
+    const h = PAD * 2 + 14 + desc.length * 13 + (facts.length ? 4 + facts.length * 11 : 0);
+    return { head, desc, facts, h };
+  });
+  let sheets = 0;
+  let page: PDFPage | null = null;
+  let y = 0;
+  const start = () => {
+    page = doc.addPage([SHEET_W, SHEET_H]);
+    sheets += 1;
+    drawCentered(page, 'Page titles and descriptions: cut out along the dashed lines and tape them into your binder.', TOP + 14, regular, 9, MUTED);
+    y = TOP;
+  };
+  start();
+  for (const b of boxes) {
+    if (y - b.h < BOTTOM) {
+      if (preview) drawPreviewWatermark(page!, bold);
+      start();
+    }
+    const p = page!;
+    const top = y;
+    p.drawRectangle({ x: X, y: top - b.h, width: W, height: b.h, borderColor: MUTED, borderWidth: 0.6, borderDashArray: [4, 3] });
+    let ty = top - PAD - 11;
+    p.drawText(b.head, { x: X + PAD, y: ty, size: 12, font: bold, color: INK });
+    ty -= 16;
+    for (const line of b.desc) {
+      p.drawText(line, { x: X + PAD, y: ty, size: 10, font: regular, color: INK });
+      ty -= 13;
+    }
+    if (b.facts.length) {
+      ty -= 2;
+      for (const line of b.facts) {
+        p.drawText(line, { x: X + PAD, y: ty, size: 9, font: regular, color: MUTED });
+        ty -= 11;
+      }
+    }
+    y = top - b.h - GAP;
+  }
+  if (preview) drawPreviewWatermark(page!, bold);
+  return sheets;
 }
 
 /**

@@ -42,6 +42,8 @@ import {
   CARD_PICKER_RAIL_WIDTH,
   CardPicker,
 } from '@/components/binder/CardPicker';
+import { pageAboutText } from '@/data/pageFacts';
+import { usePageFactsLine } from '@/lib/pageFactsStore';
 import { AboutHoverCard, AboutPopup, BINDER_DESCRIPTION_PLACEHOLDER, PAGE_DESCRIPTION_PLACEHOLDER, useHoverReveal } from '@/components/binder/AboutPopup';
 import { BinderPages, type CoverToolsContext, type GridRole } from '@/components/binder/BinderPages';
 import { CoverPanel } from '@/components/binder/CoverPanel';
@@ -1304,6 +1306,9 @@ export function BinderScreen({
   // MIC-034: names and descriptions follow the cards while the editor is open.
   useAutoNames(binder, pageIndex, AUTO_NAMES && editing && store.canEdit && !!binder && !binder.isExample && !binder.isDemo);
 
+  // MIC-125: the facts every card on the open page shares (published by BinderGrid), read with the
+  // description. Above the early return: it is a hook.
+  const pageFacts = usePageFactsLine(binder ? binder.pages[Math.min(pageIndex, binder.pages.length - 1)]?.id : undefined);
   if (!binder) {
     return (
       <ThemedView style={styles.flex}>
@@ -3840,7 +3845,7 @@ export function BinderScreen({
               // Live in BOTH modes: editing, the title opens the page's fields; reading, it opens
               // the page's description. Not offered when there is nothing to read, because a title
               // that opens an empty card is worse than one that does not respond.
-              onEditPage={editing || page.description ? () => setPageInfoOpen(true) : undefined}
+              onEditPage={editing || page.description?.trim() || pageFacts ? () => setPageInfoOpen(true) : undefined}
               settingsOpen={settingsOpen}
               onCloseSettings={() => setSettingsOpen(false)}
               settingsExtras={binderLookSettings}
@@ -4533,7 +4538,7 @@ export function BinderScreen({
         {pageInfoOpen && !editing ? (
           <AboutPopup
             kicker={page.title || `Page ${idx + 1}`}
-            text={page.description?.trim() || PAGE_DESCRIPTION_PLACEHOLDER}
+            text={pageAboutText(page.description, pageFacts) || PAGE_DESCRIPTION_PLACEHOLDER}
             onClose={() => setPageInfoOpen(false)}
           />
         ) : pageInfoOpen && MODAL_SHELL ? (

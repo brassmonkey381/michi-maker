@@ -59,7 +59,7 @@ export function FooterLinks() {
           page load). Web only: the phone app does not link it. */}
       {Platform.OS === 'web' ? (
         <ThemedText type="small" themeColor="textSecondary" style={[styles.anchor, styles.link]} {...({ href: '/creators' } as object)} testID="footer-creators">
-          For creators
+          For Creators
         </ThemedText>
       ) : null}
     </View>

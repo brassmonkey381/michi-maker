@@ -114,7 +114,7 @@ export const NAV_ACCOUNT: NavItem[] = [
   // MIC-069: refer a friend, paid in free prints.
   { label: 'Invite Friends', href: '/invite' as Href, icon: 'invite', match: (p) => p.startsWith('/invite') },
   // MIC-111 (owner, 2026-12-28): the creators page, from inside the product. Web only: no chip, no banner.
-  { label: 'For creators', href: '/creators' as Href, icon: 'creators', match: () => false, page: true },
+  { label: 'For Creators', href: '/creators' as Href, icon: 'creators', match: () => false, page: true },
   { label: 'Vote on What’s Next', href: '/wishlist' as Href, icon: 'vote', match: (p) => p.startsWith('/wishlist') },
   { label: 'Leave Feedback', href: '/feedback' as Href, icon: 'feedback', match: (p) => p.startsWith('/feedback') },
 ];

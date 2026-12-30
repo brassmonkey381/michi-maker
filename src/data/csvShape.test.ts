@@ -108,3 +108,33 @@ test('a set matches by its full name, the part after the code, or the code itsel
   assert.ok(!sameSetName('SWSH09: Brilliant Stars Trainer Gallery', 'SWSH09:TG', 'Brilliant Stars'));
   assert.ok(!sameSetName('Base Set', 'BS', ''));
 });
+
+// ---- MIC-128: the example fits a free collection ----
+import { capMessage, FREE_COLLECTION_CARDS, FREE_EXAMPLE_CARDS, trimCsvToCards } from './csvShape.ts';
+import { EXAMPLE_COLLECTION_CSV } from './exampleCollection.ts';
+
+test('the free example is 141 cards, one copy each, leaving one page of 9 under the cap', () => {
+  assert.equal(FREE_EXAMPLE_CARDS, 141);
+  const t = trimCsvToCards(EXAMPLE_COLLECTION_CSV, FREE_EXAMPLE_CARDS);
+  assert.equal(t.cards, 141);
+  const rows = parseCsv(t.csv);
+  const cols = detectColumns(rows[0]);
+  assert.equal(rows.length, 142, 'header plus 141 rows');
+  const copies = rows.slice(1).reduce((n, r) => n + (parseInt(r[cols.qty], 10) || 1), 0);
+  assert.equal(copies, 141);
+  assert.equal(FREE_COLLECTION_CARDS - copies, 9);
+  // Same cards as the start of the full example, in order.
+  const full = parseCsv(EXAMPLE_COLLECTION_CSV);
+  assert.deepEqual(rows.slice(1).map((r) => r[cols.id]), full.slice(1, 142).map((r) => r[cols.id]));
+});
+
+test('a cut keeps a quoted cell whole', () => {
+  const t = trimCsvToCards('Product ID,Quantity,Name\n1,3,"Pikachu, Jr"\n2,1,B', 1);
+  assert.deepEqual(parseCsv(t.csv), [['Product ID', 'Quantity', 'Name'], ['1', '1', 'Pikachu, Jr']]);
+});
+
+test('a plan limit reads as one; anything else is not a cap', () => {
+  assert.match(capMessage('cardsPerCollection', 150, 213)!, /up to 150 cards in a collection, and this import has 213/);
+  assert.match(capMessage('collections', 1, 5)!, /holds 1 collection,/);
+  assert.equal(capMessage(null, null, 5), null);
+});

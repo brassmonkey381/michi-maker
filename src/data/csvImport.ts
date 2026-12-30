@@ -14,7 +14,7 @@
  */
 import type { Catalog, CatalogCard } from '@/lib/catalog';
 import { uuidv4 } from '@/data/binderTypes';
-import { type CsvOverrides, detectColumns, type ImportAnalysis, type ImportMatch, normCardName, normCardNumber, normProductId, sameCardNumber, sameSetName } from '@/data/csvShape';
+import { capMessage, type CsvOverrides, detectColumns, type ImportAnalysis, type ImportMatch, normCardName, normCardNumber, normProductId, sameCardNumber, sameSetName } from '@/data/csvShape';
 import { requireSupabase } from '@/lib/supabase';
 import { getPriceSummary, type PriceSummary } from '@/lib/prices';
 
@@ -176,6 +176,33 @@ export function analyzeCsv(rows: string[][], catalog: Catalog, overrides?: CsvOv
  * collection is deleted, which cascades the inserted entries (and the trigger unwinds the
  * user_cards rollup) — no half-imports.
  */
+/**
+ * WHICH STEP FAILED, AND WHY, IN WORDS (MIC-128). An import fails at the database, never at parsing: the rows are
+ * already read by the time Import is pressed. A plan limit used to reach the person as the raw server text,
+ * "import entries: tier_cap_exceeded:cardsPerCollection (151 of 150)"; now it reads as a plan limit.
+ */
+export type ImportStep = 'create_portfolio' | 'insert_entries';
+export class CsvImportError extends Error {
+  readonly step: ImportStep;
+  readonly code: string | null;
+  /** The server's own text; `message` is the one people see. */
+  readonly serverMessage: string;
+  /** Which plan limit refused it, when one did: 'cardsPerCollection', 'collections', 'cardsTotal'… */
+  readonly cap: string | null;
+  constructor(step: ImportStep, error: { message?: string; code?: string | null }, copies: number) {
+    const server = error.message ?? 'unknown error';
+    const capMatch = server.match(/tier_cap_exceeded:(\w+)(?: \((\d+) of (\d+)\))?/);
+    const cap = capMatch?.[1] ?? null;
+    const limit = capMatch?.[3] ? Number(capMatch[3]) : null;
+    super(capMessage(cap, limit, copies) ?? (step === 'create_portfolio' ? `create portfolio: ${server}` : `import entries: ${server}`));
+    this.name = 'CsvImportError';
+    this.step = step;
+    this.code = error.code ?? null;
+    this.serverMessage = server;
+    this.cap = cap;
+  }
+}
+
 export async function importAsPortfolio(name: string, matches: ImportMatch[]): Promise<void> {
   const supabase = requireSupabase();
   // WHAT FINISH WAS IT? A CSV of card names does not say, and stamping every row 'Normal' is a
@@ -194,7 +221,8 @@ export async function importAsPortfolio(name: string, matches: ImportMatch[]): P
   const { error: colErr } = await supabase
     .from('collections')
     .insert({ id: collectionId, name });
-  if (colErr) throw new Error(`create portfolio: ${colErr.message}`);
+  const copies = matches.reduce((n, m) => n + m.quantity, 0);
+  if (colErr) throw new CsvImportError('create_portfolio', colErr, copies);
 
   try {
     for (let i = 0; i < matches.length; i += 400) {
@@ -207,10 +235,10 @@ export async function importAsPortfolio(name: string, matches: ImportMatch[]): P
         quantity: m.quantity,
       }));
       const { error } = await supabase.from('portfolio_entries').insert(chunk);
-      if (error) throw new Error(error.message);
+      if (error) throw new CsvImportError('insert_entries', error, copies);
     }
   } catch (e) {
     await supabase.from('collections').delete().eq('id', collectionId);
-    throw new Error(`import entries: ${(e as Error).message}`);
+    throw e instanceof CsvImportError ? e : new CsvImportError('insert_entries', { message: (e as Error).message }, copies);
   }
 }

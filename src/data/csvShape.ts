@@ -269,3 +269,46 @@ export function csvShape(
     skipped,
   };
 }
+
+/** A plan limit in the person's words. Null when the error is not a plan limit. */
+export function capMessage(cap: string | null, limit: number | null, copies: number): string | null {
+  if (!cap) return null;
+  if (cap === 'collections') {
+    return `Your plan holds ${limit ?? 1} collection${limit === 1 || limit === null ? '' : 's'}, and you have one already. Delete it first, or Try PRO for FREE for unlimited collections.`;
+  }
+  if (cap === 'cardsPerCollection' || cap === 'sealedPerCollection' || cap === 'cardsTotal') {
+    const n = limit !== null ? `up to ${limit} cards` : 'a limited number of cards';
+    return `Your plan holds ${n} in a collection, and this import has ${copies}. Import a shorter list, or Try PRO for FREE to import them all.`;
+  }
+  return `This import is over your plan's limit (${cap}). Try PRO for FREE to raise it.`;
+}
+
+/** A row as a CSV line again: a cell with a comma, quote or line break is quoted. */
+function csvLine(cells: string[]): string {
+  return cells.map((c) => (/[",\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',');
+}
+
+/**
+ * The example collection cut to what a plan can hold (MIC-128). The example is 200 cards, 213 copies; a free account
+ * holds 150 cards in a collection, so the one-tap example failed at the database for every free member and looked
+ * like a glitch. The first `maxCards` cards are kept in order, ONE COPY EACH, so cards and copies are the same
+ * number and the plan's room left over is exactly `cap - maxCards` (Brian, 2026-12-30: 141, "so they have room for
+ * 1 more page of 9 cards to play with at the end").
+ */
+export function trimCsvToCards(csv: string, maxCards: number): { csv: string; cards: number } {
+  const rows = parseCsv(csv);
+  if (rows.length === 0) return { csv, cards: 0 };
+  const cols = detectColumns(rows[0]);
+  const first = cols.headerless ? 0 : 1;
+  const kept = rows.slice(first, first + Math.max(0, maxCards)).map((r) => {
+    const row = [...r];
+    if (cols.qty >= 0 && cols.qty < row.length) row[cols.qty] = '1';
+    return csvLine(row);
+  });
+  return { csv: [...rows.slice(0, first).map(csvLine), ...kept].join('\n'), cards: kept.length };
+}
+
+/** The free plan's cards per collection (tier_caps tcgscan cardsPerCollection free, 20260920130000). */
+export const FREE_COLLECTION_CARDS = 150;
+/** The free example: one page of 9 pockets short of the cap. */
+export const FREE_EXAMPLE_CARDS = FREE_COLLECTION_CARDS - 9;

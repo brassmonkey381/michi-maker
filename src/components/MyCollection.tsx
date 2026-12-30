@@ -68,6 +68,8 @@ import { useAvailableCopies, useCopyAssigner } from '@/hooks/use-owned-copies';
 import { useImageSource } from '@/hooks/use-image-source';
 import { useScanImages } from '@/hooks/use-scan-images';
 import { EXAMPLE_COLLECTION_CSV, EXAMPLE_COLLECTION_NAME } from '@/data/exampleCollection';
+import { FREE_EXAMPLE_CARDS, trimCsvToCards } from '@/data/csvShape';
+import { useTier } from '@/hooks/use-tier';
 import { binderLimitMessage, binderTrialMessage, pageLimitMessage, pageTrialMessage } from '@/data/limitMessages';
 import { track } from '@/lib/analytics';
 import { isSupabaseConfigured } from '@/lib/env';
@@ -281,6 +283,10 @@ function EmptyCollection({
   autoCurateFrom?: string;
 }) {
   const { isSignedIn, isGuest } = useAuth();
+  // MIC-128: the example is 213 copies and a free collection holds 150, so the whole example failed to save for every
+  // free member. A plan with a cap gets 141 cards, one copy each, leaving one page of 9 to play with; PRO gets all 200.
+  const { tier } = useTier();
+  const example = useMemo(() => (tier === 'pro' || tier === 'vip' ? null : trimCsvToCards(EXAMPLE_COLLECTION_CSV, FREE_EXAMPLE_CARDS)), [tier]);
   // Arriving from a CurateCallout with `?curate=` opens the right sheet at once — initial state,
   // not an effect, so there is no frame of the closed page first.
   const arrived = !!autoCurate && isSignedIn;
@@ -328,11 +334,11 @@ function EmptyCollection({
         visible={importOpen}
         onClose={() => setImportOpen(false)}
         isDemoImport={seedExample}
-        initialCsv={seedExample ? EXAMPLE_COLLECTION_CSV : ''}
+        initialCsv={seedExample ? (example?.csv ?? EXAMPLE_COLLECTION_CSV) : ''}
         initialName={seedExample ? EXAMPLE_COLLECTION_NAME : ''}
         intro={
           seedExample
-            ? 'Step 1 of 3 · We filled in a sample of about 200 recent cards below. Tap Import to add them to your collection.'
+            ? `Step 1 of 3 · We filled in a sample of ${example ? example.cards : 'about 200'} recent cards below. Tap Import to add them to your collection.`
             : undefined
         }
         onImported={(name, cardCount, copies) =>

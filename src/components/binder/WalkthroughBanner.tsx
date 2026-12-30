@@ -32,6 +32,8 @@ export function WalkthroughBanner({
   onDismiss,
   onShown,
   onPress,
+  onAction,
+  later = false,
   arrowX,
 }: {
   copy: WalkthroughCopy;
@@ -45,8 +47,13 @@ export function WalkthroughBanner({
    * take the user to account creation?"). The cross still dismisses on its own.
    */
   onPress?: () => void;
+  /** The step's own button (copy.action), e.g. "Fill this page" opening the fill styles (MIC-126 G1). */
+  onAction?: () => void;
+  /** The dismiss reads "Later" rather than ✕: it hides the guide for this visit, not for good. */
+  later?: boolean;
 }) {
-  const pointsDown = copy.arrow === 'down';
+  const pointsDown = copy.arrow === 'down' && !copy.noArrow;
+  const pointsUp = copy.arrow === 'up' && !copy.noArrow;
   // ON A PHONE THE CARD IS ITS TITLE (owner, 2026-10-29): in the bottom sheet the full card
   // and its arrow took a third of the screen above the search box. The step, the title and the
   // arrow still say where to look; the sentence is the part a phone can spare.
@@ -60,7 +67,7 @@ export function WalkthroughBanner({
         if (e.nativeEvent.layout.height > 0) onShown?.();
       }}>
       {/* Above the card when it points up, so card and arrow read as one object either way. */}
-      {pointsDown ? null : (
+      {!pointsUp ? null : (
         <View style={[styles.arrowRow, arrowX != null && { alignItems: 'flex-start', paddingLeft: Math.max(0, arrowX - 13) }]}>
           <Text style={[styles.arrow, styles.arrowUp]}>▲</Text>
         </View>
@@ -97,17 +104,27 @@ export function WalkthroughBanner({
             onPress={onDismiss}
             hitSlop={12}
             accessibilityRole="button"
-            accessibilityLabel="Skip this walkthrough"
+            accessibilityLabel={later ? 'Later' : 'Skip this walkthrough'}
             testID="walkthrough-dismiss"
-            style={({ pressed }) => [styles.close, MODAL_SHELL && styles.v2Close, pressed && styles.pressed]}>
-            <Text style={styles.closeGlyph}>✕</Text>
+            style={({ pressed }) => [later ? styles.later : styles.close, !later && MODAL_SHELL && styles.v2Close, pressed && styles.pressed]}>
+            {later ? <Text style={styles.laterText}>Later</Text> : <Text style={styles.closeGlyph}>✕</Text>}
           </Pressable>
         </View>
-        {narrow ? null : (
+        {/* A step with no arrow has nothing to point at, so on a phone its sentence is the instruction. */}
+        {narrow && !copy.noArrow ? null : (
           <Text style={styles.body} onPress={onPress}>
             {copy.body}
           </Text>
         )}
+        {copy.action && onAction ? (
+          <Pressable
+            onPress={onAction}
+            accessibilityRole="button"
+            testID="walkthrough-action"
+            style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
+            <Text style={styles.actionText}>✦ {copy.action}</Text>
+          </Pressable>
+        ) : null}
       </View>
       {/* A phone keeps the down arrow only when it has somewhere exact to point. */}
       {pointsDown && (!narrow || arrowX != null) ? (
@@ -150,6 +167,18 @@ const styles = StyleSheet.create({
   arrowDown: { marginTop: -2 },
   arrowUp: { marginBottom: -2 },
   pressed: { opacity: 0.6 },
+  // 44 pt targets and the 13 pt floor (the standing redesign rules).
+  action: {
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.four,
+    borderRadius: Radius.pill,
+    backgroundColor: Palette.accent,
+  },
+  actionText: { fontSize: FontSize.control, fontWeight: Weight.bold, color: Palette.accentText },
+  later: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: Spacing.two },
+  laterText: { fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink2 },
   highlight: { color: Palette.accent, fontWeight: Weight.bold },
   v2StepText: { fontSize: FontSize.label },
   v2Close: { width: 44, height: 44, marginVertical: -Spacing.two, marginRight: -Spacing.two, alignItems: 'center', justifyContent: 'center' },

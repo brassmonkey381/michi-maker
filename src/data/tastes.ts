@@ -42,7 +42,6 @@
  * on top, so this file is reachable from `node --test`.
  */
 import type { Tier } from './tiers';
-import { TRIAL_CTA_TEXT } from './holiday.ts';
 
 export const TASTE_FEATURES = ['findSimilar', 'advancedSearch', 'binderCovers', 'binderTracks', 'artViews', 'fillPage'] as const;
 export type TasteFeature = (typeof TASTE_FEATURES)[number];
@@ -67,12 +66,14 @@ export const TASTE_KIND: Record<TasteFeature, 'use' | 'visit'> = {
 };
 
 /**
- * HOW MANY TASTES (owner, 2026-10-30): a guest gets 1 of each server lookup; a free account gets 3
- * uses of each action feature ("3 fills or searches for free accounts", and Complete's theme and
- * similar fills "need 3 free uses max too") and ONE visit-long unlock of each switch feature.
+ * HOW MANY TASTES. A guest gets 1 of each server lookup (owner, 2026-10-30; unchanged until he says).
+ * A free account gets 5 uses of each action feature (MIC-126, owner 2026-12-30: "bumping it from 3
+ * to 10 searches per free account. Ideally ... 5 per search type"): 5 Find similar and 5 fills,
+ * 10 in all; every fill style shares the fill's 5. Theme search is not counted here (the data
+ * server's meter). And ONE visit-long unlock of each switch feature.
  */
 export const TASTE_CAP: Record<'use' | 'visit', Partial<Record<Tier, number>>> = {
-  use: { guest: 1, free: 3 },
+  use: { guest: 1, free: 5 },
   visit: { free: 1 },
 };
 
@@ -147,26 +148,11 @@ export function takeTaste(record: TasteRecord, feature: TasteFeature, at = new D
   return { v: 2, used: { ...record.used, [feature]: [...(record.used[feature] ?? []), at] } };
 }
 
-/**
- * What the toast says the moment a taste is taken. Names the feature and the terms, once. A guest
- * is never told what PRO holds (owner, 2026-10-29): their line is the free account. `left` is how
- * many tastes remain AFTER this one.
+/*
+ * NO TOAST WHEN A TASTE IS TAKEN (MIC-126, owner 2026-12-30: no "FREE", no "N uses remaining", no
+ * "PRO feature" before the limit; "let people discover the limits as they reach the paywall or
+ * CTA"). tasteToast is gone; the walls (guestTasteWall, similarityWall, the cap card) still ask.
  */
-export function tasteToast(
-  feature: TasteFeature,
-  tier: Tier = 'free',
-  left = 0,
-  /** What to call the feature; the fill toast passes "Fill Same Pokemon" (owner, 2026-10-30). */
-  label: string = TASTE_LABEL[feature],
-): string {
-  // SHORT. A pill lives 5 seconds (owner, 2026-10-30: "too much to read, for how short they last").
-  // The guest line is the owner's own words: "Keep using Find similar with a free account".
-  if (tier === 'guest') return `Keep using ${label} with a free account`;
-  // Same shape for a free account (owner, 2026-10-30: never "is free this visit"), with the PRO
-  // trial as the way to keep it. "samples remaining", never "tastes" in anything a person reads.
-  const count = left > 0 ? ` (${left} ${left === 1 ? 'sample' : 'samples'} remaining)` : '';
-  return `${TRIAL_CTA_TEXT} to keep using ${label}${count}`;
-}
 
 /** The wall a GUEST meets once their taste is gone (owner, 2026-10-30): the free account, and nothing about plans. */
 export function guestTasteWall(feature: TasteFeature): string {

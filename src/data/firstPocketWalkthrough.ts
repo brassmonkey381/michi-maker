@@ -34,7 +34,7 @@ export type WalkthroughStep = 'ring' | 'card' | 'placed';
 export type WalkthroughVariant = 'first-pocket' | 'seeded';
 
 /** The seeded variant's steps: tap Complete, the payoff over the filled page, then a search into an empty pocket. */
-export type SeededStep = 'complete' | 'filled' | 'search';
+export type SeededStep = 'complete' | 'lookalike' | 'filled' | 'search';
 
 /** Why it will never show again. */
 export type WalkthroughEnding = 'not-needed' | 'placed' | 'dismissed' | 'ignored' | 'paged';
@@ -168,6 +168,10 @@ export interface WalkthroughCopy {
   arrow: 'down' | 'up';
   /** A phrase of the title drawn in the accent colour (owner, 2026-10-30: "bold / highlight CREATE AN ACCOUNT"). */
   highlight?: string;
+  /** A button inside the card that does the step for them (MIC-126 G1: "Fill this page"). */
+  action?: string;
+  /** The callout names something on the page rather than one control: no arrow. */
+  noArrow?: boolean;
 }
 
 export const WALKTHROUGH_TOTAL = 3;
@@ -207,7 +211,8 @@ export const WALKTHROUGH_COPY = {
  */
 export const WALKTHROUGH_COPY_GUEST_PLACED: WalkthroughCopy = {
   ...WALKTHROUGH_COPY.placed,
-  body: 'Tap your card, then choose Fill page for free.',
+  // No "for free" (owner, 2026-12-30: keep it organic; people meet the limits at the wall).
+  body: 'Tap your card, then choose Fill page.',
 };
 
 /**
@@ -221,32 +226,46 @@ export const WALKTHROUGH_COPY_GUEST_PLACED: WalkthroughCopy = {
 export const SEEDED_TOTAL = 3;
 
 /**
- * THE 2026-11-05 SHAPE (analytics-studio, from 368 paid desktop arrivals): the "drag the picture"
- * step that used to come first is gone and the picture arrives already placed, two pockets tall.
- * Complete is step one, the account ask is step two, and a third step follows it: page two's
- * first empty pocket, ringed, with the card search already open on the theme, so the first
- * self-directed action is one click.
+ * THE 2026-12-30 SHAPE (MIC-126, owner picks G1 and G4). The starter guide lost 134 of 216 people
+ * between step one and step two, and 104 of them pressed the cross on step one. So:
+ *   1  complete   the card carries its own "Fill this page" button, which opens the fill styles
+ *                 (owner: "always lead you to pick fill style"), and its cross reads Later: this
+ *                 visit only, the next open of the editor offers it again.
+ *   2  lookalike  once the page is filled: tap a card, then Similar, and add one they like.
+ *   3  filled     the account ask, which now waits for a card of their own (G4).
+ * `search` (the 2026-11-05 theme step into page two) is no longer reached; its id stays because
+ * it was emitted on walkthrough.step rows.
  */
 export const SEEDED_COPY = {
   /** Under the Complete tool in the page bar, ringed, arrow up at it. */
   complete: {
     index: 1,
     total: SEEDED_TOTAL,
-    title: 'Tap Complete to fill the page',
-    body: 'Then pick a fill.',
+    title: 'Fill the rest of this page',
+    body: 'Pick a style, and Michi adds cards that go with yours.',
     arrow: 'up',
+    action: 'Fill this page',
   },
-  /** The same place, once the page is full. The owner's line (2026-10-30). */
-  filled: {
+  /** The same place once the page is full: the first search of their own (G4). */
+  lookalike: {
     index: 2,
+    total: SEEDED_TOTAL,
+    title: 'Find a look-alike',
+    body: 'Tap any card, then Similar, and add one you like.',
+    arrow: 'up',
+    noArrow: true,
+  },
+  /** The account ask, after a card of their own. The owner's line (2026-10-30). */
+  filled: {
+    index: 3,
     total: SEEDED_TOTAL,
     title: 'Create an account to save your binder',
     highlight: 'Create an account',
-    body: 'It’s free.',
+    body: 'Your pages will be waiting on any device.',
     arrow: 'up',
+    noArrow: true,
   },
-  /** Under page two's first empty pocket, ringed; the card browser is open beside it with its
-   *  Theme button lit (owner, 2026-11-05: "CTA them to click the theme demo button"). */
+  /** Retired 2026-12-30 (see above); kept so old step ids still name something. */
   search: {
     index: 3,
     total: SEEDED_TOTAL,
@@ -261,28 +280,28 @@ export interface SeededInputs {
   record: WalkthroughRecord;
   editing: boolean;
   studio: boolean;
-  /** Has a Fill or Complete run placed cards this session? The payoff step. */
+  /** Has a Fill or Complete run placed cards this session? */
   completed: boolean;
-  /** Is the page being edited full? Also the payoff: a hand-placed last card counts. */
+  /** Is the page being edited full? A hand-placed last card counts as filled too. */
   pageFull: boolean;
   /** Was it already full when this editor session began? Nothing to teach, retire in silence. */
   arrivedFull: boolean;
-  /** Has the payoff step been passed (its cross, or the account made)? Then the search step. */
-  searching: boolean;
-  /** Searching, and a card of their own has landed since: the walkthrough's success, it ends. */
+  /** Since the page filled, has a card they chose themselves landed (a look-alike, or any other)? */
   placedOwn: boolean;
+  /** Was the look-alike step's cross pressed? Then straight to the account ask. */
+  lookPassed: boolean;
 }
 
 export type SeededState = { show: false; retire: WalkthroughEnding | null } | { show: true; step: SeededStep };
 
-/** The seeded variant's resolveState: the same endings, three steps. A fill or a full page is the
- *  payoff; once that card is passed, the search step holds until a card of their own lands. */
-export function resolveSeededState({ record, editing, studio, completed, pageFull, arrivedFull, searching, placedOwn }: SeededInputs): SeededState {
+/** The seeded variant's resolveState: fill, then a look-alike of their own, then the account ask
+ *  (MIC-126 G4). The account ask's cross, or an account made on it, ends it (in the hook). */
+export function resolveSeededState({ record, editing, studio, completed, pageFull, arrivedFull, placedOwn, lookPassed }: SeededInputs): SeededState {
   if (record.retiredAt) return { show: false, retire: null };
   if (arrivedFull) return { show: false, retire: 'not-needed' };
   if (!editing || studio) return { show: false, retire: null };
   if (record.opens > MAX_EDITOR_OPENS) return { show: false, retire: 'ignored' };
-  if (searching) return placedOwn ? { show: false, retire: 'placed' } : { show: true, step: 'search' };
-  if (completed || pageFull) return { show: true, step: 'filled' };
-  return { show: true, step: 'complete' };
+  if (!completed && !pageFull) return { show: true, step: 'complete' };
+  if (!placedOwn && !lookPassed) return { show: true, step: 'lookalike' };
+  return { show: true, step: 'filled' };
 }

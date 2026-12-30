@@ -4,7 +4,11 @@
  * synthetic accounts created and then cleaned up in the same session. this is the best way to walk
  * through the FTUE realistically").
  *
- *   node scripts/qa-account.mjs create [--pair] [--masked]
+ *   node scripts/qa-account.mjs create [--pair] [--established] [--masked]
+ *       --established makes it look like a returning Free user (see seedEstablished below for exactly
+ *       what): about 75 days old, username set, walkthrough and tips done, the private recipe already
+ *       applied, three binders copied from the house account the way Duplicate copies, a collection,
+ *       want and trade lists, and puzzle history. Cleanup is unchanged (it all cascades).
  *       --pair makes TWO accounts in one call (two ids, two links), tied by app_metadata.qa_pair, so
  *       anything aimed at a person (likes, follows, shares, referrals) is tested QA-to-QA. Cleaning
  *       either one cleans both.
@@ -115,9 +119,151 @@ async function createOne(args, pair) {
   return { id, link: `${SITE}/?utm_source=qa-sweep&utm_medium=qa#th=${th}` };
 }
 
+/**
+ * A RETURNING FREE USER, built the way the app builds one. Everything is the app's own shape:
+ *  - account and profile backdated 75 days (after the 2026-09-20 tier cutover, so it reads as
+ *    today's Free plan, not the legacy one); last sign-in 3 days ago;
+ *  - username qa_sweep_xxxxxx; "Public profile" off; "Product email" off; the sharing prompt
+ *    answered "Not now" 2 days ago (rights not attested, so new binders start private);
+ *  - preferences as a returning user's: the first-pocket walkthrough retired, every editor tip
+ *    closed, the returned-binder notice seen;
+ *  - three binders copied from the house account's public binders exactly as Duplicate copies
+ *    (src/data/binderTypes.ts cloneBinder: fresh ids, private, no copies allowed, no scan or
+ *    collection links), every page with its mats, sleeves, backgrounds and art pockets:
+ *      1. the largest, trimmed to this account's page cap (a full Free binder),
+ *      2. the one with the most art pockets and mats,
+ *      3. a small one, flagged cap_exempt and titled "… (from your first visit)": the re-homed guest
+ *         binder 33 real accounts have, which is how a Free account holds a third binder;
+ *  - a collection ("My collection", col-/lot- ids as the CSV import mints them) holding the cards
+ *    in those binders, three of them marked for trade, and eight cards on the want list;
+ *  - the last six daily puzzles seen, two of them dismissed (no answers faked).
+ * Not faked: analytics history, likes or upvotes from anyone, uploaded art of its own (art pockets
+ * point at the house account's files), real scans, purchases, referrals, device-only settings.
+ */
+async function seedEstablished(id) {
+  const uname = `qa_sweep_${Math.random().toString(36).slice(2, 8).padEnd(6, '0')}`;
+  await sql(`do $seed$
+declare
+  uid uuid := ${lit(id)};
+  born timestamptz := now() - interval '75 days';
+  house uuid;
+  page_cap int := 9;
+  picks uuid[];
+  src uuid; nb uuid; np uuid; pg record; k int := 0;
+  bcols text; pcols text; scols text;
+  col text := 'col-' || gen_random_uuid();
+  iso text := 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"';
+begin
+  if not exists (select 1 from auth.users where id = uid and raw_app_meta_data->>'qa_sweep' = 'true') then
+    raise exception 'not a QA-sweep account';
+  end if;
+  update auth.users set created_at = born, last_sign_in_at = now() - interval '3 days' where id = uid;
+  update public.profiles set
+    username = ${lit(uname)}, is_public = false, marketing_consent = false,
+    rights_prompt_at = now() - interval '2 days', rights_attested_at = null,
+    daily_puzzle_prompt_at = now() - interval '9 days', pro_trial_offer_due = false, created_at = born,
+    preferences = coalesce(preferences, '{}'::jsonb) || jsonb_build_object(
+      'firstPocketWalkthrough', jsonb_build_object('v', 1, 'opens', 7, 'retiredAt', to_char((born + interval '2 days') at time zone 'UTC', iso)),
+      'tipsSeen', jsonb_build_object('ids', jsonb_build_array('move', 'page-bar', 'pocket-bar', 'shortcuts', 'swap-tip')),
+      'returnedBinderNotice', jsonb_build_object('at', to_char((born + interval '1 day') at time zone 'UTC', iso), 'how', 'open'))
+   where id = uid;
+
+  select id into house from public.profiles where lower(username) = 'michimaker';
+  if house is null then select id into house from public.profiles where lower(username) = 'fakemichi'; end if;
+  if house is null then raise exception 'no house account to copy binders from'; end if;
+  begin page_cap := coalesce(public.michi_page_cap(uid), 9); exception when others then page_cap := 9; end;
+
+  with c as (
+    select b.id,
+           (select count(*) from public.binder_pages p where p.binder_id = b.id) as pages,
+           (select count(*) from public.binder_slots s where s.binder_id = b.id and (s.slot_type = 'artwork' or s.image_url is not null))
+         + (select count(*) from public.binder_pages p where p.binder_id = b.id and p.mat is not null) as art
+      from public.binders b where b.owner_id = house and b.is_public and b.removed_at is null)
+  select array[big.id, art.id, small.id] into picks
+    from (select id from c order by pages desc limit 1) big,
+    lateral (select id from c where id <> big.id order by art desc, pages limit 1) art,
+    lateral (select id from c where id not in (big.id, art.id) and pages > 0 order by pages, art desc limit 1) small;
+  if picks is null or cardinality(array_remove(picks, null)) < 3 then raise exception 'the house account has fewer than 3 public binders'; end if;
+
+  select string_agg(quote_ident(column_name), ', ') into bcols from information_schema.columns
+   where table_schema = 'public' and table_name = 'binders' and is_generated = 'NEVER'
+     and column_name not in ('id', 'owner_id', 'created_at', 'updated_at', 'is_public', 'allow_copies', 'share_page_ids',
+                             'share_key', 'removed_at', 'cap_exempt', 'hidden_from_feeds', 'made_public_at', 'is_demo');
+  select string_agg(quote_ident(column_name), ', ') into pcols from information_schema.columns
+   where table_schema = 'public' and table_name = 'binder_pages' and is_generated = 'NEVER'
+     and column_name not in ('id', 'binder_id', 'created_at', 'updated_at', 'moderation_hold');
+  select string_agg(quote_ident(column_name), ', ') into scols from information_schema.columns
+   where table_schema = 'public' and table_name = 'binder_slots' and is_generated = 'NEVER'
+     and column_name not in ('id', 'binder_id', 'page_id', 'created_at', 'updated_at', 'source_entry_id', 'from_collection');
+
+  -- The re-homed one first (outside the cap), then the two counted ones.
+  foreach src in array array[picks[3], picks[1], picks[2]] loop
+    k := k + 1;
+    nb := gen_random_uuid();
+    execute format('insert into public.binders (id, owner_id, created_at, updated_at, is_public, allow_copies, cap_exempt, %s)
+                    select $1, $2, $3, $4, false, false, $5, %s from public.binders where id = $6', bcols, bcols)
+      using nb, uid, born + make_interval(days => (array[0, 3, 30])[k]), now() - make_interval(days => (array[74, 2, 6])[k]), k = 1, src;
+    if k = 1 then update public.binders set title = left(title, 80) || ' (from your first visit)' where id = nb; end if;
+    for pg in select id from public.binder_pages where binder_id = src order by position limit page_cap loop
+      np := gen_random_uuid();
+      execute format('insert into public.binder_pages (id, binder_id, %s) select $1, $2, %s from public.binder_pages where id = $3', pcols, pcols)
+        using np, nb, pg.id;
+      execute format('insert into public.binder_slots (binder_id, page_id, %s) select $1, $2, %s from public.binder_slots where page_id = $3', scols, scols)
+        using nb, np, pg.id;
+    end loop;
+    execute format('insert into public.binder_slots (binder_id, page_id, %s) select $1, null, %s from public.binder_slots where binder_id = $2 and page_id is null', scols, scols)
+      using nb, src;
+  end loop;
+
+  insert into public.collections (id, user_id, name, is_active, created_at, updated_at)
+    values (col, uid, 'My collection', true, born + interval '1 day', now() - interval '4 days');
+  insert into public.portfolio_entries (id, collection_id, user_id, card_id, variant, condition, quantity, added_at, updated_at)
+    select 'lot-' || gen_random_uuid(), col, uid, x.card_id, 'Normal', 'NM', 1,
+           born + make_interval(days => x.n::int), born + make_interval(days => x.n::int)
+      from (select card_id, row_number() over (order by card_id) as n
+              from (select distinct s.card_id from public.binder_slots s join public.binders b on b.id = s.binder_id
+                     where b.owner_id = uid and s.card_id is not null) d limit 24) x;
+  insert into public.entry_trades (user_id, entry_id, quantity)
+    select uid, e.id, 1 from public.portfolio_entries e where e.user_id = uid order by e.added_at desc limit 3;
+  insert into public.card_wants (user_id, card_id, quantity)
+    select uid, w.card_id, 1 from (select distinct s.card_id from public.binder_slots s join public.binders b on b.id = s.binder_id
+                                    where b.owner_id = house and s.card_id is not null
+                                      and s.card_id not in (select card_id from public.portfolio_entries where user_id = uid)
+                                    order by s.card_id desc limit 8) w;
+
+  insert into public.puzzle_plays (user_id, puzzle_id, seen_at, guess, answered_at)
+    select uid, d.id, d.publish_on + time '19:00', case when d.n <= 2 then '{}'::text[] end,
+           case when d.n <= 2 then d.publish_on + time '19:01' end
+      from (select id, publish_on, row_number() over (order by publish_on desc) as n
+              from public.daily_puzzles where publish_on < current_date order by publish_on desc limit 6) d;
+end
+$seed$;`);
+  const [r] = await sql(`select p.username,
+      (select json_agg(json_build_object('title', b.title, 'pages', (select count(*) from public.binder_pages x where x.binder_id = b.id),
+              'pockets', (select count(*) from public.binder_slots x where x.binder_id = b.id), 'outside_cap', b.cap_exempt) order by b.created_at)
+         from public.binders b where b.owner_id = p.id) as binders,
+      (select count(*) from public.portfolio_entries e where e.user_id = p.id)::int as collection,
+      (select count(*) from public.entry_trades t where t.user_id = p.id)::int as trades,
+      (select count(*) from public.card_wants w where w.user_id = p.id)::int as wants,
+      (select count(*) from public.puzzle_plays q where q.user_id = p.id)::int as puzzles
+    from public.profiles p where p.id = ${lit(id)};`);
+  console.log(`  established @${r.username}: collection ${r.collection}, trades ${r.trades}, wants ${r.wants}, puzzles seen ${r.puzzles}`);
+  for (const b of r.binders ?? []) console.log(`    binder "${b.title}": ${b.pages} pages, ${b.pockets} pockets${b.outside_cap ? ', outside the Free cap' : ''}`);
+}
+
+async function established(args, acct) {
+  if (!args.includes('--established')) return true;
+  try { await seedEstablished(acct.id); return true; } catch (e) {
+    console.log(`FAILED: seeding a returning user (${String(e.message).slice(0, 300)}). The account ${acct.id} exists; cleanup --id ${acct.id} removes it. Exit 1.`);
+    process.exitCode = 1;
+    return false;
+  }
+}
+
 async function create(args = []) {
   if (!args.includes('--pair')) {
     const a = await createOne(args, null);
+    if (a && !(await established(args, a))) return;
     if (a) { console.log(`id   ${a.id}`); console.log(`link ${a.link}`); }
     return;
   }
@@ -126,6 +272,7 @@ async function create(args = []) {
   if (!a) return;
   const b = await createOne(args, pair);
   if (!b) { console.log(`  (the first account ${a.id} exists; cleanup --id ${a.id} removes it)`); return; }
+  if (!(await established(args, a)) || !(await established(args, b))) return;
   console.log(`id   ${a.id}`);
   console.log(`link ${a.link}`);
   console.log(`id   ${b.id}`);
@@ -289,7 +436,7 @@ try {
   else if (cmd === 'cleanup') await cleanup(rest);
   else if (cmd === 'list') await list();
   else if (cmd === 'guests') await guests(rest);
-  else { console.log('usage: qa-account.mjs create [--pair] [--masked] | cleanup --id <uuid>[,<uuid>] | cleanup --all-older-than 2h | list | guests [--delete-sweep]'); process.exitCode = 2; }
+  else { console.log('usage: qa-account.mjs create [--pair] [--established] [--masked] | cleanup --id <uuid>[,<uuid>] | cleanup --all-older-than 2h | list | guests [--delete-sweep]'); process.exitCode = 2; }
 } catch (e) {
   console.log(`FAILED: ${String(e.message ?? e).slice(0, 200)}. Exit 1.`);
   process.exitCode = 1;

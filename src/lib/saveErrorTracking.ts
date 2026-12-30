@@ -48,7 +48,7 @@ const CODE = /^(?:[0-9A-Z]{5}|PGRST\d{3}|\d{3})$/;
  * The error's class and code, from its shape and its message. The message is READ here and never returned.
  * Most repo errors arrive as `new Error('load binders: <PostgREST message>')`, so the class mostly comes from words.
  */
-export function classifySaveError(error: unknown, online: boolean | null): { error_class: SaveErrorClass; code: string | null } {
+export function classifySaveError(error: unknown, online: boolean | null): { error_class: SaveErrorClass; code: string | null; where: string | null } {
   const e = (error ?? {}) as { code?: unknown; status?: unknown; name?: unknown; message?: unknown };
   const rawCode = typeof e.code === 'string' ? e.code : typeof e.status === 'number' ? String(e.status) : null;
   const code = rawCode && CODE.test(rawCode) ? rawCode : null;
@@ -66,7 +66,29 @@ export function classifySaveError(error: unknown, online: boolean | null): { err
   else if (has(/timed? ?out|timeout|aborted/i)) error_class = 'timeout';
   else if (has(/failed to fetch|network|load failed|fetch failed|ECONN|socket|connection/i) || e.name === 'TypeError') error_class = 'network';
   else if (has(/^5\d\d$|internal server|bad gateway|service unavailable/i)) error_class = 'server';
-  return { error_class, code };
+  const where = typeof (e as { where?: unknown }).where === 'string' ? ((e as { where: string }).where) : whereOf(msg);
+  return { error_class, code, where };
+}
+
+/**
+ * MIC-129: A REPO ERROR THAT KEEPS ITS CODE. The repo used to rethrow `new Error('upsert slot: <message>')`, which
+ * dropped the database's own code, so every class above was read from words and "check" or "permission" was a
+ * guess. The message reads as before; `code` is the PostgREST/Postgres code, and `where` is the table or constraint
+ * the message names (schema names only, never a value).
+ */
+export function dbError(what: string, error: { message?: string; code?: string | null } | null | undefined): Error {
+  const message = error?.message ?? 'unknown error';
+  const e = new Error(`${what}: ${message}`) as Error & { code?: string; where?: string };
+  if (typeof error?.code === 'string' && error.code) e.code = error.code;
+  const where = whereOf(message);
+  if (where) e.where = where;
+  return e;
+}
+
+/** The table or constraint an error message names, when it names one: `binder_slots`, `binder_slots_page_id_row_index_col_index_key`. */
+export function whereOf(message: string): string | null {
+  const m = message.match(/(?:constraint|table|relation) "([a-z0-9_]{1,63})"/i) ?? message.match(/for table ([a-z0-9_]{1,63})/i);
+  return m ? m[1] : null;
 }
 
 /** Where the failure happened, attached to the error by the repo wrapper below. */
@@ -141,7 +163,7 @@ export interface QueuedEvent {
 /** The shown event: everything the studio segments on. */
 export function shownEvent(error: unknown, ctx: SaveErrorContext & { uid: string }, key: string | null, id: string, at: string): QueuedEvent {
   const tag = readTag(error);
-  const { error_class, code } = classifySaveError(error, ctx.online);
+  const { error_class, code, where } = classifySaveError(error, ctx.online);
   const fromKey = key && UUID.test(key) ? key : null;
   return {
     event_id: id,
@@ -153,6 +175,9 @@ export function shownEvent(error: unknown, ctx: SaveErrorContext & { uid: string
       edit: tag?.edit ?? 'unknown',
       error_class,
       code,
+      // MIC-129: the table or constraint the database named, so "permission" says binder_slots and "conflict" says
+      // which unique rule.
+      where,
       online: ctx.online,
       binder_id: tag?.binder_id ?? fromKey,
       platform: ctx.platform,

@@ -20,6 +20,7 @@ import { normalizeMatStyle } from '@/data/matStyle';
 import type { BinderCover, BinderTrack, DemoBinder, DemoPage, DemoSlot, MichiLayoutStyle } from '@/data/binderTypes';
 import { normalizeCover } from '@/data/coverDecorations';
 import { isImageRef, normalizePageStyle, normalizeSurface, normalizeWear } from '@/data/pageStyle';
+import { dbError } from '@/lib/saveErrorTracking';
 
 type Tables = Database['public']['Tables'];
 type BinderUpdate = Tables['binders']['Update'];
@@ -339,7 +340,7 @@ export async function fetchUserBinders(ownerId: string): Promise<DemoBinder[]> {
   // migration is applied the embed names a relationship that does not exist, and the shelf
   // must still load. Trays are then empty, which is also what they are.
   if (error && /binder_slots_binder_id_fkey|relationship/i.test(error.message)) ({ data, error } = await load(OWNER_SELECT_NO_TRAY));
-  if (error) throw new Error(`load binders: ${error.message}`);
+  if (error) throw dbError(`load binders`, error);
   return ((data ?? []) as unknown as BinderRowIn[]).map(mapBinder);
 }
 
@@ -387,7 +388,7 @@ export async function fetchBinder(id: string): Promise<DemoBinder | null> {
     .eq('id', id)
     .order('position', { referencedTable: 'binder_pages', ascending: true })
     .maybeSingle();
-  if (error) throw new Error(`load binder: ${error.message}`);
+  if (error) throw dbError(`load binder`, error);
   return data ? mapBinder(data as unknown as BinderRowIn) : null;
 }
 
@@ -410,7 +411,7 @@ export async function fetchPublicBinders(ownerId: string): Promise<DemoBinder[]>
     .is('removed_at', null)
     .order('created_at', { ascending: true })
     .order('position', { referencedTable: 'binder_pages', ascending: true });
-  if (error) throw new Error(`load public binders: ${error.message}`);
+  if (error) throw dbError(`load public binders`, error);
   return ((data ?? []) as unknown as BinderRowIn[]).map(mapBinder);
 }
 
@@ -420,7 +421,7 @@ export async function insertBinder(binder: DemoBinder): Promise<void> {
   const supabase = requireSupabase();
 
   const { error: binderErr } = await supabase.from('binders').insert(binderRow(binder));
-  if (binderErr) throw new Error(`insert binder: ${binderErr.message}`);
+  if (binderErr) throw dbError(`insert binder`, binderErr);
 
   // ALL OF IT OR NONE OF IT. Three unwrapped requests: the binder, its pages, its slots. A create
   // whose slot batch is rejected used to leave the first two behind — a binder with pages and
@@ -435,18 +436,18 @@ export async function insertBinder(binder: DemoBinder): Promise<void> {
     if (binder.pages.length > 0) {
       const pages = binder.pages.map((page, index) => pageRow(page, binder.id, index));
       const { error: pageErr } = await supabase.from('binder_pages').insert(pages);
-      if (pageErr) throw new Error(`insert pages: ${pageErr.message}`);
+      if (pageErr) throw dbError(`insert pages`, pageErr);
 
       const slots = binder.pages.flatMap((page) => page.slots.map((slot) => slotRow(slot, page.id)));
       if (slots.length > 0) {
         const { error: slotErr } = await supabase.from('binder_slots').insert(slots);
-        if (slotErr) throw new Error(`insert slots: ${slotErr.message}`);
+        if (slotErr) throw dbError(`insert slots`, slotErr);
       }
     }
     const tray = (binder.tray ?? []).map((slot) => slotRow(slot, null, binder.id));
     if (tray.length > 0) {
       const { error: trayErr } = await supabase.from('binder_slots').insert(tray);
-      if (trayErr) throw new Error(`insert tray: ${trayErr.message}`);
+      if (trayErr) throw dbError(`insert tray`, trayErr);
     }
   } catch (e) {
     // The binder row owns its pages and its tray by cascade, so removing it removes everything that landed.
@@ -497,7 +498,7 @@ export async function updateBinder(id: string, patch: Partial<DemoBinder>): Prom
   if (patch.allowCopies !== undefined) row.allow_copies = patch.allowCopies;
   if (Object.keys(row).length === 0) return;
   const { error } = await supabase.from('binders').update(row).eq('id', id);
-  if (error) throw new Error(`update binder: ${error.message}`);
+  if (error) throw dbError(`update binder`, error);
 }
 
 /**
@@ -522,13 +523,13 @@ export async function fetchShareKey(id: string): Promise<string | null> {
 export async function deleteBinder(id: string): Promise<void> {
   const supabase = requireSupabase();
   const { error } = await supabase.from('binders').delete().eq('id', id);
-  if (error) throw new Error(`delete binder: ${error.message}`);
+  if (error) throw dbError(`delete binder`, error);
 }
 
 export async function insertPage(binderId: string, page: DemoPage, position: number): Promise<void> {
   const supabase = requireSupabase();
   const { error } = await supabase.from('binder_pages').insert(pageRow(page, binderId, position));
-  if (error) throw new Error(`insert page: ${error.message}`);
+  if (error) throw dbError(`insert page`, error);
 }
 
 /**
@@ -569,13 +570,13 @@ export async function updatePage(id: string, patch: Partial<DemoPage>): Promise<
   if (patch.track !== undefined) row.track = (patch.track ?? null) as unknown as Json;
   if (Object.keys(row).length === 0) return;
   const { error } = await supabase.from('binder_pages').update(row).eq('id', id);
-  if (error) throw new Error(`update page: ${error.message}`);
+  if (error) throw dbError(`update page`, error);
 }
 
 export async function deletePage(id: string): Promise<void> {
   const supabase = requireSupabase();
   const { error } = await supabase.from('binder_pages').delete().eq('id', id);
-  if (error) throw new Error(`delete page: ${error.message}`);
+  if (error) throw dbError(`delete page`, error);
 }
 
 export async function upsertSlot(pageId: string, slot: DemoSlot): Promise<void> {
@@ -604,7 +605,7 @@ export async function upsertSlot(pageId: string, slot: DemoSlot): Promise<void> 
     .eq('row_index', slot.row)
     .eq('col_index', slot.col)
     .neq('id', slot.id);
-  if (clearErr) throw new Error(`clear slot cell: ${clearErr.message}`);
+  if (clearErr) throw dbError(`clear slot cell`, clearErr);
 
   const { error } = await supabase
     .from('binder_slots')
@@ -614,7 +615,7 @@ export async function upsertSlot(pageId: string, slot: DemoSlot): Promise<void> 
     // original error is still what the caller needs to hear, and it is the one rethrown.
     const rows = displaced ?? [];
     if (rows.length > 0) await supabase.from('binder_slots').insert(rows);
-    throw new Error(`upsert slot: ${error.message}`);
+    throw dbError(`upsert slot`, error);
   }
 }
 
@@ -634,7 +635,7 @@ export async function insertSlotIfFree(pageId: string, slot: DemoSlot): Promise<
   const { error } = await supabase.from('binder_slots').insert(slotRow(slot, pageId));
   if (!error) return 'ok';
   if (error.code === '23505') return /pkey|\(id\)/i.test(`${error.message} ${error.details ?? ''}`) ? 'exists' : 'taken';
-  throw new Error(`insert slot: ${error.message}`);
+  throw dbError(`insert slot`, error);
 }
 
 /**
@@ -661,10 +662,10 @@ async function parkStrays(pages: readonly { id: string; keep: readonly string[] 
   for (const page of pages) {
     const base = supabase.from('binder_slots').select('id, row_index, col_index').eq('page_id', page.id);
     const { data, error } = page.keep.length > 0 ? await base.not('id', 'in', `(${page.keep.join(',')})`) : await base;
-    if (error) throw new Error(`replace slots (strays): ${error.message}`);
+    if (error) throw dbError(`replace slots (strays)`, error);
     for (const row of (data ?? []) as { id: string; row_index: number; col_index: number }[]) {
       const { error: pErr } = await supabase.from('binder_slots').update({ row_index: PARK_ROW + parked.length, col_index: 0 }).eq('id', row.id);
-      if (pErr) throw new Error(`replace slots (park): ${pErr.message}`);
+      if (pErr) throw dbError(`replace slots (park)`, pErr);
       parked.push(row);
     }
   }
@@ -693,14 +694,14 @@ async function tryRpc(name: string, args: Record<string, unknown>): Promise<bool
   if (!error) return true;
   const missing = error.code === 'PGRST202' || /Could not find the function/i.test(error.message);
   if (missing) return false;
-  throw new Error(`${name}: ${error.message}`);
+  throw dbError(`${name}`, error);
 }
 
 /** One UPDATE that must land on exactly one row: RLS turns a miss into a silent zero-row PATCH. */
 async function moveOne(id: string, to: { page_id?: string; row_index: number; col_index: number }, what: string): Promise<void> {
   const supabase = requireSupabase();
   const { data, error } = await supabase.from('binder_slots').update(to).eq('id', id).select('id');
-  if (error) throw new Error(`${what}: ${error.message}`);
+  if (error) throw dbError(`${what}`, error);
   if (!data || data.length === 0) throw new Error(`${what}: pocket ${id.slice(0, 8)} is not on the server`);
 }
 
@@ -805,14 +806,14 @@ export async function moveSlotToCell(slot: DemoSlot, toPageId: string, row: numb
     .eq('row_index', row)
     .eq('col_index', col)
     .neq('id', slot.id);
-  if (error) throw new Error(`move (clear cell): ${error.message}`);
+  if (error) throw dbError(`move (clear cell)`, error);
   await moveOne(slot.id, { page_id: toPageId, row_index: row, col_index: col }, 'move pocket');
 }
 
 export async function deleteSlot(id: string): Promise<void> {
   const supabase = requireSupabase();
   const { error } = await supabase.from('binder_slots').delete().eq('id', id);
-  if (error) throw new Error(`delete slot: ${error.message}`);
+  if (error) throw dbError(`delete slot`, error);
 }
 
 /**
@@ -825,7 +826,7 @@ export async function deleteSlot(id: string): Promise<void> {
 export async function replaceBinder(binder: DemoBinder): Promise<void> {
   const supabase = requireSupabase();
   const { error: bErr } = await supabase.from('binders').upsert(binderRow(binder), { onConflict: 'id' });
-  if (bErr) throw new Error(`replace binder: ${bErr.message}`);
+  if (bErr) throw dbError(`replace binder`, bErr);
 
   // WRITE FIRST, DESTROY LAST. This used to delete every page (cascading its slots) and then
   // insert the replacements, with no transaction between the two — so ANY rejected row cost the
@@ -841,7 +842,7 @@ export async function replaceBinder(binder: DemoBinder): Promise<void> {
     .from('binder_pages')
     .select('id, position')
     .eq('binder_id', binder.id);
-  if (exErr) throw new Error(`replace pages (read): ${exErr.message}`);
+  if (exErr) throw dbError(`replace pages (read)`, exErr);
   const existingPages = (existing ?? []) as { id: string; position: number }[];
 
   // PARK. unique(binder_id, position) is enforced per row, so writing the new positions while the
@@ -855,7 +856,7 @@ export async function replaceBinder(binder: DemoBinder): Promise<void> {
       ),
     );
     const parkErr = parked.find((r) => r.error);
-    if (parkErr?.error) throw new Error(`replace pages (park): ${parkErr.error.message}`);
+    if (parkErr?.error) throw dbError(`replace pages (park)`, parkErr.error);
   }
 
   try {
@@ -866,7 +867,7 @@ export async function replaceBinder(binder: DemoBinder): Promise<void> {
       const { error: pErr } = await supabase
         .from('binder_pages')
         .upsert(pages, { onConflict: 'id' });
-      if (pErr) throw new Error(`replace pages (upsert): ${pErr.message}`);
+      if (pErr) throw dbError(`replace pages (upsert)`, pErr);
 
       const slots = binder.pages.flatMap((page) => page.slots.map((slot) => slotRow(slot, page.id)));
       if (slots.length > 0) {
@@ -876,7 +877,7 @@ export async function replaceBinder(binder: DemoBinder): Promise<void> {
           .upsert(slots, { onConflict: 'id' });
         if (sErr) {
           await unparkStrays(parked);
-          throw new Error(`replace slots: ${sErr.message}`);
+          throw dbError(`replace slots`, sErr);
         }
       }
     }
@@ -898,13 +899,13 @@ export async function replaceBinder(binder: DemoBinder): Promise<void> {
   const goneIds = existingPages.filter((p) => !kept.has(p.id)).map((p) => p.id);
   if (goneIds.length > 0) {
     const { error } = await supabase.from('binder_pages').delete().in('id', goneIds);
-    if (error) throw new Error(`replace pages (prune): ${error.message}`);
+    if (error) throw dbError(`replace pages (prune)`, error);
   }
   for (const page of binder.pages) {
     const ids = page.slots.map((slot) => slot.id);
     const query = supabase.from('binder_slots').delete().eq('page_id', page.id);
     const { error } = ids.length > 0 ? await query.not('id', 'in', `(${ids.join(',')})`) : await query;
-    if (error) throw new Error(`replace slots (prune): ${error.message}`);
+    if (error) throw dbError(`replace slots (prune)`, error);
   }
   await pruneTray(binder);
 }
@@ -915,13 +916,13 @@ export async function insertTraySlots(binderId: string, slots: readonly DemoSlot
   if (slots.length === 0) return;
   const supabase = requireSupabase();
   const { error } = await supabase.from('binder_slots').insert(slots.map((slot) => slotRow(slot, null, binderId)));
-  if (error) throw new Error(`add to tray: ${error.message}`);
+  if (error) throw dbError(`add to tray`, error);
 }
 
 export async function clearTray(binderId: string): Promise<void> {
   const supabase = requireSupabase();
   const { error } = await supabase.from('binder_slots').delete().eq('binder_id', binderId);
-  if (error) throw new Error(`clear tray: ${error.message}`);
+  if (error) throw dbError(`clear tray`, error);
 }
 
 /**
@@ -934,7 +935,7 @@ async function writeTray(binder: DemoBinder): Promise<void> {
   const supabase = requireSupabase();
   const rows = binder.tray.map((slot) => slotRow(slot, null, binder.id));
   const { error } = await supabase.from('binder_slots').upsert(rows, { onConflict: 'id' });
-  if (error) throw new Error(`replace tray: ${error.message}`);
+  if (error) throw dbError(`replace tray`, error);
 }
 
 async function pruneTray(binder: DemoBinder): Promise<void> {
@@ -943,7 +944,7 @@ async function pruneTray(binder: DemoBinder): Promise<void> {
   const ids = binder.tray.map((slot) => slot.id);
   const query = supabase.from('binder_slots').delete().eq('binder_id', binder.id);
   const { error } = ids.length > 0 ? await query.not('id', 'in', `(${ids.join(',')})`) : await query;
-  if (error) throw new Error(`replace tray (prune): ${error.message}`);
+  if (error) throw dbError(`replace tray (prune)`, error);
 }
 
 /**
@@ -959,7 +960,7 @@ export async function replaceBinderPages(binder: DemoBinder, pageIds: string[], 
   const supabase = requireSupabase();
   if (meta) {
     const { error } = await supabase.from('binders').upsert(binderRow(binder), { onConflict: 'id' });
-    if (error) throw new Error(`replace binder: ${error.message}`);
+    if (error) throw dbError(`replace binder`, error);
   }
   const wanted = new Set(pageIds);
   const pages = binder.pages.map((page, index) => ({ page, index })).filter(({ page }) => wanted.has(page.id));
@@ -976,14 +977,14 @@ export async function replaceBinderPages(binder: DemoBinder, pageIds: string[], 
   const { error: pErr } = await supabase
     .from('binder_pages')
     .upsert(pages.map(({ page, index }) => pageRow(page, binder.id, index)), { onConflict: 'id' });
-  if (pErr) throw new Error(`replace pages (upsert): ${pErr.message}`);
+  if (pErr) throw dbError(`replace pages (upsert)`, pErr);
   const slots = pages.flatMap(({ page }) => page.slots.map((slot) => slotRow(slot, page.id)));
   if (slots.length > 0) {
     const parked = await parkStrays(pages.map(({ page }) => ({ id: page.id, keep: page.slots.map((slot) => slot.id) })));
     const { error: sErr } = await supabase.from('binder_slots').upsert(slots, { onConflict: 'id' });
     if (sErr) {
       await unparkStrays(parked);
-      throw new Error(`replace slots: ${sErr.message}`);
+      throw dbError(`replace slots`, sErr);
     }
   }
   if (tray) await writeTray(binder);
@@ -992,7 +993,7 @@ export async function replaceBinderPages(binder: DemoBinder, pageIds: string[], 
     const ids = page.slots.map((slot) => slot.id);
     const query = supabase.from('binder_slots').delete().eq('page_id', page.id);
     const { error } = ids.length > 0 ? await query.not('id', 'in', `(${ids.join(',')})`) : await query;
-    if (error) throw new Error(`replace slots (prune): ${error.message}`);
+    if (error) throw dbError(`replace slots (prune)`, error);
   }
   if (tray) await pruneTray(binder);
 }
@@ -1011,7 +1012,7 @@ export async function reorderPages(binderId: string, orderedPageIds: string[]): 
     ),
   );
   const parkErr = park.find((r) => r.error);
-  if (parkErr?.error) throw new Error(`reorder pages (park): ${parkErr.error.message}`);
+  if (parkErr?.error) throw dbError(`reorder pages (park)`, parkErr.error);
 
   const set = await Promise.all(
     orderedPageIds.map((id, i) =>
@@ -1019,7 +1020,7 @@ export async function reorderPages(binderId: string, orderedPageIds: string[]): 
     ),
   );
   const setErr = set.find((r) => r.error);
-  if (setErr?.error) throw new Error(`reorder pages (set): ${setErr.error.message}`);
+  if (setErr?.error) throw dbError(`reorder pages (set)`, setErr.error);
 }
 
 // --- likes -----------------------------------------------------------------
@@ -1039,7 +1040,7 @@ export interface Liker {
 export async function fetchLikeCount(binderId: string): Promise<number> {
   const supabase = requireSupabase();
   const { data, error } = await supabase.rpc('binder_like_count', { p_binder_id: binderId });
-  if (error) throw new Error(`like count: ${error.message}`);
+  if (error) throw dbError(`like count`, error);
   return (data as number | null) ?? 0;
 }
 
@@ -1052,7 +1053,7 @@ export async function hasLiked(binderId: string, userId: string): Promise<boolea
     .eq('binder_id', binderId)
     .eq('user_id', userId)
     .maybeSingle();
-  if (error) throw new Error(`like state: ${error.message}`);
+  if (error) throw dbError(`like state`, error);
   return !!data;
 }
 
@@ -1060,7 +1061,7 @@ export async function hasLiked(binderId: string, userId: string): Promise<boolea
 export async function likeBinder(binderId: string): Promise<void> {
   const supabase = requireSupabase();
   const { error } = await supabase.from('binder_likes').insert({ binder_id: binderId });
-  if (error) throw new Error(`like: ${error.message}`);
+  if (error) throw dbError(`like`, error);
 }
 
 /** Remove the current user's like from a binder. */
@@ -1071,7 +1072,7 @@ export async function unlikeBinder(binderId: string, userId: string): Promise<vo
     .delete()
     .eq('binder_id', binderId)
     .eq('user_id', userId);
-  if (error) throw new Error(`unlike: ${error.message}`);
+  if (error) throw dbError(`unlike`, error);
 }
 
 /**
@@ -1086,7 +1087,7 @@ export async function fetchLikers(binderId: string): Promise<Liker[]> {
     .select('user_id, created_at')
     .eq('binder_id', binderId)
     .order('created_at', { ascending: false });
-  if (error) throw new Error(`likers: ${error.message}`);
+  if (error) throw dbError(`likers`, error);
   const rows = (data ?? []) as { user_id: string; created_at: string }[];
   if (rows.length === 0) return [];
 
@@ -1095,7 +1096,7 @@ export async function fetchLikers(binderId: string): Promise<Liker[]> {
     .from('profiles')
     .select('id, username, is_public')
     .in('id', ids);
-  if (pErr) throw new Error(`likers profiles: ${pErr.message}`);
+  if (pErr) throw dbError(`likers profiles`, pErr);
   const byId = new Map(
     ((profs ?? []) as { id: string; username: string | null; is_public: boolean }[]).map((p) => [p.id, p]),
   );
@@ -1118,7 +1119,7 @@ export async function fetchLikers(binderId: string): Promise<Liker[]> {
 export async function fetchFeaturedBinders(limit = 12): Promise<DemoBinder[]> {
   const supabase = requireSupabase();
   const { data, error } = await supabase.rpc('featured_binders', { p_limit: limit });
-  if (error) throw new Error(`featured: ${error.message}`);
+  if (error) throw dbError(`featured`, error);
   const ranked = (data ?? []) as RankedBinderRow[];
   if (ranked.length === 0) return [];
   // Community binders first. The house's own binders out-like everyone by seniority, which would
@@ -1199,7 +1200,7 @@ export async function hydrateRankedBinders(rows: RankedBinderRow[]): Promise<Dem
     referencedTable: 'binder_pages',
     ascending: true,
   });
-  if (error) throw new Error(`hydrate binders: ${error.message}`);
+  if (error) throw dbError(`hydrate binders`, error);
   const byId = new Map(((binders ?? []) as unknown as BinderRowIn[]).map((b) => [b.id, b]));
   return rows.flatMap((r) => {
     const row = byId.get(r.binder_id);
@@ -1236,7 +1237,7 @@ export async function searchBindersPage(
       ? { p_after_likes: opts.after.likes, p_after_at: opts.after.at, p_after_id: opts.after.id }
       : {}),
   });
-  if (error) throw new Error(`search binders: ${error.message}`);
+  if (error) throw dbError(`search binders`, error);
   const rows = (data ?? []) as RankedBinderRow[];
   return { binders: await hydrateRankedBinders(rows), next: cursorAfter(rows, limit) };
 }
@@ -1298,7 +1299,7 @@ export async function fetchDiscoverPage(
     if (error.code === 'PGRST202') {
       return { binders: opts.author ? [] : await searchBinders('', limit), next: null };
     }
-    throw new Error(`discover binders: ${error.message}`);
+    throw dbError(`discover binders`, error);
   }
   const rows = (data ?? []) as RankedBinderRow[];
   return { binders: await hydrateRankedBinders(rows), next: cursorAfter(rows, limit) };

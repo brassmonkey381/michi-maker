@@ -16,14 +16,15 @@ import {
   type QueuedEvent,
   type SendResult,
 } from './saveErrorTracking.ts';
+import { dbError, whereOf } from './saveErrorTracking.ts';
 
 const B = '11111111-2222-4333-8444-555555555555';
 const ctx = { online: true, platform: 'web', guest: false, uid: 'u1' };
 const AT = '2026-12-24T10:00:00.000Z';
 
 test('classes come from codes and words, and the message never leaves', () => {
-  assert.deepEqual(classifySaveError(new TypeError('Failed to fetch'), true), { error_class: 'network', code: null });
-  assert.deepEqual(classifySaveError(new Error('x'), false), { error_class: 'offline', code: null });
+  assert.deepEqual(classifySaveError(new TypeError('Failed to fetch'), true), { error_class: 'network', code: null, where: null });
+  assert.deepEqual(classifySaveError(new Error('x'), false), { error_class: 'offline', code: null, where: null });
   assert.equal(classifySaveError(Object.assign(new Error('nope'), { code: '23505' }), true).code, '23505');
   assert.equal(classifySaveError(new Error('upsert slot: duplicate key value violates unique constraint "binder_slots_cell"'), true).error_class, 'conflict');
   assert.equal(classifySaveError(new Error('new row violates row-level security policy'), true).error_class, 'permission');
@@ -56,7 +57,7 @@ test('save_error.shown carries every field the studio segments on', () => {
   assert.equal(e.name, SAVE_ERROR_EVENTS.shown);
   assert.equal(e.event_id, 'id1');
   assert.equal(e.uid, 'u1');
-  assert.deepEqual(Object.keys(e.props).sort(), ['binder_id', 'code', 'edit', 'error_class', 'guest', 'incident_id', 'online', 'platform']);
+  assert.deepEqual(Object.keys(e.props).sort(), ['binder_id', 'code', 'edit', 'error_class', 'guest', 'incident_id', 'online', 'platform', 'where']);
   assert.equal(e.props.binder_id, B, 'the persist key is the binder id when no tag names one');
   assert.equal(e.props.guest, true);
   assert.equal(e.props.edit, 'unknown');
@@ -202,4 +203,15 @@ test('many saves that work in a row do not each send a request while the head wa
   assert.equal(second, 60_000, 'the wait doubles');
   await q.flush({ force: true });
   assert.equal(calls, after + 2, 'back online / foreground still tries at once');
+});
+
+test('MIC-129: a repo error keeps the database code and names its table or constraint, never a value', () => {
+  const e = dbError('upsert slot', { message: 'new row violates row-level security policy for table "binder_slots"', code: '42501' });
+  assert.equal(e.message, 'upsert slot: new row violates row-level security policy for table "binder_slots"');
+  const c = classifySaveError(e, true);
+  assert.deepEqual(c, { error_class: 'permission', code: '42501', where: 'binder_slots' });
+  const k = classifySaveError(dbError('reseat_slots', { message: 'duplicate key value violates unique constraint "binder_slots_page_id_row_index_col_index_key"', code: '23505' }), true);
+  assert.equal(k.where, 'binder_slots_page_id_row_index_col_index_key');
+  assert.equal(k.code, '23505');
+  assert.equal(whereOf('value "Charizard" is too long'), null);
 });

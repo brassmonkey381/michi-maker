@@ -92,7 +92,7 @@ import { CapGateDialog } from '@/components/monetization/CapGateDialog';
 import { useCapGate } from '@/hooks/use-cap-gate';
 import { similarityWall } from '@/data/similarityGate';
 import { themeSearchWall } from '@/data/themeGate';
-import type { TasteFeature } from '@/data/tastes';
+import { tasteToast, type TasteFeature } from '@/data/tastes';
 import { canEditArtView } from '@/data/betaFeatures';
 import { hasArtViews, hasBinderCovers, hasBinderTracks, hasFindSimilar, LIMITS_ENFORCED } from '@/data/tiers';
 import { TrackPill } from '@/components/binder/TrackPill';
@@ -247,6 +247,11 @@ const owningBusy = new Set<string>();
 function setHeat(v: SharedValue<number>, hot: boolean) {
   v.value = withTiming(hot ? 1 : 0, { duration: 140 });
 }
+
+/** MIC-126 'free-tries-10' (?dev=1): a try is spent without a toast. */
+const QUIET_TRIES = flag('free-tries-10');
+/** MIC-126 starter guide (?dev=1): Fill this page + Later, account ask, look-alike, wizard opens the fill styles. */
+const GUIDE_V2 = flag('starter-guide-v2');
 
 export function BinderScreen({
   binderId,
@@ -912,28 +917,46 @@ export function BinderScreen({
   // ONE FREE TASTE (store.taste, data/tastes): a free account's first tap on a locked PRO control
   // lifts that lock for the rest of the visit, says so, and the next tap works. Every lock flag
   // below reads the taste; every locked handler offers it before it shows the wall.
-  // A TRY IS SPENT QUIETLY (MIC-126, owner 2026-12-30: no "FREE", no "N uses remaining", no "PRO
-  // feature" before the limit: "keep it organic and let people discover the limits as they reach
-  // the paywall or CTA"). The wall below each lock is still where the ask is made.
-  const onSheetTasted = (_f: TasteFeature) => {};
+  // ONE FORMAT FOR EVERY ASK (owner, 2026-10-30: "one centralized toast format"): a taste toast
+  // is the limit card, the same card as a cap hit, with the tier's button out (limitCta).
+  // UNDER ?dev=1 A TRY IS SPENT QUIETLY (MIC-126 'free-tries-10', owner 2026-12-30: no "FREE", no
+  // "N uses remaining", no "PRO feature" before the limit: "let people discover the limits as they
+  // reach the paywall or CTA"). The wall below each lock is still where the ask is made.
+  const showTasteToast = (f: TasteFeature) => {
+    if (QUIET_TRIES) return;
+    showLimitToast(tasteToast(f, store.tier, store.taste.left(f)));
+  };
+  // A FILL'S TASTE RIDES THE FILL'S OWN TOAST. The Fill and Complete sheets take the fillPage taste
+  // on the tap and then compose for a few seconds; a taste toast shown on the tap was replaced by
+  // "Filled 8 pockets" before anyone read it, and for a guest that first toast is the only place
+  // the free account is asked for. So the note waits here and lands on the placement toast.
+  const fillTasteNote = useRef<{ left: number } | null>(null);
+  const onSheetTasted = (f: TasteFeature) => {
+    if (QUIET_TRIES) return;
+    if (f === 'fillPage') fillTasteNote.current = { left: store.taste.left(f) };
+    else showTasteToast(f);
+  };
   // A GUEST IS NOT TOLD WHAT IS PRO (owner, 2026-10-29): at a wall a guest is asked for the free
   // account and nothing else; which features are PRO is learned as a member.
   const guestWall = store.tier === 'guest';
   const tracksLocked = !hasBinderTracks(store.tier) && !store.taste.active('binderTracks');
   const onTracksLocked = () => {
-    if (!store.taste.use('binderTracks', 'binder_editor')) showLimitToast(guestWall
+    if (store.taste.use('binderTracks', 'binder_editor')) showTasteToast('binderTracks');
+    else showLimitToast(guestWall
       ? 'Binder soundtracks: your own track on a binder or a page, played on open and on every turn. Create a free account to use them.'
       : 'Binder soundtracks are a PRO feature: your own track on a binder or a page, played on open and on every turn.');
   };
   const artViewsLocked = !hasArtViews(store.tier) && !store.taste.active('artViews');
   const onArtViewsLocked = () => {
-    if (!store.taste.use('artViews', 'binder_editor')) showLimitToast(guestWall
+    if (store.taste.use('artViews', 'binder_editor')) showTasteToast('artViews');
+    else showLimitToast(guestWall
       ? 'Art views: a page that shows its cards as their artwork, on a stock card or edge to edge. Create a free account to use them.'
       : 'Art views are a PRO feature: a page that shows its cards as their artwork, on a stock card or edge to edge.');
   };
   const coversLocked = !hasBinderCovers(store.tier) && !store.taste.active('binderCovers');
   const coversWall = (wall: string) => {
-    if (!store.taste.use('binderCovers', 'binder_editor')) showLimitToast(wall);
+    if (store.taste.use('binderCovers', 'binder_editor')) showTasteToast('binderCovers');
+    else showLimitToast(wall);
   };
   const onBinderLocked = () => coversWall(guestWall ? 'Named binders, hardware and covers need an account. Create a free account to use them.' : 'Named binders, hardware and covers are a PRO feature.');
   const onCoversLocked = () => coversWall(guestWall ? 'Binder covers: dress the binder and decorate all four cover surfaces. Create a free account to use them.' : 'Binder covers are a PRO feature: dress the binder and decorate all four cover surfaces.');
@@ -1009,6 +1032,10 @@ export function BinderScreen({
     completed: fillPlaced,
     pageFull: wtPageFull,
     cardIds: binderCardIds,
+    // Live guide (no ?dev): no search step for any seeded arrival (owner, 2026-11-06): two steps,
+    // then the celebration. The MIC-126 guide reads cardIds instead.
+    cardCount,
+    searchStep: false,
     onEnded: onWalkthroughEnded,
   });
   /**
@@ -1018,7 +1045,7 @@ export function BinderScreen({
    */
   const wizardFillOffered = useRef(false);
   useEffect(() => {
-    if (seeded !== 'wizard' || wizardFillOffered.current || walkthrough.step !== 'complete') return;
+    if (!GUIDE_V2 || seeded !== 'wizard' || wizardFillOffered.current || walkthrough.step !== 'complete') return;
     wizardFillOffered.current = true;
     track('walkthrough.fill_offered', { walkthrough: 'seeded', via: 'wizard' });
     const t = setTimeout(() => setCompleteOpen(true), 600);
@@ -2432,13 +2459,17 @@ export function BinderScreen({
     const { placed, placedUnclaimed } = store.placeCards(binder.id, page.id, withCopies);
     setSelectedSlotId(null);
     if (placed > 0) setFillPlaced(true);
+    const tasteNote = fillTasteNote.current;
+    fillTasteNote.current = null;
     // A fill FROM the owned pool that could not claim a copy for every pocket says so: either the
     // assigner ran dry (copies already placed elsewhere) or the store's guard refused a stale
     // claim. placedUnclaimed is counted by the store over pockets actually CREATED, so a
     // placement skipped for an occupied cell never inflates the note.
     if (placed === 0) return showToast('Nothing placed');
     const filled = `Filled ${placed} pocket${placed === 1 ? '' : 's'}`;
-    showToast(`${filled} · ${methodLabel}${catalogArtNote(placedUnclaimed, placed)}`, true);
+    // A tasted fill's toast is the LIMIT CARD, like every other ask (one format, owner 2026-10-30).
+    if (tasteNote) showLimitToast(`${filled} · ${tasteToast('fillPage', store.tier, tasteNote.left, `Fill ${methodLabel}`)}`);
+    else showToast(`${filled} · ${methodLabel}${catalogArtNote(placedUnclaimed, placed)}`, true);
   };
 
   // --- Bulk actions on the Ctrl/Cmd multi-selection ---
@@ -2690,6 +2721,7 @@ export function BinderScreen({
       capGate.hit(similarityWall(store.tier, 'binder_editor'));
       return;
     }
+    if (open === 'tasted') showTasteToast('findSimilar');
     track('card.search', { kind: 'similar', count: 1, surface: 'binder_editor' });
     setSimilarSeed([cardId]);
     const cell = firstFreePlacement(page, 1, 1) ?? { row: selectedSlot.row, col: selectedSlot.col };
@@ -2721,6 +2753,7 @@ export function BinderScreen({
       capGate.hit(similarityWall(store.tier, 'binder_editor'));
       return;
     }
+    if (open === 'tasted') showTasteToast('findSimilar');
     const chosen0 = page.slots.find((s) => multiIds.has(s.id));
     // Hand the seed to the picker as an explicit prop, then open it: the picker's CatalogBrowser
     // runs the multi-similar search on mount. A fresh array each call re-triggers it (kit
@@ -4770,8 +4803,8 @@ export function BinderScreen({
               arrowX={completeRect.x + completeRect.width / 2 - completeLeft}
               onDismiss={walkthrough.dismiss}
               onPress={walkthrough.step === 'filled' ? () => setWalkthroughAuthOpen(true) : undefined}
-              onAction={walkthrough.step === 'complete' ? () => setCompleteOpen(true) : undefined}
-              later={walkthrough.step === 'complete'}
+              onAction={GUIDE_V2 && walkthrough.step === 'complete' ? () => setCompleteOpen(true) : undefined}
+              later={GUIDE_V2 && walkthrough.step === 'complete'}
             />
           </View>
         ) : null}

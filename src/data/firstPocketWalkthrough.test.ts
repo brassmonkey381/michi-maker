@@ -6,11 +6,13 @@ import {
   MAX_EDITOR_OPENS,
   WALKTHROUGH_COPY,
   SEEDED_COPY,
+  SEEDED_COPY_V2,
   SEEDED_TOTAL,
   WALKTHROUGH_TOTAL,
   mergeRecord,
   normalizeRecord,
   resolveSeededState,
+  resolveSeededStateV2,
   resolveState,
   type WalkthroughRecord,
 } from './firstPocketWalkthrough.ts';
@@ -119,19 +121,17 @@ test('every callout is numbered, short, em-dash free, and points somewhere', () 
 
 
 // --- the seeded variant (data/seedPages arrivals) -----------------------------------------------
-const seededLive = { record: EMPTY_RECORD, editing: true, studio: false, completed: false, pageFull: false, arrivedFull: false, placedOwn: false, askPassed: false };
+const seededLive = { record: EMPTY_RECORD, editing: true, studio: false, completed: false, pageFull: false, arrivedFull: false, searching: false, placedOwn: false };
 
-test('seeded (MIC-126): fill, then the account ask, then a look-alike, over when a card of their own lands', () => {
+test('seeded: Complete first, the payoff after a fill or a full page, the search once the payoff is passed, over when a card of their own lands', () => {
   assert.deepEqual(resolveSeededState(seededLive), { show: true, step: 'complete' });
-  // Right after the fill: the account ask (owner, 2026-12-30).
   assert.deepEqual(resolveSeededState({ ...seededLive, completed: true }), { show: true, step: 'filled' });
   assert.deepEqual(resolveSeededState({ ...seededLive, pageFull: true }), { show: true, step: 'filled' });
-  // A swapped card before the ask is passed does not skip it.
-  assert.deepEqual(resolveSeededState({ ...seededLive, completed: true, placedOwn: true }), { show: true, step: 'filled' });
-  assert.deepEqual(resolveSeededState({ ...seededLive, completed: true, askPassed: true }), { show: true, step: 'lookalike' });
-  assert.deepEqual(resolveSeededState({ ...seededLive, completed: true, askPassed: true, placedOwn: true }), { show: false, retire: 'placed' });
-  // A card of their own before any fill does not skip the fill.
-  assert.deepEqual(resolveSeededState({ ...seededLive, placedOwn: true }), { show: true, step: 'complete' });
+  assert.deepEqual(resolveSeededState({ ...seededLive, completed: true, pageFull: true }), { show: true, step: 'filled' });
+  assert.deepEqual(resolveSeededState({ ...seededLive, completed: true, searching: true }), { show: true, step: 'search' });
+  // The search step holds whatever the page being edited looks like (page two is empty).
+  assert.deepEqual(resolveSeededState({ ...seededLive, searching: true, pageFull: false }), { show: true, step: 'search' });
+  assert.deepEqual(resolveSeededState({ ...seededLive, searching: true, placedOwn: true }), { show: false, retire: 'placed' });
 });
 
 test('seeded: the same endings as the first-pocket walkthrough', () => {
@@ -142,18 +142,50 @@ test('seeded: the same endings as the first-pocket walkthrough', () => {
   assert.deepEqual(resolveSeededState({ ...seededLive, record: rec({ opens: MAX_EDITOR_OPENS + 1 }) }), { show: false, retire: 'ignored' });
 });
 
-test('seeded copy: three steps, numbered, short, no em-dashes, never PRO or FREE, a fill button on step one', () => {
+test('seeded copy: three steps, numbered, short, no em-dashes, never PRO, the account ask on the payoff', () => {
   assert.equal(SEEDED_TOTAL, 3);
   assert.equal(SEEDED_COPY.complete.index, 1);
   assert.equal(SEEDED_COPY.filled.index, 2);
-  assert.equal(SEEDED_COPY.lookalike.index, 3);
-  for (const c of [SEEDED_COPY.complete, SEEDED_COPY.lookalike, SEEDED_COPY.filled]) {
+  assert.equal(SEEDED_COPY.search.index, 3);
+  assert.match(SEEDED_COPY.search.body, /ringed pocket/);
+  for (const c of Object.values(SEEDED_COPY)) {
+    assert.equal(c.total, SEEDED_TOTAL);
+    assert.doesNotMatch(c.title + c.body, /—|\bPRO\b/);
+    assert.ok(c.title.length <= 60, c.title);
+  }
+  assert.match(SEEDED_COPY.complete.title, /Complete/);
+  assert.equal(SEEDED_COPY.filled.title, 'Create an account to save your binder');
+  assert.match(SEEDED_COPY.search.body, /Theme button/);
+});
+
+// --- MIC-126 guide (?dev=1) --------------------------------------------------------------------
+const seededV2 = { record: EMPTY_RECORD, editing: true, studio: false, completed: false, pageFull: false, arrivedFull: false, placedOwn: false, askPassed: false };
+
+test('seeded (MIC-126): fill, then the account ask, then a look-alike, over when a card of their own lands', () => {
+  assert.deepEqual(resolveSeededStateV2(seededV2), { show: true, step: 'complete' });
+  // Right after the fill: the account ask (owner, 2026-12-30).
+  assert.deepEqual(resolveSeededStateV2({ ...seededV2, completed: true }), { show: true, step: 'filled' });
+  assert.deepEqual(resolveSeededStateV2({ ...seededV2, pageFull: true }), { show: true, step: 'filled' });
+  // A swapped card before the ask is passed does not skip it.
+  assert.deepEqual(resolveSeededStateV2({ ...seededV2, completed: true, placedOwn: true }), { show: true, step: 'filled' });
+  assert.deepEqual(resolveSeededStateV2({ ...seededV2, completed: true, askPassed: true }), { show: true, step: 'lookalike' });
+  assert.deepEqual(resolveSeededStateV2({ ...seededV2, completed: true, askPassed: true, placedOwn: true }), { show: false, retire: 'placed' });
+  // A card of their own before any fill does not skip the fill.
+  assert.deepEqual(resolveSeededStateV2({ ...seededV2, placedOwn: true }), { show: true, step: 'complete' });
+});
+
+test('seeded copy V2: three steps, numbered, short, no em-dashes, never PRO or FREE, a fill button on step one', () => {
+  assert.equal(SEEDED_TOTAL, 3);
+  assert.equal(SEEDED_COPY_V2.complete.index, 1);
+  assert.equal(SEEDED_COPY_V2.filled.index, 2);
+  assert.equal(SEEDED_COPY_V2.lookalike.index, 3);
+  for (const c of [SEEDED_COPY_V2.complete, SEEDED_COPY_V2.lookalike, SEEDED_COPY_V2.filled]) {
     assert.equal(c.total, SEEDED_TOTAL);
     // Owner, 2026-12-30: no "free", no counts, no PRO in the guide.
     assert.doesNotMatch(c.title + c.body, /—|\bPRO\b|\bfree\b|remaining/i);
     assert.ok(c.title.length <= 60, c.title);
   }
-  assert.equal(SEEDED_COPY.complete.action, 'Fill this page');
-  assert.match(SEEDED_COPY.lookalike.body, /Similar/);
-  assert.equal(SEEDED_COPY.filled.title, 'Create an account to save your binder');
+  assert.equal(SEEDED_COPY_V2.complete.action, 'Fill this page');
+  assert.match(SEEDED_COPY_V2.lookalike.body, /Similar/);
+  assert.equal(SEEDED_COPY_V2.filled.title, 'Create an account to save your binder');
 });

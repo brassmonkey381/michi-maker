@@ -21,6 +21,9 @@ import { WALKTHROUGH_TOTAL, type WalkthroughCopy } from '@/data/firstPocketWalkt
 import { FontSize, Palette, Radius, Shadows, Spacing, Weight } from '@/constants/theme';
 import { flag } from '@/lib/flags';
 
+/** MIC-126 (?dev=1): every guide card centred (owner, 2026-12-30). Live keeps the left-aligned card. */
+const CENTRED = flag('starter-guide-v2');
+
 /**
  * MIC-086 ('dev'): a floating callout stays its own container; under the flag its step pill reads
  * at the 13 pt floor and the ✕ is a 44 pt target.
@@ -76,9 +79,9 @@ export function WalkthroughBanner({
           another button (the HTML rule React enforces with a console warning), so the pressable
           part is the pill, the title and the sentence, and the dismiss stays a sibling. */}
       <View style={styles.card}>
-        <View style={[styles.head, later ? styles.headLater : styles.headClose]}>
+        <View style={CENTRED ? [styles.head, later ? styles.headLater : styles.headClose] : styles.headLive}>
           <Pressable
-            style={({ pressed }) => [styles.pressArea, onPress && pressed && styles.pressed]}
+            style={({ pressed }) => [CENTRED ? styles.pressArea : styles.pressAreaLive, onPress && pressed && styles.pressed]}
             onPress={onPress}
             disabled={!onPress}
             accessibilityRole={onPress ? 'button' : undefined}
@@ -88,7 +91,7 @@ export function WalkthroughBanner({
                 {copy.index} of {copy.total ?? WALKTHROUGH_TOTAL}
               </Text>
             </View>
-            <Text style={styles.title}>
+            <Text style={CENTRED ? styles.title : styles.titleLive}>
               {/* The highlighted phrase leads the title in the accent colour; the rest stays plain. */}
               {copy.highlight && copy.title.startsWith(copy.highlight) ? (
                 <>
@@ -106,13 +109,13 @@ export function WalkthroughBanner({
             accessibilityRole="button"
             accessibilityLabel={later ? 'Later' : 'Skip this walkthrough'}
             testID="walkthrough-dismiss"
-            style={({ pressed }) => [styles.dismissAt, later ? styles.later : styles.close, !later && MODAL_SHELL && styles.v2Close, pressed && styles.pressed]}>
+            style={({ pressed }) => [CENTRED && styles.dismissAt, later ? styles.later : styles.close, !later && MODAL_SHELL && styles.v2Close, pressed && styles.pressed]}>
             {later ? <Text style={styles.laterText}>Later</Text> : <Text style={styles.closeGlyph}>✕</Text>}
           </Pressable>
         </View>
         {/* A step with no arrow has nothing to point at, so on a phone its sentence is the instruction. */}
         {narrow && !copy.noArrow ? null : (
-          <Text style={styles.body} onPress={onPress}>
+          <Text style={[styles.body, CENTRED && styles.centred]} onPress={onPress}>
             {copy.body}
           </Text>
         )}
@@ -156,6 +159,10 @@ const styles = StyleSheet.create({
   headClose: { paddingHorizontal: 32 },
   headLater: { paddingHorizontal: 64 },
   dismissAt: { position: 'absolute', right: 0, top: 0, bottom: 0, justifyContent: 'center' },
+  // The live card (no ?dev): step pill and title from the left, the cross at the end.
+  headLive: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  pressAreaLive: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  titleLive: { flex: 1, minWidth: 0, fontSize: FontSize.control, fontWeight: Weight.bold, color: Palette.ink },
   pressArea: { flexShrink: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: Spacing.two },
   step: {
     paddingHorizontal: Spacing.two,
@@ -167,7 +174,8 @@ const styles = StyleSheet.create({
   title: { flexShrink: 1, minWidth: 0, textAlign: 'center', fontSize: FontSize.control, fontWeight: Weight.bold, color: Palette.ink },
   close: { paddingHorizontal: 2 },
   closeGlyph: { fontSize: FontSize.md, color: Palette.ink2, lineHeight: 18 },
-  body: { fontSize: FontSize.body, lineHeight: 20, color: Palette.ink2, textAlign: 'center' },
+  body: { fontSize: FontSize.body, lineHeight: 20, color: Palette.ink2 },
+  centred: { textAlign: 'center' },
   /** Large on purpose: at a glance the arrow is the whole message. */
   arrow: { fontSize: 26, color: Palette.accent, lineHeight: 26 },
   arrowDown: { marginTop: -2 },

@@ -19,9 +19,12 @@ import {
   SEEDED_COPY,
   WALKTHROUGH_COPY,
   WALKTHROUGH_COPY_GUEST_PLACED,
+  WALKTHROUGH_COPY_GUEST_PLACED_V2,
   mergeRecord,
   normalizeRecord,
   resolveSeededState,
+  resolveSeededStateV2,
+  SEEDED_COPY_V2,
   resolveState,
   type SeededStep,
   type WalkthroughCopy,
@@ -31,11 +34,14 @@ import {
   type WalkthroughVariant,
 } from '@/data/firstPocketWalkthrough';
 import { track } from '@/lib/analytics';
+import { flag } from '@/lib/flags';
 import { hydrateWalkthroughSeen, readWalkthroughSeen, writeWalkthroughSeen } from '@/lib/walkthroughSeen';
 import { useAuth } from '@/store/auth';
 
 const PREF_KEY = 'firstPocketWalkthrough';
 const NO_IDS: readonly string[] = [];
+/** MIC-126 starter guide (?dev=1 only until the owner makes it live). Constant for the page load. */
+const GUIDE_V2 = flag('starter-guide-v2');
 
 export interface FirstPocketWalkthrough {
   /** Which walkthrough this is (the id on its events). */
@@ -60,6 +66,8 @@ export function useFirstPocketWalkthrough({
   completed = false,
   pageFull = false,
   cardIds = NO_IDS,
+  cardCount = 0,
+  searchStep = true,
   onEnded,
 }: {
   hasCard: boolean;
@@ -80,6 +88,14 @@ export function useFirstPocketWalkthrough({
   /** Seeded only: the catalogue ids of every card in the binder, so the look-alike step can tell
    *  when a card of their own lands (an id that was not there when the step began). */
   cardIds?: readonly string[];
+  /** Live guide, seeded only: cards in the binder, so the search step can tell when one of their own lands. */
+  cardCount?: number;
+  /**
+   * Live guide, seeded only: does the payoff card pass to the search step? False for the wizard's
+   * three-card binder (owner, 2026-11-05): its payoff's cross, or the account made on it, ends the
+   * walkthrough, and the host shows the celebration card instead.
+   */
+  searchStep?: boolean;
   /** How it ended, once, for the host, with the last step shown (the seeded celebration card
    *  opens on 'placed', or on the payoff when there is no search step). */
   onEnded?: (via: WalkthroughEnding, lastStep: WalkthroughStep | SeededStep | null) => void;
@@ -159,9 +175,16 @@ export function useFirstPocketWalkthrough({
   // LATER (MIC-126 G1): step one's cross hides the guide for this visit only. The next open of the
   // editor offers it again, up to MAX_EDITOR_OPENS, then it retires as 'ignored' like before.
   const [later, setLater] = useState(false);
+  // THE LIVE GUIDE'S SEARCH STEP (analytics-studio, 2026-11-05): the payoff card's cross, or the
+  // account being made, passes to it rather than ending the walkthrough. The card count at that
+  // moment is the baseline; one more card is a card of their own, and the walkthrough is over.
+  const [searchBaseline, setSearchBaseline] = useState<number | null>(null);
+  const searching = searchBaseline != null;
   const state =
     variant === 'seeded'
-      ? resolveSeededState({ record, editing, studio, completed, pageFull, arrivedFull, placedOwn, askPassed })
+      ? GUIDE_V2
+        ? resolveSeededStateV2({ record, editing, studio, completed, pageFull, arrivedFull, placedOwn, askPassed })
+        : resolveSeededState({ record, editing, studio, completed, pageFull, arrivedFull, searching, placedOwn: searching && cardCount > searchBaseline })
       : resolveState({ hasCard, hadCardOnArrival, record, editing, studio, pickerOpen, filled: fillSeen || fillOpen || (!narrow && !pickerOpen) });
   const step = state.show && !later ? state.step : null;
   if (step === 'lookalike' && !lookBaseline) setLookBaseline(new Set(cardIds));
@@ -199,10 +222,23 @@ export function useFirstPocketWalkthrough({
     if (pendingRetire) retireRef.current(pendingRetire);
   }, [pendingRetire]);
 
-  // An account made on the account ask passes it to the look-alike step, the same as its cross.
+  // LIVE GUIDE: what the payoff card's cross does: passes to the search step, or (no search step) ends it.
+  const passPayoff = (count: number) => {
+    if (searchStep) setSearchBaseline(count);
+    else retireRef.current('dismissed');
+  };
+  // The account ask passed, by its cross or an account made on it.
+  const passAsk = (count: number) => {
+    if (GUIDE_V2) setAskPassed(true);
+    else passPayoff(count);
+  };
+  // An account made on the account ask passes it on, the same as its cross: to the look-alike step
+  // (MIC-126 guide), or the live guide's payoff handling.
   const wasGuest = useRef(isGuest);
   useEffect(() => {
-    if (wasGuest.current && !isGuest && step === 'filled') setAskPassed(true);
+    if (wasGuest.current && !isGuest && step === 'filled') {
+      passAsk(cardCount);
+    }
     wasGuest.current = isGuest;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the guest flag flipping, not the step
   }, [isGuest]);
@@ -239,13 +275,16 @@ export function useFirstPocketWalkthrough({
 
   const copy = (): WalkthroughCopy | null => {
     if (!step) return null;
-    if (step === 'complete' || step === 'lookalike' || step === 'filled' || step === 'search') return SEEDED_COPY[step];
-    return step === 'placed' && isGuest ? WALKTHROUGH_COPY_GUEST_PLACED : WALKTHROUGH_COPY[step];
+    if (step === 'complete' || step === 'lookalike' || step === 'filled' || step === 'search') return GUIDE_V2 ? SEEDED_COPY_V2[step] : step === 'lookalike' ? null : SEEDED_COPY[step];
+    if (step === 'placed' && isGuest) return GUIDE_V2 ? WALKTHROUGH_COPY_GUEST_PLACED_V2 : WALKTHROUGH_COPY_GUEST_PLACED;
+    return WALKTHROUGH_COPY[step];
   };
   const stepRef = useRef(step);
+  const countRef = useRef(cardCount);
   useEffect(() => {
     stepRef.current = step;
-  }, [step]);
+    countRef.current = cardCount;
+  }, [step, cardCount]);
   return {
     variant,
     step,
@@ -253,6 +292,12 @@ export function useFirstPocketWalkthrough({
     // Step one's Later hides it for this visit; the account ask's cross passes to the look-alike;
     // every other cross is the end (via 'dismissed').
     dismiss: () => {
+      if (!GUIDE_V2) {
+        // Live guide: the payoff card's cross passes to the search step; every other cross is the end.
+        if (stepRef.current === 'filled') passPayoff(countRef.current);
+        else retireRef.current('dismissed');
+        return;
+      }
       if (variant === 'seeded' && stepRef.current === 'complete') {
         track('walkthrough.later', { walkthrough: variant, step: 'complete' });
         setLater(true);

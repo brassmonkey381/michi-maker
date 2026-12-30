@@ -85,6 +85,16 @@ export const FLAGS = {
   'setbinders-preview': 'live',
   // M5: a card added to the hand says so with its picture, the hand count and Undo.
   'toast-v2': 'live',
+  // MIC-126 (owner picks 2026-12-30, released behind ?dev=1 only): the starter guide's step one
+  // carries Fill this page and a Later, the account ask is step two, a look-alike swap is step
+  // three, every guide card is centred, and a wizard binder arrives with the fill styles open.
+  'starter-guide-v2': 'dev',
+  // MIC-126 (owner, 2026-12-30: "increase the free tries from 3 to 10"): a free account gets 10
+  // tries of each counted search (Find similar, fills) instead of 3, and no toast counts or
+  // advertises them. The count lives on the device and the profile only; no server caps it.
+  'free-tries-10': 'dev',
+  // MIC-130: the pick-3 wizard says Pick, and on a desktop the three picks show at card size.
+  'pick3-queue': 'dev',
 } as const satisfies Record<string, FlagState>;
 
 export type FlagName = keyof typeof FLAGS;

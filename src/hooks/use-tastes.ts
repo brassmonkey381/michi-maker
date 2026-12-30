@@ -17,11 +17,15 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { EMPTY_TASTES, mergeTastes, normalizeTastes, takeTaste, TASTE_KIND, tasteOffered, tastesLeft, tastesTaken, type TasteFeature, type TasteRecord } from '@/data/tastes';
+import { EMPTY_TASTES, FREE_USE_CAP_V2, mergeTastes, normalizeTastes, takeTaste, TASTE_KIND, tasteOffered, tastesLeft, tastesTaken, type TasteFeature, type TasteRecord } from '@/data/tastes';
 import type { Tier } from '@/data/tiers';
 import { trackTasteUsed } from '@/lib/analytics';
 import { hydrateTastes, readTastes, writeTastes } from '@/lib/tasteSeen';
+import { flag } from '@/lib/flags';
 import { useAuth } from '@/store/auth';
+
+/** A free account's per-use cap under ?dev=1 (MIC-126 'free-tries-10'); undefined keeps today's 3. */
+const FREE_USES = flag('free-tries-10') ? FREE_USE_CAP_V2 : undefined;
 
 const PREF_KEY = 'tastes';
 
@@ -67,7 +71,7 @@ export function useTastes(tier: Tier): TasteApi {
   const activeSet = useMemo(() => (activeFor.userId === userId ? activeFor.set : new Set<TasteFeature>()), [activeFor, userId]);
 
   const active = useCallback((f: TasteFeature) => activeSet.has(f), [activeSet]);
-  const offer = useCallback((f: TasteFeature) => tasteOffered(tier, record, f), [tier, record]);
+  const offer = useCallback((f: TasteFeature) => tasteOffered(tier, record, f, FREE_USES), [tier, record]);
 
   const use = useCallback(
     (f: TasteFeature, surface: string): boolean => {
@@ -86,7 +90,7 @@ export function useTastes(tier: Tier): TasteApi {
         // taste on another device, never anything this tap can see.
         void updateProfile({ preferences: { ...bag, [PREF_KEY]: { v: 2, used: next.used } } }).catch(() => {});
       }
-      trackTasteUsed(f, surface, tier, tastesTaken(next, f), tastesLeft(tier, next, f));
+      trackTasteUsed(f, surface, tier, tastesTaken(next, f), tastesLeft(tier, next, f, FREE_USES));
       return true;
     },
     [offer, record, userId, isGuest, tier, profile?.preferences, updateProfile],
@@ -100,7 +104,7 @@ export function useTastes(tier: Tier): TasteApi {
     [active, use],
   );
 
-  const left = useCallback((f: TasteFeature) => tastesLeft(tier, record, f), [tier, record]);
+  const left = useCallback((f: TasteFeature) => tastesLeft(tier, record, f, FREE_USES), [tier, record]);
 
   return useMemo(() => ({ active, offer, use, pass, left }), [active, offer, use, pass, left]);
 }

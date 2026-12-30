@@ -114,6 +114,9 @@ export default function NewBinderScreen() {
   return NEWBINDER_CHAT ? <NewBinderChat /> : <NewBinderWizard />;
 }
 
+/** MIC-130 (?dev=1 only until the owner makes it live): Pick wording and the card-size queue. */
+const PICK3_V2 = flag('pick3-queue');
+
 function NewBinderWizard() {
   const router = useRouter();
   // THE PICTURE LIST, LOADED AND WATCHED (2026-11-08). cardThumbUrl names a card's picture from the
@@ -264,7 +267,9 @@ function NewBinderWizard() {
     label: (c) => (isPicked(c) ? 'Remove from my picks' : 'Pick this card'),
     onPress: (c) => togglePick(c),
   };
-  const desktopPicks = width >= Breakpoints.phone;
+  const desktopPicks = PICK3_V2 && width >= Breakpoints.phone;
+  // Live (no ?dev): a tap toggles, and a fourth card is quietly ignored, as before MIC-130.
+  const toggleLive = (c: CatalogCard) => setPicked((p) => (p.some((x) => x.id === c.id) ? p.filter((x) => x.id !== c.id) : p.length < 3 ? [...p, c] : p));
   const chosen = kind === 'three' ? picked : found;
   const pageCap = store.limits.pagesPerBinder;
   const cardCap = pageCap * 9;
@@ -400,10 +405,29 @@ function NewBinderWizard() {
               {/* MIC-053 (owner 2026-11-17: the header ate the grid on a phone): one line, the title
                   with the picks beside it, so the card grid starts high. */}
               <View style={styles.threeHead} testID="wizard-three-head">
-                <View style={styles.threeTitleCol}>
+                {PICK3_V2 ? (
+                  <View style={styles.threeTitleCol}>
+                    <Text style={styles.threeTitle} numberOfLines={1}>{ASK.three}</Text>
+                    {desktopPicks ? <Text style={styles.threeSub}>Create binder adds all three.</Text> : null}
+                  </View>
+                ) : (
                   <Text style={styles.threeTitle} numberOfLines={1}>{ASK.three}</Text>
-                  {desktopPicks ? <Text style={styles.threeSub}>Create binder adds all three.</Text> : null}
-                </View>
+                )}
+                {!PICK3_V2 ? (
+                  <View style={styles.trayRow}>
+                    {[0, 1, 2].map((i) => {
+                      const c = picked[i];
+                      return c ? (
+                        <Pressable key={c.id} onPress={() => setPicked((p) => p.filter((x) => x.id !== c.id))} accessibilityRole="button" accessibilityLabel={`Remove ${c.name}`}>
+                          <Image source={{ uri: manifestReady ? cardThumbUrl(c.id, 'full') : '' }} style={styles.trayThumb} contentFit="cover" />
+                        </Pressable>
+                      ) : (
+                        <View key={i} style={styles.traySlot} />
+                      );
+                    })}
+                    <Text style={styles.trayCount}>{picked.length}/3</Text>
+                  </View>
+                ) : (
                 <View style={styles.trayRow} testID="wizard-queue">
                   {[0, 1, 2].map((i) => (
                     <QueueSlot
@@ -419,6 +443,7 @@ function NewBinderWizard() {
                     {desktopPicks ? `${picked.length} of 3` : `${picked.length}/3`}
                   </Text>
                 </View>
+                )}
               </View>
               <View style={styles.browse} testID="wizard-browse">
                 <CardBrowse
@@ -427,19 +452,22 @@ function NewBinderWizard() {
                   // MIC-053: three cards to a row on a phone, so three full rows show on arrival.
                   cardSize={width < Breakpoints.phone ? 'S' : undefined}
                   // The sheet's first button picks (the kit's default says "Place in pocket").
-                  cardActions={(_card, b) =>
+                  moreCardActions={PICK3_V2 ? undefined : () => [cardPictureAction('wizard', showToast)]}
+                  cardActions={!PICK3_V2 ? undefined : (_card, b) =>
                     [pickAction, b.moreLikeThis, b.lessLikeThis, b.findSimilar, b.viewSet, b.viewIllustrator, cardPictureAction('wizard', showToast)].filter(
                       (a): a is CardAction => Boolean(a),
                     )
                   }
                   onPickCard={(_id, card) => {
-                    if (card) togglePick(card);
+                    if (!card) return;
+                    if (PICK3_V2) togglePick(card);
+                    else toggleLive(card);
                   }}
                   // The tile pill says Pick on a desktop; a phone's pill is too small for a word.
                   quickAction={(card) => ({
                     key: 'wizard-pick',
                     label: isPicked(card) ? '✓' : desktopPicks ? 'Pick' : '＋',
-                    onPress: (c) => togglePick(c),
+                    onPress: (c) => (PICK3_V2 ? togglePick(c) : toggleLive(c)),
                   })}
                 />
               </View>
@@ -649,6 +677,8 @@ const styles = StyleSheet.create({
   threeTitleCol: { flexShrink: 1, gap: 2 },
   threeSub: { fontSize: FontSize.sm, color: Palette.ink2 },
   trayRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  trayThumb: { width: 32, height: 45, borderRadius: 4, borderWidth: 2, borderColor: Palette.accent },
+  traySlot: { width: 32, height: 45, borderRadius: 4, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.hairlineStrong },
   trayCount: { fontSize: FontSize.sm, fontWeight: Weight.bold, color: Palette.ink2, minWidth: 28, textAlign: 'right' },
   trayCountBig: { minWidth: 48, marginLeft: 4 },
   // The phone keeps its one-line header (MIC-053); a desktop shows the picks at card size.

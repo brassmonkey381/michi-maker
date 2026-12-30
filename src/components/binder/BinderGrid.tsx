@@ -73,7 +73,7 @@ import {
 import { AboutHoverCard } from '@/components/binder/AboutPopup';
 import { ArtWindow, StockCard, type OnceFacts } from '@/components/binder/ArtViewCard';
 import { cellWidthFor, gapFor } from '@/data/binderLayout';
-import { ART_WINDOW, cardFrame, connectedCut, onceAspect, resolveArtView, sharedLabels, stockCardText, WINDOW_CUT, type ArtView, type FrameTable, type SheetCut } from '@/data/artView';
+import { cardFrame, connectedCut, resolveArtView, sharedLabels, stockCardText, WINDOW_CUT, type ArtView, type FrameTable, type SheetCut } from '@/data/artView';
 import { drawnMat, matFieldOfRow, matShows, pageFitFor, resolveMatStyle, showsOnceFacts, spreadSlice, type MatStyle, type PageFit } from '@/data/matStyle';
 import { usePictureLuminance } from '@/lib/pictureLuminance';
 import { useFrames } from '@/hooks/use-frames';
@@ -606,10 +606,12 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
       .map((s) => ({ id: s.id, rows: stockCardText(resolveCatalogCardWith(catalog, s.cardId)).rows.filter((r) => { const f = matFieldOfRow(r.label); return !f || matShows(mat, f); }) }));
     const shared = sharedLabels(cards.map((c) => c.rows));
     if (!shared.size) return undefined;
-    const left = Math.max(...cards.map((c) => c.rows.filter((r) => !shared.has(r.label)).length));
     // A thumbnail has no room for the line: the shared rows still come off the cards.
     const line = small ? '' : cards[0].rows.filter((r) => shared.has(r.label)).map((r) => r.value).join(' \u00b7 ');
-    return { shared, line, aspect: spread ? undefined : onceAspect(ART_WINDOW, cellW - ringPad * 2, cellH - ringPad * 2, left) };
+    // THE ART KEEPS ITS PRINTED SIZE (owner, 2026-12-30: "We should never be increasing the size of the image"). The
+    // window used to grow into the room the shared facts left on every look without a page-wide picture (Plain, Match
+    // the art, Daylight or Midnight with no picture), while the printed mat's hole never did. Now it never grows.
+    return { shared, line, aspect: undefined };
   })();
   const pageFit = (() => {
     if (!fitSample || !mat || !(cellW > 0)) return undefined;

@@ -109,7 +109,7 @@ async function create(args = []) {
   console.log(`id   ${id}`);
   // --masked: for logs and dry runs, the link's shape without its single-use secret.
   const th = args.includes('--masked') ? `${'•'.repeat(8)}(masked)` : encodeURIComponent(hash);
-  console.log(`link ${SITE}/?utm_source=reddit&utm_medium=qa#th=${th}`);
+  console.log(`link ${SITE}/?utm_source=qa-sweep&utm_medium=qa#th=${th}`);
 }
 
 /** Every column that references auth.users(id), found from the catalogue so a new table is never missed. */

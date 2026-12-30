@@ -151,17 +151,17 @@ export function useFirstPocketWalkthrough({
   // The seeded variant latches its own arrival fact the same way: a page already full when the
   // editor opened is a second visit, and there is nothing left to show.
   const [arrivedFull] = useState(pageFull);
-  // THE LOOK-ALIKE STEP (MIC-126 G4): the ids in the binder when it began are the baseline, and an
-  // id that was not among them is a card of their own. Its cross passes straight to the account ask.
+  // THE LOOK-ALIKE STEP (MIC-126 G4), after the account ask: the ids in the binder when it began
+  // are the baseline, and an id that was not among them is a card of their own.
   const [lookBaseline, setLookBaseline] = useState<ReadonlySet<string> | null>(null);
-  const [lookPassed, setLookPassed] = useState(false);
+  const [askPassed, setAskPassed] = useState(false);
   const placedOwn = !!lookBaseline && cardIds.some((id) => !lookBaseline.has(id));
   // LATER (MIC-126 G1): step one's cross hides the guide for this visit only. The next open of the
   // editor offers it again, up to MAX_EDITOR_OPENS, then it retires as 'ignored' like before.
   const [later, setLater] = useState(false);
   const state =
     variant === 'seeded'
-      ? resolveSeededState({ record, editing, studio, completed, pageFull, arrivedFull, placedOwn, lookPassed })
+      ? resolveSeededState({ record, editing, studio, completed, pageFull, arrivedFull, placedOwn, askPassed })
       : resolveState({ hasCard, hadCardOnArrival, record, editing, studio, pickerOpen, filled: fillSeen || fillOpen || (!narrow && !pickerOpen) });
   const step = state.show && !later ? state.step : null;
   if (step === 'lookalike' && !lookBaseline) setLookBaseline(new Set(cardIds));
@@ -199,10 +199,10 @@ export function useFirstPocketWalkthrough({
     if (pendingRetire) retireRef.current(pendingRetire);
   }, [pendingRetire]);
 
-  // An account made on the account ask ends the walkthrough, the same as its cross.
+  // An account made on the account ask passes it to the look-alike step, the same as its cross.
   const wasGuest = useRef(isGuest);
   useEffect(() => {
-    if (wasGuest.current && !isGuest && step === 'filled') retireRef.current('dismissed');
+    if (wasGuest.current && !isGuest && step === 'filled') setAskPassed(true);
     wasGuest.current = isGuest;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the guest flag flipping, not the step
   }, [isGuest]);
@@ -250,15 +250,15 @@ export function useFirstPocketWalkthrough({
     variant,
     step,
     copy: copy(),
-    // Step one's Later hides it for this visit; the look-alike's cross passes to the account ask;
+    // Step one's Later hides it for this visit; the account ask's cross passes to the look-alike;
     // every other cross is the end (via 'dismissed').
     dismiss: () => {
       if (variant === 'seeded' && stepRef.current === 'complete') {
         track('walkthrough.later', { walkthrough: variant, step: 'complete' });
         setLater(true);
-      } else if (stepRef.current === 'lookalike') {
-        track('walkthrough.step_skipped', { walkthrough: variant, step: 'lookalike' });
-        setLookPassed(true);
+      } else if (stepRef.current === 'filled') {
+        track('walkthrough.step_skipped', { walkthrough: variant, step: 'filled' });
+        setAskPassed(true);
       } else retireRef.current('dismissed');
     },
   };

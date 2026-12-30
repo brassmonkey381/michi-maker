@@ -231,8 +231,12 @@ export const SEEDED_TOTAL = 3;
  *   1  complete   the card carries its own "Fill this page" button, which opens the fill styles
  *                 (owner: "always lead you to pick fill style"), and its cross reads Later: this
  *                 visit only, the next open of the editor offers it again.
- *   2  lookalike  once the page is filled: tap a card, then Similar, and add one they like.
- *   3  filled     the account ask, which now waits for a card of their own (G4).
+ *   2  filled     the account ask, right after the fill (owner, 2026-12-30: "After a fill, I think
+ *                 we should still suggest creating an account"). Its cross, or the account made,
+ *                 passes to step three.
+ *   3  lookalike  tap a card, then Similar, and swap one in. On a full page the result's ⇄ swaps
+ *                 the tapped pocket in place, so it needs no empty page; a card of their own ends
+ *                 the guide (via 'placed') and the celebration card follows.
  * `search` (the 2026-11-05 theme step into page two) is no longer reached; its id stays because
  * it was emitted on walkthrough.step rows.
  */
@@ -246,18 +250,18 @@ export const SEEDED_COPY = {
     arrow: 'up',
     action: 'Fill this page',
   },
-  /** The same place once the page is full: the first search of their own (G4). */
+  /** After the account ask: the first search of their own, swapped in place (G4). */
   lookalike: {
-    index: 2,
+    index: 3,
     total: SEEDED_TOTAL,
     title: 'Find a look-alike',
-    body: 'Tap any card, then Similar, and add one you like.',
+    body: 'Tap any card, then Similar, and swap in one you like.',
     arrow: 'up',
     noArrow: true,
   },
-  /** The account ask, after a card of their own. The owner's line (2026-10-30). */
+  /** The account ask, right after the fill. The owner's line (2026-10-30). */
   filled: {
-    index: 3,
+    index: 2,
     total: SEEDED_TOTAL,
     title: 'Create an account to save your binder',
     highlight: 'Create an account',
@@ -288,20 +292,21 @@ export interface SeededInputs {
   arrivedFull: boolean;
   /** Since the page filled, has a card they chose themselves landed (a look-alike, or any other)? */
   placedOwn: boolean;
-  /** Was the look-alike step's cross pressed? Then straight to the account ask. */
-  lookPassed: boolean;
+  /** Was the account ask passed (its cross, or the account made)? Then the look-alike step. */
+  askPassed: boolean;
 }
 
 export type SeededState = { show: false; retire: WalkthroughEnding | null } | { show: true; step: SeededStep };
 
-/** The seeded variant's resolveState: fill, then a look-alike of their own, then the account ask
- *  (MIC-126 G4). The account ask's cross, or an account made on it, ends it (in the hook). */
-export function resolveSeededState({ record, editing, studio, completed, pageFull, arrivedFull, placedOwn, lookPassed }: SeededInputs): SeededState {
+/** The seeded variant's resolveState: fill, the account ask, then a look-alike of their own, which
+ *  ends it via 'placed' (MIC-126). The look-alike's cross ends it too (in the hook). */
+export function resolveSeededState({ record, editing, studio, completed, pageFull, arrivedFull, placedOwn, askPassed }: SeededInputs): SeededState {
   if (record.retiredAt) return { show: false, retire: null };
   if (arrivedFull) return { show: false, retire: 'not-needed' };
   if (!editing || studio) return { show: false, retire: null };
   if (record.opens > MAX_EDITOR_OPENS) return { show: false, retire: 'ignored' };
   if (!completed && !pageFull) return { show: true, step: 'complete' };
-  if (!placedOwn && !lookPassed) return { show: true, step: 'lookalike' };
-  return { show: true, step: 'filled' };
+  if (!askPassed) return { show: true, step: 'filled' };
+  if (placedOwn) return { show: false, retire: 'placed' };
+  return { show: true, step: 'lookalike' };
 }

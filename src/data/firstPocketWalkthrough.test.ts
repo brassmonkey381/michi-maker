@@ -119,19 +119,19 @@ test('every callout is numbered, short, em-dash free, and points somewhere', () 
 
 
 // --- the seeded variant (data/seedPages arrivals) -----------------------------------------------
-const seededLive = { record: EMPTY_RECORD, editing: true, studio: false, completed: false, pageFull: false, arrivedFull: false, placedOwn: false, lookPassed: false };
+const seededLive = { record: EMPTY_RECORD, editing: true, studio: false, completed: false, pageFull: false, arrivedFull: false, placedOwn: false, askPassed: false };
 
-test('seeded (MIC-126 G4): fill first, then a look-alike, and the account ask waits for a card of their own', () => {
+test('seeded (MIC-126): fill, then the account ask, then a look-alike, over when a card of their own lands', () => {
   assert.deepEqual(resolveSeededState(seededLive), { show: true, step: 'complete' });
-  assert.deepEqual(resolveSeededState({ ...seededLive, completed: true }), { show: true, step: 'lookalike' });
-  assert.deepEqual(resolveSeededState({ ...seededLive, pageFull: true }), { show: true, step: 'lookalike' });
+  // Right after the fill: the account ask (owner, 2026-12-30).
+  assert.deepEqual(resolveSeededState({ ...seededLive, completed: true }), { show: true, step: 'filled' });
+  assert.deepEqual(resolveSeededState({ ...seededLive, pageFull: true }), { show: true, step: 'filled' });
+  // A swapped card before the ask is passed does not skip it.
   assert.deepEqual(resolveSeededState({ ...seededLive, completed: true, placedOwn: true }), { show: true, step: 'filled' });
-  // The look-alike's cross goes straight to the account ask.
-  assert.deepEqual(resolveSeededState({ ...seededLive, completed: true, lookPassed: true }), { show: true, step: 'filled' });
+  assert.deepEqual(resolveSeededState({ ...seededLive, completed: true, askPassed: true }), { show: true, step: 'lookalike' });
+  assert.deepEqual(resolveSeededState({ ...seededLive, completed: true, askPassed: true, placedOwn: true }), { show: false, retire: 'placed' });
   // A card of their own before any fill does not skip the fill.
   assert.deepEqual(resolveSeededState({ ...seededLive, placedOwn: true }), { show: true, step: 'complete' });
-  // The search step is retired.
-  for (const x of [seededLive, { ...seededLive, completed: true }, { ...seededLive, completed: true, placedOwn: true }]) assert.notEqual((resolveSeededState(x) as { step?: string }).step, 'search');
 });
 
 test('seeded: the same endings as the first-pocket walkthrough', () => {
@@ -145,8 +145,8 @@ test('seeded: the same endings as the first-pocket walkthrough', () => {
 test('seeded copy: three steps, numbered, short, no em-dashes, never PRO or FREE, a fill button on step one', () => {
   assert.equal(SEEDED_TOTAL, 3);
   assert.equal(SEEDED_COPY.complete.index, 1);
-  assert.equal(SEEDED_COPY.lookalike.index, 2);
-  assert.equal(SEEDED_COPY.filled.index, 3);
+  assert.equal(SEEDED_COPY.filled.index, 2);
+  assert.equal(SEEDED_COPY.lookalike.index, 3);
   for (const c of [SEEDED_COPY.complete, SEEDED_COPY.lookalike, SEEDED_COPY.filled]) {
     assert.equal(c.total, SEEDED_TOTAL);
     // Owner, 2026-12-30: no "free", no counts, no PRO in the guide.

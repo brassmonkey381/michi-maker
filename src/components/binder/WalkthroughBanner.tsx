@@ -76,7 +76,7 @@ export function WalkthroughBanner({
           another button (the HTML rule React enforces with a console warning), so the pressable
           part is the pill, the title and the sentence, and the dismiss stays a sibling. */}
       <View style={styles.card}>
-        <View style={styles.head}>
+        <View style={[styles.head, later ? styles.headLater : styles.headClose]}>
           <Pressable
             style={({ pressed }) => [styles.pressArea, onPress && pressed && styles.pressed]}
             onPress={onPress}
@@ -106,7 +106,7 @@ export function WalkthroughBanner({
             accessibilityRole="button"
             accessibilityLabel={later ? 'Later' : 'Skip this walkthrough'}
             testID="walkthrough-dismiss"
-            style={({ pressed }) => [later ? styles.later : styles.close, !later && MODAL_SHELL && styles.v2Close, pressed && styles.pressed]}>
+            style={({ pressed }) => [styles.dismissAt, later ? styles.later : styles.close, !later && MODAL_SHELL && styles.v2Close, pressed && styles.pressed]}>
             {later ? <Text style={styles.laterText}>Later</Text> : <Text style={styles.closeGlyph}>✕</Text>}
           </Pressable>
         </View>
@@ -149,8 +149,14 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.accentSoft,
     ...Shadows.page,
   },
-  head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  pressArea: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  // CENTRED (owner, 2026-12-30: "these pop-ups should all be center aligned"): the step pill and
+  // title sit in the middle, the dismiss is pinned to the right, and the head is padded on both
+  // sides by the dismiss's width so the middle is the card's middle.
+  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  headClose: { paddingHorizontal: 32 },
+  headLater: { paddingHorizontal: 64 },
+  dismissAt: { position: 'absolute', right: 0, top: 0, bottom: 0, justifyContent: 'center' },
+  pressArea: { flexShrink: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: Spacing.two },
   step: {
     paddingHorizontal: Spacing.two,
     paddingVertical: 2,
@@ -158,10 +164,10 @@ const styles = StyleSheet.create({
     backgroundColor: Palette.accent,
   },
   stepText: { fontSize: FontSize.sm, fontWeight: Weight.bold, color: Palette.accentText, letterSpacing: 0.4 },
-  title: { flex: 1, minWidth: 0, fontSize: FontSize.control, fontWeight: Weight.bold, color: Palette.ink },
+  title: { flexShrink: 1, minWidth: 0, textAlign: 'center', fontSize: FontSize.control, fontWeight: Weight.bold, color: Palette.ink },
   close: { paddingHorizontal: 2 },
   closeGlyph: { fontSize: FontSize.md, color: Palette.ink2, lineHeight: 18 },
-  body: { fontSize: FontSize.body, lineHeight: 20, color: Palette.ink2 },
+  body: { fontSize: FontSize.body, lineHeight: 20, color: Palette.ink2, textAlign: 'center' },
   /** Large on purpose: at a glance the arrow is the whole message. */
   arrow: { fontSize: 26, color: Palette.accent, lineHeight: 26 },
   arrowDown: { marginTop: -2 },
@@ -169,7 +175,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.6 },
   // 44 pt targets and the 13 pt floor (the standing redesign rules).
   action: {
-    alignSelf: 'flex-start',
+    alignSelf: 'center',
     minHeight: 44,
     justifyContent: 'center',
     paddingHorizontal: Spacing.four,

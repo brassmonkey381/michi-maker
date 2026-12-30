@@ -989,8 +989,8 @@ export function BinderScreen({
   const onWalkthroughEnded = useCallback(
     (via: string, last: string | null) => {
       if (!seeded) return;
-      // The payoff card was crossed or an account made on it (owner, 2026-11-06: every seeded
-      // arrival ends at step two, the ad's included); 'placed' is kept for an old session mid-search.
+      // MIC-126: a card of their own on step three ('placed') is the success; 'filled' is kept for
+      // a session that retired on the account ask under the old two-step shape.
       if (via === 'placed' || last === 'filled') setTimeout(() => setDoneOpen(true), 900);
     },
     [seeded],

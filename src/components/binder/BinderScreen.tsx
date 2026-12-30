@@ -248,8 +248,8 @@ function setHeat(v: SharedValue<number>, hot: boolean) {
   v.value = withTiming(hot ? 1 : 0, { duration: 140 });
 }
 
-/** MIC-126 'free-tries-10' (?dev=1): a try is spent without a toast. */
-const QUIET_TRIES = flag('free-tries-10');
+/** MIC-126 'free-tries-v2' (?dev=1): a try is spent without a toast. */
+const QUIET_TRIES = flag('free-tries-v2');
 /** MIC-126 starter guide (?dev=1): Fill this page + Later, account ask, look-alike, wizard opens the fill styles. */
 const GUIDE_V2 = flag('starter-guide-v2');
 
@@ -919,7 +919,7 @@ export function BinderScreen({
   // below reads the taste; every locked handler offers it before it shows the wall.
   // ONE FORMAT FOR EVERY ASK (owner, 2026-10-30: "one centralized toast format"): a taste toast
   // is the limit card, the same card as a cap hit, with the tier's button out (limitCta).
-  // UNDER ?dev=1 A TRY IS SPENT QUIETLY (MIC-126 'free-tries-10', owner 2026-12-30: no "FREE", no
+  // UNDER ?dev=1 A TRY IS SPENT QUIETLY (MIC-126 'free-tries-v2', owner 2026-12-30: no "FREE", no
   // "N uses remaining", no "PRO feature" before the limit: "let people discover the limits as they
   // reach the paywall or CTA"). The wall below each lock is still where the ask is made.
   const showTasteToast = (f: TasteFeature) => {

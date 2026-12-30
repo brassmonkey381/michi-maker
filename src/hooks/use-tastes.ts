@@ -24,8 +24,8 @@ import { hydrateTastes, readTastes, writeTastes } from '@/lib/tasteSeen';
 import { flag } from '@/lib/flags';
 import { useAuth } from '@/store/auth';
 
-/** A free account's per-use cap under ?dev=1 (MIC-126 'free-tries-10'); undefined keeps today's 3. */
-const FREE_USES = flag('free-tries-10') ? FREE_USE_CAP_V2 : undefined;
+/** A free account's per-use cap under ?dev=1 (MIC-126 'free-tries-v2': 5 of each); undefined keeps today's 3. */
+const FREE_USES = flag('free-tries-v2') ? FREE_USE_CAP_V2 : undefined;
 
 const PREF_KEY = 'tastes';
 

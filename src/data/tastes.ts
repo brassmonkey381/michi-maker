@@ -77,12 +77,12 @@ export const TASTE_CAP: Record<'use' | 'visit', Partial<Record<Tier, number>>> =
 };
 
 /**
- * TEN TRIES (MIC-126, owner 2026-12-30: "increase the free tries from 3 to 10"), behind ?dev=1
- * until he makes it live (lib/flags 'free-tries-10'). Per counted feature, like the 3: ten Find
- * similar and ten fills. Guests keep their one. The count lives on the device and the profile
+ * FIVE OF EACH, TEN IN ALL (MIC-126, owner 2026-12-30: "I thought 5 per type, 10 total"), behind
+ * ?dev=1 until he makes it live (lib/flags 'free-tries-v2'). Per counted feature, like the 3: five
+ * Find similar and five fills. Guests keep their one. The count lives on the device and the profile
  * only; nothing on a server caps it at 3.
  */
-export const FREE_USE_CAP_V2 = 10;
+export const FREE_USE_CAP_V2 = 5;
 
 /** The cap for one feature. `freeUses` replaces a free account's per-use cap (the dev flag). */
 function capFor(tier: Tier, feature: TasteFeature, freeUses?: number): number {

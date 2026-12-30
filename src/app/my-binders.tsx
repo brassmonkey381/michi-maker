@@ -87,8 +87,8 @@ import { binderValue, formatUsd, usePriceSummaryWhen } from '@/lib/prices';
 type Visibility = 'all' | 'public' | 'private' | 'puzzles';
 let visibilityPref: Visibility = 'all';
 
-/** MIC-126 'free-tries-10' (?dev=1): a try is spent without a toast. */
-const QUIET_TRIES = flag('free-tries-10');
+/** MIC-126 'free-tries-v2' (?dev=1): a try is spent without a toast. */
+const QUIET_TRIES = flag('free-tries-v2');
 
 export default function MyBindersScreen() {
   const store = useBinders();
@@ -342,7 +342,7 @@ export default function MyBindersScreen() {
     setMenuId(null);
     if (!menuBinder) return;
     // One free taste (store.taste): a free account's first cover goes through, with a word on why;
-    // under ?dev=1 quietly (MIC-126 'free-tries-10': the limit is met at the wall).
+    // under ?dev=1 quietly (MIC-126 'free-tries-v2': the limit is met at the wall).
     const open = store.taste.pass('binderCovers', hasBinderCovers(store.tier), 'my_binders');
     if (open === 'tasted' && !QUIET_TRIES) showLimitToast(tasteToast('binderCovers', store.tier, store.taste.left('binderCovers')));
     if (open) setCoverId(menuBinder.id);

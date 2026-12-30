@@ -67,12 +67,13 @@ describe('tastes', () => {
     assert.equal(guestTasteWall('fillPage'), 'Create a free account to keep using Fill page.');
     assert.ok(GUEST_TASTE_FEATURES.includes('fillPage'), 'a guest gets one fill (owner, 2026-10-30)');
   });
-  it('under the dev flag a free account gets 10 of each counted search; guests and switches are unchanged (MIC-126)', () => {
+  it('under the dev flag a free account gets 5 of each counted search (10 in all); guests and switches are unchanged (MIC-126)', () => {
     let r = EMPTY_TASTES;
     for (let k = 0; k < 3; k += 1) r = takeTaste(r, 'findSimilar', T(k));
     assert.equal(tastesLeft('free', r, 'findSimilar'), 0, 'live: 3');
-    assert.equal(tastesLeft('free', r, 'findSimilar', FREE_USE_CAP_V2), 7, 'dev: 10');
-    assert.equal(tastesLeft('free', r, 'fillPage', FREE_USE_CAP_V2), 10, 'each type counts on its own');
+    assert.equal(tastesLeft('free', r, 'findSimilar', FREE_USE_CAP_V2), 2, 'dev: 5');
+    assert.equal(tastesLeft('free', r, 'fillPage', FREE_USE_CAP_V2), 5, 'each type counts on its own');
+    assert.equal(FREE_USE_CAP_V2, 5, 'owner: 5 per type, 10 total');
     assert.equal(tastesLeft('guest', EMPTY_TASTES, 'findSimilar', FREE_USE_CAP_V2), 1, 'guest keeps one');
     assert.equal(tastesLeft('free', EMPTY_TASTES, 'artViews', FREE_USE_CAP_V2), 1, 'a switch keeps one visit');
   });

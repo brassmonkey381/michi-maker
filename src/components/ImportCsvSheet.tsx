@@ -14,7 +14,9 @@ import { LogoLoader } from '@/components/brand/LogoLoader';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { FontSize, Palette, Radii, Radius, Spacing, Weight } from '@/constants/theme';
-import { CSV_ROLE_INFO, CSV_ROLES, analyzeCsv, csvShape, type CsvOverrides, type CsvRole, importAsPortfolio, parseCsv } from '@/data/csvImport';
+import { CSV_ROLE_INFO, CSV_ROLES, analyzeCsv, CsvImportError, csvShape, detectCsvFormat, type CsvOverrides, type CsvRole, importAsPortfolio, parseCsv } from '@/data/csvImport';
+import { classifySaveError } from '@/lib/saveErrorTracking';
+import { scrubMessage } from '@/lib/glitchShape';
 import { useCatalog } from '@/hooks/use-catalog';
 import { useTheme } from '@/hooks/use-theme';
 import { track } from '@/lib/analytics';
@@ -62,6 +64,16 @@ export function ImportCsvSheet({
   // new paste has its own columns.
   const [overrides, setOverrides] = useState<CsvOverrides>({});
   const [guideOpen, setGuideOpen] = useState(false);
+
+  // MIC-128: THE FUNNEL. Opened, file chosen, Import pressed, then csv.import or csv.import_failed, so a drop-off
+  // shows where it happened. One csv.sheet_opened per opening.
+  const fileFacts = useRef<{ bytes: number; type: string; ext: string } | null>(null);
+  useEffect(() => {
+    if (!visible) return;
+    fileFacts.current = null;
+    track('csv.sheet_opened', { demo: !!isDemoImport, guest_gated: !!guestGated });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
 
   // Seed the fields once each time the sheet opens with an initial CSV (the "Try it out!" flow
   // passes the bundled example). Cleared on close so the next open re-seeds.
@@ -114,7 +126,7 @@ export function ImportCsvSheet({
   useEffect(() => {
     if (!analysis || isDemoImport || text === initialCsv) return;
     const shape = csvShape(rows, analysis, text.length, overrides);
-    const t = setTimeout(() => track('csv.analyzed', { ...shape, source: source.current }), 1500);
+    const t = setTimeout(() => track('csv.analyzed', { ...shape, format: detectCsvFormat(rows), first_bad_row: analysis.unmatched[0]?.line ?? null, source: source.current }), 1500);
     return () => clearTimeout(t);
   }, [analysis, rows, text, initialCsv, isDemoImport, overrides]);
 
@@ -133,14 +145,18 @@ export function ImportCsvSheet({
         .text()
         .then((t) => {
           source.current = 'file';
+          const facts = { bytes: file.size, type: (file.type || 'none').slice(0, 40), ext: (/\.([a-z0-9]{1,8})$/i.exec(file.name)?.[1] ?? 'none').toLowerCase() };
+          fileFacts.current = facts;
+          const parsed = parseCsv(t);
+          track('csv.file_chosen', { ...facts, rows: parsed.length, cols: parsed[0]?.length ?? 0, format: detectCsvFormat(parsed) });
           setOverrides({});
           setText(t);
           if (!name.trim()) setName(file.name.replace(/\.[^.]+$/, ''));
           setError(null);
         })
-        .catch(() => {
+        .catch((e: unknown) => {
           setError('Could not read that file. Try pasting its contents instead.');
-          track('csv.import_failed', { reason: 'unreadable_file' });
+          track('csv.import_failed', { reason: 'unreadable_file', step: 'read_file', bytes: file.size, type: (file.type || 'none').slice(0, 40), message: scrubMessage(e) });
         });
     };
     input.click();
@@ -150,19 +166,40 @@ export function ImportCsvSheet({
     if (!analysis || analysis.matches.length === 0 || busy) return;
     setBusy(true);
     setError(null);
+    const format = detectCsvFormat(rows);
+    track('csv.import_started', { demo: !!isDemoImport, cards: analysis.matches.length, copies: analysis.totalCopies, format, source: source.current });
     try {
       const portfolioName = name.trim() || `CSV import (${analysis.matches.length} cards)`;
       await importAsPortfolio(portfolioName, analysis.matches);
       // A real import completed. The demo flow reports demo.csv_import at its trigger instead,
       // so it doesn't double-count here.
-      if (!isDemoImport) track('csv.import', { cards: analysis.matches.length, ...csvShape(rows, analysis, text.length, overrides), source: source.current });
+      if (!isDemoImport) track('csv.import', { cards: analysis.matches.length, ...csvShape(rows, analysis, text.length, overrides), format, source: source.current, ...(fileFacts.current ? { file: fileFacts.current } : {}) });
+      else track('demo.csv_imported', { cards: analysis.matches.length, copies: analysis.totalCopies });
       onImported(portfolioName, analysis.matches.length, analysis.totalCopies);
       setText('');
       setName('');
       onClose();
     } catch (e) {
       setError((e as Error).message);
-      track('csv.import_failed', { reason: 'parse' });
+      // MIC-128: this was reported as reason "parse" for every failure, but the rows are parsed long before Import:
+      // what fails here is the save. Say which step, which class of error, its code and its scrubbed text, and the
+      // shape of what was brought (counts and header names, never cell values: csvShape).
+      const ie = e instanceof CsvImportError ? e : null;
+      const { error_class, code } = classifySaveError(ie ? { code: ie.code, message: ie.serverMessage } : e, typeof navigator !== 'undefined' ? navigator.onLine : null);
+      track('csv.import_failed', {
+        reason: ie?.cap ? 'cap' : 'save',
+        step: ie?.step ?? 'unknown',
+        cap: ie?.cap ?? null,
+        error_class,
+        code: code ?? ie?.code ?? null,
+        message: scrubMessage(ie?.serverMessage ?? e),
+        demo: !!isDemoImport,
+        format,
+        first_bad_row: analysis.unmatched[0]?.line ?? null,
+        ...csvShape(rows, analysis, text.length, overrides),
+        source: source.current,
+        ...(fileFacts.current ? { file: fileFacts.current } : {}),
+      });
     } finally {
       setBusy(false);
     }

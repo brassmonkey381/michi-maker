@@ -4,8 +4,30 @@
  * No imports, so `node --test` can load it; the catalog-matching half is csvImport.ts.
  */
 
-/** RFC4180-ish CSV parse: quoted fields, escaped quotes, CR/LF. Returns rows of cells. */
+/**
+ * The separator a paste or file uses, read from its first line outside quotes (MIC-128). A copy
+ * out of Google Sheets or Excel arrives as TABS, and a European Excel export uses SEMICOLONS; both
+ * used to land as one column. A comma wins whenever the first line has one.
+ */
+export function detectDelimiter(text: string): ',' | '\t' | ';' {
+  let quoted = false;
+  const seen = { ',': 0, '\t': 0, ';': 0 };
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch === '"') quoted = !quoted;
+    else if (!quoted && (ch === '\n' || ch === '\r')) break;
+    else if (!quoted && (ch === ',' || ch === '\t' || ch === ';')) seen[ch] += 1;
+  }
+  if (seen[','] > 0) return ',';
+  if (seen['\t'] > 0) return '\t';
+  if (seen[';'] > 0) return ';';
+  return ',';
+}
+
+/** RFC4180-ish CSV parse: quoted fields, escaped quotes, CR/LF. Returns rows of cells. Commas,
+ *  tabs or semicolons, whichever the first line uses (detectDelimiter). */
 export function parseCsv(text: string): string[][] {
+  const sep = detectDelimiter(text);
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -25,7 +47,7 @@ export function parseCsv(text: string): string[][] {
       }
     } else if (ch === '"') {
       quoted = true;
-    } else if (ch === ',') {
+    } else if (ch === sep) {
       row.push(cell);
       cell = '';
     } else if (ch === '\n' || ch === '\r') {
@@ -148,7 +170,10 @@ export function detectColumns(firstRow: string[], overrides?: CsvOverrides): Csv
     : {
         id: findCol(header, [/product.?id/, /tcgplayer/, /^id$/]),
         qty: findCol(header, [/^(qty|quantity|count|total.?quantity)$/]),
-        name: findCol(header, [/^simple.?name$/, /^(card.?)?name$/, /name/]),
+        // The last resort is any header with "name" in it, but never one naming something other
+        // than the card: Collectr's export starts with "Portfolio Name", which every row then
+        // read as its card name (MIC-128).
+        name: findCol(header, [/^simple.?name$/, /^(card.?|product.?)?name$/, /^(?!.*(portfolio|collection|folder|binder|list|set|artist|owner|user|file)).*name/]),
         set: findCol(header, [/^set(\s?name)?$/, /product.?line/]),
         number: findCol(header, [/(card.?)?number/]),
         headerless,
@@ -312,3 +337,21 @@ export function trimCsvToCards(csv: string, maxCards: number): { csv: string; ca
 export const FREE_COLLECTION_CARDS = 150;
 /** The free example: one page of 9 pockets short of the cap. */
 export const FREE_EXAMPLE_CARDS = FREE_COLLECTION_CARDS - 9;
+
+/**
+ * Which app an export looks like it came from, by its header (MIC-128), so a failed import says
+ * what the person brought. A guess from column names only; 'other' when nothing fits.
+ */
+export type CsvFormat = 'tcgplayer' | 'collectr' | 'pricecharting' | 'headerless' | 'list' | 'other' | 'empty';
+export function detectCsvFormat(rows: string[][]): CsvFormat {
+  if (rows.length === 0) return 'empty';
+  const first = rows[0];
+  if (looksHeaderless(first)) return 'headerless';
+  const h = first.map((c) => c.trim().toLowerCase());
+  const has = (re: RegExp) => h.some((c) => re.test(c));
+  if (has(/^product.?id$/) && (has(/^simple.?name$/) || has(/^sku$/) || has(/^printing$/))) return 'tcgplayer';
+  if (has(/^portfolio.?name$/) || (has(/^product.?name$/) && has(/^(variance|grade|card.?condition)$/))) return 'collectr';
+  if (has(/^(loose|cib|new).?price$/) || has(/^console.?name$/)) return 'pricecharting';
+  if (first.length === 1) return 'list';
+  return 'other';
+}

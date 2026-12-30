@@ -138,3 +138,36 @@ test('a plan limit reads as one; anything else is not a cap', () => {
   assert.match(capMessage('collections', 1, 5)!, /holds 1 collection,/);
   assert.equal(capMessage(null, null, 5), null);
 });
+
+// ---- MIC-128: separators, Collectr, formats ----
+import { detectCsvFormat, detectDelimiter } from './csvShape.ts';
+
+test('a paste from a spreadsheet (tabs) or a European export (semicolons) reads as columns', () => {
+  assert.equal(detectDelimiter('Quantity\tName\tSet\n1\tPikachu\tBase'), '\t');
+  assert.deepEqual(parseCsv('Quantity\tName\n2\tPikachu')[1], ['2', 'Pikachu']);
+  assert.deepEqual(parseCsv('Quantity;Name\n2;Pikachu')[1], ['2', 'Pikachu']);
+  assert.equal(detectDelimiter('"a;b",c\n'), ',');
+  assert.deepEqual(parseCsv('a,"b;c"\n'), [['a', 'b;c']]);
+});
+
+test('a Collectr export reads the card from Product Name, not Portfolio Name', () => {
+  const header = parseCsv('Portfolio Name,Category,Set,Product Name,Card Number,Rarity,Variance,Grade,Card Condition,Average Cost Paid,Quantity')[0];
+  const c = detectColumns(header);
+  assert.equal(c.name, 3);
+  assert.equal(c.set, 2);
+  assert.equal(c.number, 4);
+  assert.equal(c.qty, 10);
+  assert.equal(detectCsvFormat([header]), 'collectr');
+});
+
+test('the name fallback never takes a set, binder or artist name', () => {
+  assert.equal(detectColumns(['Set Name', 'Artist Name', 'Pokemon Name', 'No.']).name, 2);
+  assert.equal(detectColumns(['Binder Name', 'Qty']).name, -1);
+});
+
+test('formats are told apart by header', () => {
+  assert.equal(detectCsvFormat(parseCsv('Quantity,Name,Simple Name,Set,Card Number,Set Code,Printing,Condition,Language,Rarity,Product ID,SKU')), 'tcgplayer');
+  assert.equal(detectCsvFormat(parseCsv('123,2\n456,1')), 'headerless');
+  assert.equal(detectCsvFormat(parseCsv('Pikachu\nRaichu')), 'list');
+  assert.equal(detectCsvFormat([]), 'empty');
+});

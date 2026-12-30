@@ -24,6 +24,7 @@ import { DEV_MODE } from '@/lib/devMode';
 import { redditFirstCardPlaced, redditSignUp } from '@/lib/redditPixel';
 import { markCardPlaced } from './cardPlaced';
 import { classifySendError } from '@/lib/saveErrorTracking';
+import { browserOf, osOf } from '@/lib/glitchShape';
 
 /** This app always reports as 'michi' (tcgscan-app shares the same tables under 'tcgscan'). */
 const APP = 'michi' as const;
@@ -505,6 +506,9 @@ async function ensureSession(): Promise<string | null> {
               // carried a width, so phone versus desk was known for the sessions that saw it alone.
               viewport_w: Math.round(Dimensions.get('window').width),
               viewport_h: Math.round(Dimensions.get('window').height),
+              // MIC-128: the browser and OS families, so a "glitching" report can be matched to a browser without
+              // asking. Families and major versions only, never the user agent string (glitchShape.ts).
+              ...browserFacts(),
               ...(landingCampaign?.params ?? {}),
               ...(landingCampaign?.referrer ? { referrer: landingCampaign.referrer } : {}),
               ...hopOrigin(),
@@ -522,6 +526,17 @@ async function ensureSession(): Promise<string | null> {
     }
   })();
   return starting;
+}
+
+/** Web: the browser and OS families for session.start. Empty off web and on any failure. */
+function browserFacts(): { browser?: string; os?: string } {
+  try {
+    if (Platform.OS !== 'web' || typeof navigator === 'undefined') return {};
+    const ua = navigator.userAgent ?? '';
+    return { browser: browserOf(ua), os: osOf(ua, navigator.maxTouchPoints ?? 0) };
+  } catch {
+    return {};
+  }
 }
 
 /** Best-effort, throttled `last_seen_at` bump so a session's tail reflects real activity. */

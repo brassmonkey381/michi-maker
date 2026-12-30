@@ -20,8 +20,8 @@ import { getPriceSummary, type PriceSummary } from '@/lib/prices';
 
 // The parser, the column detection and the shape record have no dependencies and live in
 // csvShape.ts so they can be unit-tested; re-exported here so callers keep one import.
-export { CSV_ROLE_INFO, CSV_ROLES, csvShape, detectColumns, parseCsv, roleOfColumn } from '@/data/csvShape';
-export type { CsvColumns, CsvOverrides, CsvRole, ImportAnalysis, ImportMatch, UnmatchedKind } from '@/data/csvShape';
+export { CSV_ROLE_INFO, CSV_ROLES, csvShape, detectColumns, detectCsvFormat, parseCsv, roleOfColumn } from '@/data/csvShape';
+export type { CsvColumns, CsvFormat, CsvOverrides, CsvRole, ImportAnalysis, ImportMatch, UnmatchedKind } from '@/data/csvShape';
 
 /**
  * Resolve parsed CSV rows against the catalog. `overrides` are the column roles a person assigned

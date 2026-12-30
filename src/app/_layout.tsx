@@ -27,6 +27,7 @@ import '@/lib/devMode';
 import { DevBadge } from '@/components/nav/DevBadge';
 import { redeemHandoffHashFromLocation } from '@/data/handoff';
 import { trackLandingCta, type LandingCta } from '@/lib/analytics';
+import { installGlitchTracking } from '@/lib/glitchTracking';
 import { consumeLandingCtaArrival, markAppCookie, shouldShowLanding } from '@/lib/landing';
 import { AuthProvider } from '@/store/auth';
 import { BinderProvider } from '@/store/binders';
@@ -42,6 +43,8 @@ export default function TabLayout() {
     document.addEventListener('dragstart', prevent);
     // Reddit Pixel base load + PageVisit (a no-op without EXPO_PUBLIC_REDDIT_PIXEL_ID).
     initRedditPixel();
+    // MIC-128: uncaught errors and failed requests, with the screen they happened on.
+    installGlitchTracking();
     return () => document.removeEventListener('dragstart', prevent);
   }, []);
 

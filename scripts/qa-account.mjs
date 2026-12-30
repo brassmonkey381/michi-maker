@@ -176,7 +176,7 @@ begin
   with c as (
     select b.id,
            (select count(*) from public.binder_pages p where p.binder_id = b.id) as pages,
-           (select count(*) from public.binder_slots s where s.binder_id = b.id and (s.slot_type = 'artwork' or s.image_url is not null))
+           (select count(*) from public.binder_slots s join public.binder_pages p on p.id = s.page_id where p.binder_id = b.id and (s.slot_type = 'artwork' or s.image_url is not null))
          + (select count(*) from public.binder_pages p where p.binder_id = b.id and p.mat is not null) as art
       from public.binders b where b.owner_id = house and b.is_public and b.removed_at is null)
   select array[big.id, art.id, small.id] into picks
@@ -208,8 +208,9 @@ begin
       np := gen_random_uuid();
       execute format('insert into public.binder_pages (id, binder_id, %s) select $1, $2, %s from public.binder_pages where id = $3', pcols, pcols)
         using np, nb, pg.id;
-      execute format('insert into public.binder_slots (binder_id, page_id, %s) select $1, $2, %s from public.binder_slots where page_id = $3', scols, scols)
-        using nb, np, pg.id;
+      -- A pocket on a page has no binder_id; only a tray card has one (binder_slots_page_or_tray).
+      execute format('insert into public.binder_slots (page_id, %s) select $1, %s from public.binder_slots where page_id = $2', scols, scols)
+        using np, pg.id;
     end loop;
     execute format('insert into public.binder_slots (binder_id, page_id, %s) select $1, null, %s from public.binder_slots where binder_id = $2 and page_id is null', scols, scols)
       using nb, src;
@@ -221,12 +222,14 @@ begin
     select 'lot-' || gen_random_uuid(), col, uid, x.card_id, 'Normal', 'NM', 1,
            born + make_interval(days => x.n::int), born + make_interval(days => x.n::int)
       from (select card_id, row_number() over (order by card_id) as n
-              from (select distinct s.card_id from public.binder_slots s join public.binders b on b.id = s.binder_id
+              from (select distinct s.card_id from public.binder_slots s left join public.binder_pages p on p.id = s.page_id
+                     join public.binders b on b.id = coalesce(s.binder_id, p.binder_id)
                      where b.owner_id = uid and s.card_id is not null) d limit 24) x;
   insert into public.entry_trades (user_id, entry_id, quantity)
     select uid, e.id, 1 from public.portfolio_entries e where e.user_id = uid order by e.added_at desc limit 3;
   insert into public.card_wants (user_id, card_id, quantity)
-    select uid, w.card_id, 1 from (select distinct s.card_id from public.binder_slots s join public.binders b on b.id = s.binder_id
+    select uid, w.card_id, 1 from (select distinct s.card_id from public.binder_slots s left join public.binder_pages p on p.id = s.page_id
+                                    join public.binders b on b.id = coalesce(s.binder_id, p.binder_id)
                                     where b.owner_id = house and s.card_id is not null
                                       and s.card_id not in (select card_id from public.portfolio_entries where user_id = uid)
                                     order by s.card_id desc limit 8) w;
@@ -240,7 +243,7 @@ end
 $seed$;`);
   const [r] = await sql(`select p.username,
       (select json_agg(json_build_object('title', b.title, 'pages', (select count(*) from public.binder_pages x where x.binder_id = b.id),
-              'pockets', (select count(*) from public.binder_slots x where x.binder_id = b.id), 'outside_cap', b.cap_exempt) order by b.created_at)
+              'pockets', (select count(*) from public.binder_slots x left join public.binder_pages y on y.id = x.page_id where coalesce(x.binder_id, y.binder_id) = b.id), 'outside_cap', b.cap_exempt) order by b.created_at)
          from public.binders b where b.owner_id = p.id) as binders,
       (select count(*) from public.portfolio_entries e where e.user_id = p.id)::int as collection,
       (select count(*) from public.entry_trades t where t.user_id = p.id)::int as trades,
@@ -254,7 +257,8 @@ $seed$;`);
 async function established(args, acct) {
   if (!args.includes('--established')) return true;
   try { await seedEstablished(acct.id); return true; } catch (e) {
-    console.log(`FAILED: seeding a returning user (${String(e.message).slice(0, 300)}). The account ${acct.id} exists; cleanup --id ${acct.id} removes it. Exit 1.`);
+    console.log(`FAILED: seeding a returning user (${String(e.message).slice(0, 300)}). Removing the account(s) this call made:`);
+    await cleanup(['--id', acct.id]); // a pair partner comes along (same qa_pair)
     process.exitCode = 1;
     return false;
   }

@@ -4,7 +4,10 @@
  * synthetic accounts created and then cleaned up in the same session. this is the best way to walk
  * through the FTUE realistically").
  *
- *   node scripts/qa-account.mjs create [--masked]
+ *   node scripts/qa-account.mjs create [--pair] [--masked]
+ *       --pair makes TWO accounts in one call (two ids, two links), tied by app_metadata.qa_pair, so
+ *       anything aimed at a person (likes, follows, shares, referrals) is tested QA-to-QA. Cleaning
+ *       either one cleans both.
  *       One fresh account, left exactly as a new sign-up leaves it: no onboarding flags, no data,
  *       the free plan, no username. Prints ONLY its id and a one-time sign-in link for the live
  *       site (the app's own #th= hand-off, redeemed by the root layout; the link is single use and
@@ -82,14 +85,15 @@ const lit = (s) => `'${String(s).replace(/'/g, "''")}'`;
 const MARKED = `u.email ~ '^qa-sweep-[0-9]+-[a-z0-9]+@qa-sweep\\.invalid$' and coalesce((u.raw_app_meta_data->>'qa_sweep')::boolean, false)`;
 
 // ---------------------------------------------------------------------------------------------
-async function create(args = []) {
+async function createOne(args, pair) {
   const email = `qa-sweep-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@qa-sweep.invalid`;
   // No password, confirmed (as an email-code sign-up leaves it), the QA mark in app_metadata.
-  const made = await admin('/auth/v1/admin/users', { method: 'POST', body: { email, email_confirm: true, app_metadata: { qa_sweep: true } } });
+  const meta = pair ? { qa_sweep: true, qa_pair: pair } : { qa_sweep: true };
+  const made = await admin('/auth/v1/admin/users', { method: 'POST', body: { email, email_confirm: true, app_metadata: meta } });
   if (!made.ok || !made.json?.id) {
     console.log(`FAILED: create account (${made.status}). Exit 1.`);
     process.exitCode = 1;
-    return;
+    return null;
   }
   const id = made.json.id;
   // THE REDDIT GUARD. reddit-capi posts a SignUp to Reddit only when its insert into
@@ -104,12 +108,28 @@ async function create(args = []) {
   if (!link.ok || !hash) {
     console.log(`FAILED: sign-in link (${link.status}). The account ${id} exists; run cleanup --id ${id}. Exit 1.`);
     process.exitCode = 1;
-    return;
+    return null;
   }
-  console.log(`id   ${id}`);
   // --masked: for logs and dry runs, the link's shape without its single-use secret.
   const th = args.includes('--masked') ? `${'•'.repeat(8)}(masked)` : encodeURIComponent(hash);
-  console.log(`link ${SITE}/?utm_source=qa-sweep&utm_medium=qa#th=${th}`);
+  return { id, link: `${SITE}/?utm_source=qa-sweep&utm_medium=qa#th=${th}` };
+}
+
+async function create(args = []) {
+  if (!args.includes('--pair')) {
+    const a = await createOne(args, null);
+    if (a) { console.log(`id   ${a.id}`); console.log(`link ${a.link}`); }
+    return;
+  }
+  const pair = `pair-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const a = await createOne(args, pair);
+  if (!a) return;
+  const b = await createOne(args, pair);
+  if (!b) { console.log(`  (the first account ${a.id} exists; cleanup --id ${a.id} removes it)`); return; }
+  console.log(`id   ${a.id}`);
+  console.log(`link ${a.link}`);
+  console.log(`id   ${b.id}`);
+  console.log(`link ${b.link}`);
 }
 
 /** Every column that references auth.users(id), found from the catalogue so a new table is never missed. */
@@ -120,12 +140,41 @@ async function userRefs() {
                where c.contype = 'f' and c.confrelid = 'auth.users'::regclass
                order by 1, 2;`);
 }
+/**
+ * ROWS THAT OUTLIVE THE ACCOUNT. These point at a user without a cascading foreign key (SET NULL or
+ * no FK at all), so `delete from auth.users` would leave them: a report stays open in /studio, a
+ * survey answer keeps its text. Deleted by id BEFORE the account (after it, reporter_id is null).
+ * Tables are checked for existence, so a table that is not on this project is skipped, not an error.
+ */
+const SOFT = [
+  { tbl: 'public.content_reports', where: (id) => `reporter_id = ${lit(id)} or subject_owner_id = ${lit(id)} or profile_id = ${lit(id)} or binder_id in (select b.id from public.binders b where b.owner_id = ${lit(id)})` },
+  { tbl: 'public.feedback_responses', where: (id) => `user_id = ${lit(id)}` },
+  { tbl: 'public.scan_feedback', where: (id) => `owner_id = ${lit(id)}` },
+  { tbl: 'public.scan_captures', where: (id) => `owner_id = ${lit(id)}` },
+  { tbl: 'public.scan_sessions', where: (id) => `owner_id = ${lit(id)}` },
+  { tbl: 'public.entry_placement_history', where: (id) => `user_id = ${lit(id)}` },
+];
+let softPresent = null;
+async function softTables() {
+  if (softPresent) return softPresent;
+  const cols = await sql(`select table_schema || '.' || table_name as tbl, column_name as col from information_schema.columns
+                           where (table_schema || '.' || table_name) in (${SOFT.map((t) => lit(t.tbl)).join(',')});`);
+  const has = (t, c) => cols.some((r) => r.tbl === t && r.col === c);
+  // content_reports.profile_id came later than the table: drop that clause when the column is absent.
+  softPresent = SOFT.filter((t) => cols.some((r) => r.tbl === t.tbl)).map((t) =>
+    t.tbl === 'public.content_reports' && !has(t.tbl, 'profile_id')
+      ? { ...t, where: (id) => t.where(id).replace(` or profile_id = ${lit(id)}`, '') }
+      : t);
+  return softPresent;
+}
+
 async function countsFor(id, refs) {
   const parts = refs.map((r) => `select ${lit(`${r.tbl}.${r.col}`)} as what, count(*)::int as n from ${r.tbl} where ${r.col} = ${lit(id)}`);
   parts.push(`select 'binder_pages' as what, count(*)::int as n from public.binder_pages p join public.binders b on b.id = p.binder_id where b.owner_id = ${lit(id)}`);
   parts.push(`select 'binder_slots' as what, count(*)::int as n from public.binder_slots s join public.binder_pages p on p.id = s.page_id join public.binders b on b.id = p.binder_id where b.owner_id = ${lit(id)}`);
   parts.push(`select 'storage.objects' as what, count(*)::int as n from storage.objects o where o.owner = ${lit(id)} or o.owner_id = ${lit(id)} or o.name like ${lit(`${id}/%`)}`);
   parts.push(`select 'auth.users' as what, count(*)::int as n from auth.users where id = ${lit(id)}`);
+  for (const t of await softTables()) parts.push(`select ${lit(`${t.tbl} (no cascade)`)} as what, count(*)::int as n from ${t.tbl} where ${t.where(id)}`);
   const rows = await sql(parts.join('\nunion all\n') + ';');
   return rows.filter((r) => r.n > 0);
 }
@@ -151,6 +200,8 @@ async function cleanupOne(id, refs) {
     const res = await admin(`/storage/v1/object/${bucket}`, { method: 'DELETE', body: { prefixes: names } });
     if (!res.ok) console.log(`  storage ${bucket}: FAILED ${res.status}`);
   }
+  // Rows that would outlive it (SOFT, above), first, while their ids still point at it.
+  for (const t of await softTables()) await sql(`delete from ${t.tbl} where ${t.where(id)};`);
   // The account: cascades through every table above (the GoTrue admin delete has failed silently
   // before; scripts/_purge-test-accounts.mjs explains why SQL is used).
   await sql(`delete from auth.users u where u.id = ${lit(id)} and ${MARKED};`);
@@ -166,9 +217,13 @@ async function cleanup(args) {
   const j = args.indexOf('--all-older-than');
   let ids = [];
   if (i >= 0) {
-    const id = args[i + 1] ?? '';
-    if (!UUID_RE.test(id)) { console.log('FAILED: --id needs an account uuid. Exit 2.'); process.exitCode = 2; return; }
-    ids = [id];
+    // --id a,b or --id a --id b; a pair partner (same app_metadata.qa_pair) comes along.
+    const given = args.flatMap((x, k) => (args[k - 1] === '--id' ? x.split(',') : [])).map((x) => x.trim()).filter(Boolean);
+    if (!given.length || !given.every((x) => UUID_RE.test(x))) { console.log('FAILED: --id needs account uuids. Exit 2.'); process.exitCode = 2; return; }
+    const partners = await sql(`select distinct p.id from auth.users u join auth.users p
+                                  on p.raw_app_meta_data->>'qa_pair' = u.raw_app_meta_data->>'qa_pair'
+                                 where u.id in (${given.map(lit).join(',')}) and u.raw_app_meta_data ? 'qa_pair';`);
+    ids = [...new Set([...given, ...partners.map((r) => r.id)])];
   } else if (j >= 0) {
     const m = /^(\d+)(m|h|d)$/.exec(args[j + 1] ?? '');
     if (!m) { console.log('FAILED: --all-older-than needs e.g. 30m, 2h or 1d. Exit 2.'); process.exitCode = 2; return; }
@@ -193,11 +248,11 @@ async function cleanup(args) {
 }
 
 async function list() {
-  const rows = await sql(`select u.id, u.created_at, u.last_sign_in_at,
+  const rows = await sql(`select u.id, u.created_at, u.last_sign_in_at, u.raw_app_meta_data->>'qa_pair' as pair,
                                  (select count(*)::int from public.binders b where b.owner_id = u.id) as binders
                             from auth.users u where ${MARKED} order by u.created_at;`);
   console.log(`QA accounts still present: ${rows.length}`);
-  for (const r of rows) console.log(`  ${r.id}  created ${r.created_at}  last sign-in ${r.last_sign_in_at ?? '-'}  binders ${r.binders}`);
+  for (const r of rows) console.log(`  ${r.id}  created ${r.created_at}  last sign-in ${r.last_sign_in_at ?? '-'}  binders ${r.binders}${r.pair ? `  ${r.pair}` : ''}`);
 }
 
 async function guests(args) {
@@ -234,7 +289,7 @@ try {
   else if (cmd === 'cleanup') await cleanup(rest);
   else if (cmd === 'list') await list();
   else if (cmd === 'guests') await guests(rest);
-  else { console.log('usage: qa-account.mjs create | cleanup --id <uuid> | cleanup --all-older-than 2h | list | guests [--delete-sweep]'); process.exitCode = 2; }
+  else { console.log('usage: qa-account.mjs create [--pair] [--masked] | cleanup --id <uuid>[,<uuid>] | cleanup --all-older-than 2h | list | guests [--delete-sweep]'); process.exitCode = 2; }
 } catch (e) {
   console.log(`FAILED: ${String(e.message ?? e).slice(0, 200)}. Exit 1.`);
   process.exitCode = 1;

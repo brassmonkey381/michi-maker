@@ -18,8 +18,8 @@
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { fetchSetCards, getApiKey, getApiUrl, type CatalogCard } from 'tcgscan-browse';
+import { ActivityIndicator, Animated, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { fetchSetCards, getApiKey, getApiUrl, type CardAction, type CatalogCard } from 'tcgscan-browse';
 
 import { AuthSheet } from '@/components/auth/AuthSheet';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
@@ -242,6 +242,29 @@ function NewBinderWizard() {
   // What the binder will hold: the picks, or the search, newest first as the server gives them.
   // A search box wiped below two letters shows nothing, whatever the last answer was.
   const found = kind === 'set' || query.trim().length >= 2 ? cards : [];
+  // MIC-130 (owner 2026-12-30): in the three-cards step a card is PICKED, not added to a binder;
+  // Create binder adds all three at the end. One toggle behind the tile pill, the card sheet and the
+  // queue, so all three say the same thing.
+  const isPicked = (c: CatalogCard) => picked.some((x) => x.id === c.id);
+  const togglePick = (c: CatalogCard): boolean => {
+    if (isPicked(c)) {
+      setPicked((p) => p.filter((x) => x.id !== c.id));
+      return true;
+    }
+    if (picked.length >= 3) {
+      showToast('You have picked 3. Remove one above to pick this one.');
+      return false;
+    }
+    setPicked((p) => (p.some((x) => x.id === c.id) || p.length >= 3 ? p : [...p, c]));
+    return true;
+  };
+  const pickAction: CardAction = {
+    key: 'wizard-pick',
+    kind: 'primary',
+    label: (c) => (isPicked(c) ? 'Remove from my picks' : 'Pick this card'),
+    onPress: (c) => togglePick(c),
+  };
+  const desktopPicks = width >= Breakpoints.phone;
   const chosen = kind === 'three' ? picked : found;
   const pageCap = store.limits.pagesPerBinder;
   const cardCap = pageCap * 9;
@@ -377,19 +400,24 @@ function NewBinderWizard() {
               {/* MIC-053 (owner 2026-11-17: the header ate the grid on a phone): one line, the title
                   with the picks beside it, so the card grid starts high. */}
               <View style={styles.threeHead} testID="wizard-three-head">
-                <Text style={styles.threeTitle} numberOfLines={1}>{ASK.three}</Text>
-                <View style={styles.trayRow}>
-                  {[0, 1, 2].map((i) => {
-                    const c = picked[i];
-                    return c ? (
-                      <Pressable key={c.id} onPress={() => setPicked((p) => p.filter((x) => x.id !== c.id))} accessibilityRole="button" accessibilityLabel={`Remove ${c.name}`}>
-                        <Image source={{ uri: manifestReady ? cardThumbUrl(c.id, 'full') : '' }} style={styles.trayThumb} contentFit="cover" />
-                      </Pressable>
-                    ) : (
-                      <View key={i} style={styles.traySlot} />
-                    );
-                  })}
-                  <Text style={styles.trayCount}>{picked.length}/3</Text>
+                <View style={styles.threeTitleCol}>
+                  <Text style={styles.threeTitle} numberOfLines={1}>{ASK.three}</Text>
+                  {desktopPicks ? <Text style={styles.threeSub}>Create binder adds all three.</Text> : null}
+                </View>
+                <View style={styles.trayRow} testID="wizard-queue">
+                  {[0, 1, 2].map((i) => (
+                    <QueueSlot
+                      key={picked[i]?.id ?? `empty-${i}`}
+                      n={i + 1}
+                      card={picked[i]}
+                      big={desktopPicks}
+                      uri={picked[i] && manifestReady ? cardThumbUrl(picked[i].id, 'full') : ''}
+                      onRemove={(c) => setPicked((p) => p.filter((x) => x.id !== c.id))}
+                    />
+                  ))}
+                  <Text style={[styles.trayCount, desktopPicks && styles.trayCountBig]} accessibilityLiveRegion="polite">
+                    {desktopPicks ? `${picked.length} of 3` : `${picked.length}/3`}
+                  </Text>
                 </View>
               </View>
               <View style={styles.browse} testID="wizard-browse">
@@ -398,15 +426,20 @@ function NewBinderWizard() {
                   compactHeader
                   // MIC-053: three cards to a row on a phone, so three full rows show on arrival.
                   cardSize={width < Breakpoints.phone ? 'S' : undefined}
-                  moreCardActions={() => [cardPictureAction('wizard', showToast)]}
+                  // The sheet's first button picks (the kit's default says "Place in pocket").
+                  cardActions={(_card, b) =>
+                    [pickAction, b.moreLikeThis, b.lessLikeThis, b.findSimilar, b.viewSet, b.viewIllustrator, cardPictureAction('wizard', showToast)].filter(
+                      (a): a is CardAction => Boolean(a),
+                    )
+                  }
                   onPickCard={(_id, card) => {
-                    if (!card) return;
-                    setPicked((p) => (p.some((x) => x.id === card.id) ? p.filter((x) => x.id !== card.id) : p.length < 3 ? [...p, card] : p));
+                    if (card) togglePick(card);
                   }}
+                  // The tile pill says Pick on a desktop; a phone's pill is too small for a word.
                   quickAction={(card) => ({
                     key: 'wizard-pick',
-                    label: picked.some((x) => x.id === card.id) ? '✓' : '＋',
-                    onPress: (c) => setPicked((p) => (p.some((x) => x.id === c.id) ? p.filter((x) => x.id !== c.id) : p.length < 3 ? [...p, c] : p)),
+                    label: isPicked(card) ? '✓' : desktopPicks ? 'Pick' : '＋',
+                    onPress: (c) => togglePick(c),
                   })}
                 />
               </View>
@@ -565,6 +598,43 @@ function NewBinderWizard() {
   );
 }
 
+/**
+ * One place in the pick-3 queue (MIC-130). Empty: a dashed outline with its number. Filled: the card
+ * itself, its number, and a remove cross (44 px to tap). A card landing pops in, so the pick is seen
+ * from the grid without looking for it. Keyed by card id, so a new card mounts a new slot.
+ */
+function QueueSlot({ n, card, big, uri, onRemove }: { n: number; card?: CatalogCard; big: boolean; uri: string; onRemove: (c: CatalogCard) => void }) {
+  const [pop] = useState(() => new Animated.Value(card ? 1.18 : 1));
+  useEffect(() => {
+    if (card) Animated.spring(pop, { toValue: 1, friction: 4, tension: 140, useNativeDriver: false }).start();
+  }, [card, pop]);
+  const size = big ? styles.slotBig : styles.slotSmall;
+  if (!card) {
+    return (
+      <View style={[size, styles.slotEmpty]} accessibilityLabel={`Pick ${n} of 3, empty`}>
+        <Text style={[styles.slotNum, big && styles.slotNumBig]}>{n}</Text>
+      </View>
+    );
+  }
+  return (
+    <Animated.View style={[size, { transform: [{ scale: pop }] }]}>
+      <Pressable onPress={() => onRemove(card)} accessibilityRole="button" accessibilityLabel={`Remove ${card.name}, pick ${n} of 3`} style={styles.slotFill}>
+        <Image source={{ uri }} style={[styles.slotImg, big && styles.slotImgBig]} contentFit="cover" />
+        {big ? (
+          <>
+            <View style={styles.slotBadge}>
+              <Text style={styles.slotBadgeText}>{n}</Text>
+            </View>
+            <View style={styles.slotX}>
+              <Text style={styles.slotXText}>✕</Text>
+            </View>
+          </>
+        ) : null}
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   column: { width: '100%', maxWidth: WIZARD_MAX_W, alignSelf: 'center' },
@@ -576,10 +646,24 @@ const styles = StyleSheet.create({
   bodyThree: { gap: Spacing.one },
   threeHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two, minHeight: 48 },
   threeTitle: { flexShrink: 1, fontSize: FontSize.lg, fontWeight: Weight.bold, color: Palette.ink },
+  threeTitleCol: { flexShrink: 1, gap: 2 },
+  threeSub: { fontSize: FontSize.sm, color: Palette.ink2 },
   trayRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  trayThumb: { width: 32, height: 45, borderRadius: 4, borderWidth: 2, borderColor: Palette.accent },
-  traySlot: { width: 32, height: 45, borderRadius: 4, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.hairlineStrong },
   trayCount: { fontSize: FontSize.sm, fontWeight: Weight.bold, color: Palette.ink2, minWidth: 28, textAlign: 'right' },
+  trayCountBig: { minWidth: 48, marginLeft: 4 },
+  // The phone keeps its one-line header (MIC-053); a desktop shows the picks at card size.
+  slotSmall: { width: 32, height: 45 },
+  slotBig: { width: 74, height: 103 },
+  slotEmpty: { borderRadius: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.hairlineStrong, alignItems: 'center', justifyContent: 'center' },
+  slotNum: { fontSize: FontSize.sm, fontWeight: Weight.bold, color: Palette.muted },
+  slotNumBig: { fontSize: FontSize.lg },
+  slotFill: { width: '100%', height: '100%' },
+  slotImg: { width: '100%', height: '100%', borderRadius: 4, borderWidth: 2, borderColor: Palette.accent },
+  slotImgBig: { borderRadius: 6, borderWidth: 3 },
+  slotBadge: { position: 'absolute', left: 4, bottom: 4, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 5, backgroundColor: Palette.accent, alignItems: 'center', justifyContent: 'center' },
+  slotBadgeText: { fontSize: FontSize.sm, fontWeight: Weight.bold, color: '#fff' },
+  slotX: { position: 'absolute', top: -8, right: -8, width: 24, height: 24, borderRadius: 12, backgroundColor: Palette.ink, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: Palette.surface },
+  slotXText: { fontSize: 13, fontWeight: Weight.bold, color: '#fff', lineHeight: 15 },
   footThree: { paddingTop: Spacing.two, paddingBottom: Spacing.three },
   sub: { marginBottom: Spacing.two },
   option: {

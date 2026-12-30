@@ -36,6 +36,7 @@ import * as rawRepo from '@/data/binderRepo';
 import { closeSaveErrorIncident, reportPutBack, reportSaveErrorShown, reportSaveLoss, saveSucceeded, setSaveErrorUser } from '@/lib/saveErrorReporter';
 import { failuresAfterPutBack, planPutBack, restorable, RETRY_REASON, verifyPutBack, withRestored } from '@/lib/putBack';
 import { readTag, tagRepoErrors } from '@/lib/saveErrorTracking';
+import { enqueueSave, SAVE_LINE } from '@/lib/saveChain';
 import { bindersOfFailures, diffBinder, guessFromFailures, type FailedWrite, type LossItem } from '@/lib/saveLoss';
 
 import { slotSignature } from '@/data/savedSlices';
@@ -935,13 +936,14 @@ export function BinderProvider({ children }: { children: ReactNode }) {
    * exactly the window: a drop fires one write, that write needs two to four round trips, and the
    * card springs into its new box long before the last of them lands.
    *
-   * The chain is the whole fix: op N+1 does not open until op N has closed. Keyed per binder so
-   * an unrelated binder's save never waits behind this one, and a FAILED op does not break the
+   * The chain is the whole fix: op N+1 does not open until op N has closed. ONE line for every
+   * write (MIC-129, lib/saveChain.ts): it used to be keyed per binder for some writes and 'all'
+   * for others, so a Fill and an Arrange on one binder ran at once. A FAILED op does not break the
    * chain — the next edit still gets its turn, it just also learns the save is broken.
    */
   const writeChains = useRef(new Map<string, Promise<void>>());
   const persist = useCallback(
-    (op: () => Promise<void>, key = 'all') => {
+    (op: () => Promise<void>, binderId: string = SAVE_LINE) => {
       if (!CLOUD || !user) return;
       // THE BACKSTOP for the edit lease. The UI already stops a read-only tab from reaching most
       // of these paths, but this is the single place every write funnels through, so it is the
@@ -952,16 +954,17 @@ export function BinderProvider({ children }: { children: ReactNode }) {
         console.warn('[michi-maker] save skipped: another tab holds editing for this account');
         return;
       }
-      const chains = writeChains.current;
-      const tail: Promise<void> = (chains.get(key) ?? Promise.resolve())
-        .then(() => op())
-        .then(() => saveSucceeded())
-        .catch((error) => {
+      // MIC-129: ONE SAVE LINE (lib/saveChain.ts). `binderId` no longer picks a line; it only labels the banner event.
+      enqueueSave(
+        writeChains.current,
+        op,
+        () => saveSucceeded(),
+        (error) => {
           const message = (error as Error).message;
           console.warn(`[michi-maker] cloud save failed: ${message}`);
           if (!saveErrorShownRef.current) {
             saveErrorShownRef.current = true;
-            reportSaveErrorShown(error, key === 'all' ? null : key);
+            reportSaveErrorShown(error, binderId === SAVE_LINE ? null : binderId);
           }
           setSaveError((prev) => prev ?? message);
           // MIC-100: remember what this write was carrying, then compare once the chains go quiet. Never awaited.
@@ -972,12 +975,8 @@ export function BinderProvider({ children }: { children: ReactNode }) {
           } catch {
             /* naming what was lost never gets in the way of the save path */
           }
-        });
-      chains.set(key, tail);
-      // Drop an idle binder's chain rather than growing a map entry per binder for the session.
-      void tail.then(() => {
-        if (chains.get(key) === tail) chains.delete(key);
-      });
+        },
+      );
     },
     [user],
   );

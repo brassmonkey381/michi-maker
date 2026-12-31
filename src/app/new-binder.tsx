@@ -120,6 +120,11 @@ export default function NewBinderScreen() {
 const PICK3_V2 = flag('pick3-queue');
 /** MIC-133 (owner pick: look C): the dark-stage first screen and the pick-3 head on the dark band. */
 const DARK_START = flag('wizard-dark-start');
+/**
+ * MIC-126 phone QA (Triage, 2026-12-31; 'dev'): Cancel / Back are 44 px tall, and on a phone the
+ * pick-3 queue sits on its own row under the title with cards 48 px wide instead of 32.
+ */
+const PHONE_FIXES = flag('phone-qa-fixes');
 
 function NewBinderWizard() {
   const router = useRouter();
@@ -376,7 +381,7 @@ function NewBinderWizard() {
           stretched to the window's full width. */}
       <SafeAreaView style={[styles.flex, styles.column]} edges={['top']}>
       <View style={styles.top}>
-        <Pressable onPress={back} hitSlop={10} accessibilityRole="button" accessibilityLabel={step === 1 ? 'Cancel' : 'Back'} testID="wizard-back">
+        <Pressable onPress={back} hitSlop={10} accessibilityRole="button" accessibilityLabel={step === 1 ? 'Cancel' : 'Back'} testID="wizard-back" style={PHONE_FIXES ? styles.topTap : undefined}>
           <Text style={styles.topLink}>{step === 1 ? 'Cancel' : '‹ Back'}</Text>
         </Pressable>
         <Text style={styles.stepText}>STEP {step} / 2</Text>
@@ -462,7 +467,7 @@ function NewBinderWizard() {
                   </View>
                 </View>
               ) : (
-              <View style={[styles.threeHead, DARK_START && darkBand.head, DARK_START && { paddingVertical: 8 }]} testID="wizard-three-head">
+              <View style={[styles.threeHead, PHONE_FIXES && PICK3_V2 && styles.threeHeadStacked, DARK_START && darkBand.head, DARK_START && { paddingVertical: 8 }]} testID="wizard-three-head">
                 {PICK3_V2 ? (
                   <View style={styles.threeTitleCol}>
                     <Text style={[styles.threeTitle, DARK_START && darkBand.title]} numberOfLines={1}>{ASK.three}</Text>
@@ -491,7 +496,8 @@ function NewBinderWizard() {
                       key={picked[i]?.id ?? `empty-${i}`}
                       n={i + 1}
                       card={picked[i]}
-                      big={false}
+                      big={PHONE_FIXES}
+                      slotW={PHONE_FIXES ? 48 : undefined}
                       uri={picked[i] && manifestReady ? cardThumbUrl(picked[i].id, 'full') : ''}
                       onRemove={(c) => setPicked((p) => p.filter((x) => x.id !== c.id))}
                     />
@@ -700,10 +706,12 @@ function QueueSlot({ n, card, big, slotW, uri, onRemove }: { n: number; card?: C
     if (card) Animated.spring(pop, { toValue: 1, friction: 4, tension: 140, useNativeDriver: false }).start();
   }, [card, pop]);
   const size = big ? { width: slotW ?? 120, height: Math.round((slotW ?? 120) * 1.4) } : styles.slotSmall;
+  // A phone's 48 px queue card (phone-qa-fixes) keeps the small number, so the card still shows.
+  const roomy = big && (slotW ?? 120) >= 80;
   if (!card) {
     return (
       <View style={[size, styles.slotEmpty]} accessibilityLabel={`Pick ${n} of 3, empty`}>
-        <Text style={[styles.slotNum, big && styles.slotNumBig]}>{n}</Text>
+        <Text style={[styles.slotNum, roomy && styles.slotNumBig]}>{n}</Text>
       </View>
     );
   }
@@ -713,8 +721,8 @@ function QueueSlot({ n, card, big, slotW, uri, onRemove }: { n: number; card?: C
         <Image source={{ uri }} style={[styles.slotImg, big && styles.slotImgBig]} contentFit="cover" />
         {big ? (
           <>
-            <View style={[styles.slotBadge, styles.slotBadgeBig]}>
-              <Text style={[styles.slotBadgeText, styles.slotBadgeTextBig]}>{n}</Text>
+            <View style={[styles.slotBadge, roomy && styles.slotBadgeBig]}>
+              <Text style={[styles.slotBadgeText, roomy && styles.slotBadgeTextBig]}>{n}</Text>
             </View>
             <View style={styles.slotX}>
               <Text style={styles.slotXText}>✕</Text>
@@ -751,6 +759,8 @@ const styles = StyleSheet.create({
   queueCount: { fontSize: FontSize.lg, fontWeight: Weight.bold, color: Palette.ink },
   // The phone keeps its one-line header (MIC-053); a desktop shows the picks at card size.
   slotSmall: { width: 32, height: 45 },
+  topTap: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  threeHeadStacked: { flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'flex-start', gap: 6 },
   slotEmpty: { borderRadius: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.hairlineStrong, alignItems: 'center', justifyContent: 'center' },
   slotNum: { fontSize: FontSize.sm, fontWeight: Weight.bold, color: Palette.muted },
   slotNumBig: { fontSize: FontSize.h2 },

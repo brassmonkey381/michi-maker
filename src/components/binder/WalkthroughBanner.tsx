@@ -38,6 +38,7 @@ export function WalkthroughBanner({
   onAction,
   later = false,
   arrowX,
+  slim = false,
 }: {
   copy: WalkthroughCopy;
   /** Where the arrow sits, in px from the card's left edge. Centred when not given. */
@@ -54,6 +55,12 @@ export function WalkthroughBanner({
   onAction?: () => void;
   /** The dismiss reads "Later" rather than ✕: it hides the guide for this visit, not for good. */
   later?: boolean;
+  /**
+   * ONE LINE (MIC-126 phone QA, 2026-12-31: the full card covered the pocket tray and the very
+   * Similar button it named, and a third of the page). The step, the title and Later; a tap on the
+   * line does what the card's button or press would.
+   */
+  slim?: boolean;
 }) {
   const pointsDown = copy.arrow === 'down' && !copy.noArrow;
   const pointsUp = copy.arrow === 'up' && !copy.noArrow;
@@ -61,6 +68,38 @@ export function WalkthroughBanner({
   // and its arrow took a third of the screen above the search box. The step, the title and the
   // arrow still say where to look; the sentence is the part a phone can spare.
   const narrow = useWindowDimensions().width < 500;
+  if (slim) {
+    const tap = onAction ?? onPress;
+    return (
+      <View style={[styles.card, styles.slimCard]} testID="walkthrough-banner" accessibilityRole="alert">
+        <Pressable
+          style={({ pressed }) => [styles.slimPress, tap && pressed && styles.pressed]}
+          onPress={tap}
+          disabled={!tap}
+          accessibilityRole={tap ? 'button' : undefined}
+          accessibilityLabel={tap ? copy.title : undefined}
+          testID="walkthrough-slim">
+          <View style={styles.step}>
+            <Text style={styles.stepText}>
+              {copy.index} of {copy.total ?? WALKTHROUGH_TOTAL}
+            </Text>
+          </View>
+          <Text style={styles.slimTitle} numberOfLines={1}>
+            {copy.title}
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={onDismiss}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={later ? 'Later' : 'Skip this walkthrough'}
+          testID="walkthrough-dismiss"
+          style={({ pressed }) => [later ? styles.later : styles.close, pressed && styles.pressed]}>
+          {later ? <Text style={styles.laterText}>Later</Text> : <Text style={styles.closeGlyph}>✕</Text>}
+        </Pressable>
+      </View>
+    );
+  }
   return (
     <View
       style={styles.wrap}
@@ -140,6 +179,9 @@ export function WalkthroughBanner({
 }
 
 const styles = StyleSheet.create({
+  slimCard: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: 0, paddingHorizontal: Spacing.two, minHeight: 48 },
+  slimPress: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  slimTitle: { flex: 1, fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },
   wrap: { alignItems: 'center', marginBottom: Spacing.two },
   arrowRow: { alignSelf: 'stretch', alignItems: 'center' },
   card: {

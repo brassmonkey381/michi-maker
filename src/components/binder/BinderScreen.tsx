@@ -253,6 +253,7 @@ function setHeat(v: SharedValue<number>, hot: boolean) {
 const QUIET_TRIES = flag('free-tries-v2');
 /** MIC-126 starter guide (?dev=1): Fill this page + Later, account ask, look-alike, wizard opens the fill styles. */
 const GUIDE_V2 = flag('starter-guide-v2');
+const FILL_PREVIEWS = flag('fill-previews');
 
 export function BinderScreen({
   binderId,
@@ -1847,6 +1848,13 @@ export function BinderScreen({
     : null;
   // The phone's pocket sheet is up: the grid's bar is off and the pocket hint lives in the sheet.
   const phoneSheetShown = phone && editing && canEdit && !!selectedSlot && !moving;
+  /**
+   * ON A PHONE, ONE LINE (MIC-126 phone QA, 2026-12-31): with the pocket tray up, the full guide
+   * card covered the tray and the Similar button it names; at the look-alike step it hid a third of
+   * the cards it asks to tap. Then it is a one-line strip just above the tray or the tool bar.
+   * The account ask keeps its full card when no tray is up (the owner accepts it over the page).
+   */
+  const slimGuide = GUIDE_V2 && phone && (phoneSheetShown || walkthrough.step === 'lookalike');
 
   /**
    * DELETE THIS PAGE. Today: a confirm, then the delete and an Undo toast. On the one modal shell
@@ -3265,7 +3273,8 @@ export function BinderScreen({
         onTraySlot={selectedSlot?.type === 'card' && selectedSlot.rowSpan === 1 && selectedSlot.colSpan === 1 ? trayToSelected : undefined}
         hintToolbar={!!pocketHint.copy}
         toolbarPlacement={view.pocketBar}
-        slotToolbar={!(phone && editing && canEdit)}
+        // MIC-135 (?dev=1): the pocket's menu steps aside while Fill page's previews are open over it.
+        slotToolbar={!(phone && editing && canEdit) && !(FILL_PREVIEWS && autoFillOpen)}
         pageNumber={binder.pages.findIndex((x) => x.id === p.id) + 1 || undefined}
         onSplitSlot={selectedSlot && canSplitSlice(selectedSlot) ? splitSelected : undefined}
         onSimilarSlot={similarAvailable() ? findSimilarToSelected : undefined}
@@ -4827,7 +4836,10 @@ export function BinderScreen({
             onLayout={(e) => setCompleteBannerH(e.nativeEvent.layout.height)}
             style={[
               styles.walkthroughFloat,
-              besideBinder
+              slimGuide
+                ? // One line just above the pocket tray, or above the tool bar when no tray is up.
+                  { top: windowH - phoneBarH - (phoneSheetShown ? pocketSheetH : 0) - completeBannerH - 6, left: Spacing.two, right: Spacing.two, width: undefined, maxWidth: undefined }
+                : besideBinder
                 ? { top: besideBinder.top, left: besideBinder.left, width: besideBinder.w }
                 : {
                     // Under the control when it is in the header, above it when it is the phone bar.
@@ -4836,6 +4848,7 @@ export function BinderScreen({
                   },
             ]}>
             <WalkthroughBanner
+              slim={slimGuide}
               copy={{ ...walkthrough.copy, arrow: completeRect.y < windowH / 2 ? 'up' : 'down' }}
               arrowX={completeRect.x + completeRect.width / 2 - completeLeft}
               onDismiss={walkthrough.dismiss}

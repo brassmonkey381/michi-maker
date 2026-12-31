@@ -111,6 +111,9 @@ export const FLAGS = {
   // MIC-135 (owner 2026-12-31): a card's Fill page previews each fill as a picture of the page (the
   // Complete this page look), with Language, card style and type behind one Filters control.
   'fill-previews': 'dev',
+  // MIC-126 phone QA (Triage 2026-12-31): 44 px Cancel / Back on the wizard and a bigger pick-3
+  // queue on a phone. (The guide's one-line strip on a phone rides starter-guide-v2.)
+  'phone-qa-fixes': 'dev',
 } as const satisfies Record<string, FlagState>;
 
 export type FlagName = keyof typeof FLAGS;

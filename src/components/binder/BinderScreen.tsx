@@ -1297,6 +1297,36 @@ export function BinderScreen({
     // hanging over empty space. Page count and index are in here for exactly that.
   }, [wantRing, wantPlaced, wantSearch, ringPage, binder?.pages.length, pageIndex, width, artworkOpen, cardsCollapsed]);
 
+  /**
+   * BESIDE THE BINDER (MIC-126 guide, Triage QA 2026-12-30: step two sat on the binder stats line
+   * and the top row of cards). The account ask and the look-alike step point at nothing, so on a
+   * desktop they stand in the free space right of the page, level with its top row. Measured from
+   * the page's top-right pocket and the page area's right edge; with too little room (a narrow
+   * window) or a facing page on the right of an open book, they keep hanging under the page bar.
+   * Page one of a double-sided binder faces the cover, so it stands alone and qualifies.
+   */
+  const sideStep = GUIDE_V2 && Platform.OS === 'web' && width >= PHONE_MAX_WIDTH && arrangeFacing?.side !== 'right'
+    && (walkthrough.step === 'filled' || walkthrough.step === 'lookalike');
+  const [sideSpot, setSideSpot] = useState<{ top: number; left: number; w: number } | null>(null);
+  useEffect(() => {
+    if (!sideStep || !ringPage) return;
+    const measure = () => {
+      curRef.current?.measureCell(0, Math.max(0, ringPage.cols - 1), (r) => {
+        const area = typeof document !== 'undefined' ? document.querySelector('[data-testid="binder-page-wrap"]')?.getBoundingClientRect() : null;
+        const room = r ? (area ? area.right : width) - (r.x + r.width) - Spacing.three * 2 : 0;
+        const next = r && room >= 220 ? { top: Math.round(r.y), left: Math.round(r.x + r.width + Spacing.three), w: Math.round(Math.min(360, room)) } : null;
+        setSideSpot((prev) => (prev && next && prev.top === next.top && prev.left === next.left && prev.w === next.w ? prev : next));
+      });
+    };
+    const t = setTimeout(measure, 60);
+    const every = setInterval(measure, 350);
+    return () => {
+      clearTimeout(t);
+      clearInterval(every);
+    };
+  }, [sideStep, ringPage, binder?.pages.length, pageIndex, width, artworkOpen, cardsCollapsed]);
+  const besideBinder = sideStep && sideSpot ? sideSpot : null;
+
   // NO AUTOMATIC DEAL (owner, 2026-11-11: "turn off the AUTO SUGGEST HAND thing ... it shouldnt be
   // constantly running and filling my hand for me"). It dealt into an empty hand on every page
   // turn and after the last card left; now the hand changes only when Suggest or Deal is tapped,
@@ -4792,11 +4822,13 @@ export function BinderScreen({
             onLayout={(e) => setCompleteBannerH(e.nativeEvent.layout.height)}
             style={[
               styles.walkthroughFloat,
-              {
-                // Under the control when it is in the header, above it when it is the phone bar.
-                top: completeRect.y < windowH / 2 ? completeRect.y + completeRect.height + 8 : completeRect.y - completeBannerH - 4,
-                left: completeLeft,
-              },
+              besideBinder
+                ? { top: besideBinder.top, left: besideBinder.left, width: besideBinder.w }
+                : {
+                    // Under the control when it is in the header, above it when it is the phone bar.
+                    top: completeRect.y < windowH / 2 ? completeRect.y + completeRect.height + 8 : completeRect.y - completeBannerH - 4,
+                    left: completeLeft,
+                  },
             ]}>
             <WalkthroughBanner
               copy={{ ...walkthrough.copy, arrow: completeRect.y < windowH / 2 ? 'up' : 'down' }}

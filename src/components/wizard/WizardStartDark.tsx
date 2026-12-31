@@ -10,7 +10,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
 
-type Kind = 'three' | 'pokemon' | 'set' | 'artist';
+// MIC-137: 'picture' (A picture I love) joins the list under the art-match flag.
+type Kind = 'three' | 'pokemon' | 'set' | 'artist' | 'picture';
 type KindRow = { key: Kind; title: string; body: string };
 
 /**

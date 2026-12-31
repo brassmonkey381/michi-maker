@@ -114,6 +114,10 @@ export const FLAGS = {
   // MIC-126 phone QA (Triage 2026-12-31): 44 px Cancel / Back on the wizard and a bigger pick-3
   // queue on a phone. (The guide's one-line strip on a phone rides starter-guide-v2.)
   'phone-qa-fixes': 'dev',
+  // MIC-137 (owner 2026-12-31: "behind dev=1"): Match a picture. A picture's colours, what is in
+  // it and how it is drawn find cards; doors in the colour search sheet and the wizard, web and
+  // Pokemon only. The art-match function answers only its tester list until go-live.
+  'art-match': 'dev',
 } as const satisfies Record<string, FlagState>;
 
 export type FlagName = keyof typeof FLAGS;

@@ -80,8 +80,14 @@ export function ColorSearchSheet({
   onEyedropper,
   onResults,
   onClose,
+  onPicture,
   shell = MODAL_SHELL,
 }: {
+  /**
+   * MIC-137 ('art-match', dev only): open Match a picture instead. The host passes it only under
+   * the flag, on the web, with Pokemon on screen; without it the shell sheet is exactly as before.
+   */
+  onPicture?: () => void;
   /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */
   shell?: boolean;
   seedCardId?: string;
@@ -224,6 +230,21 @@ export function ColorSearchSheet({
                     <Text style={styles.cardBtnTxt}>Take from a card</Text>
                   </Pressable>
                   <Text style={[styles.v2Text, styles.flex1]}>Then tap any card on screen.</Text>
+                </View>
+              </Field>
+            ) : null}
+            {onPicture ? (
+              <Field label="From a picture">
+                <View style={styles.v2CardRow}>
+                  <Pressable
+                    onPress={onPicture}
+                    style={({ pressed }) => [styles.cardBtn, styles.v2CardBtn, pressed && styles.pressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Choose a picture to match"
+                    testID="color-from-picture">
+                    <Text style={styles.cardBtnTxt}>Choose a picture</Text>
+                  </Pressable>
+                  <Text style={[styles.v2Text, styles.flex1]}>Cards in its colours and mood.</Text>
                 </View>
               </Field>
             ) : null}

@@ -108,6 +108,9 @@ export const FLAGS = {
   // MIC-134 (owner 2026-12-31: everything behind ?dev=1 first): on a phone every sheet sits above the
   // keyboard (hooks/use-keyboard-box) and the sign-in boxes are 16 px. Off: today's keyboard inset.
   'keyboard-box': 'dev',
+  // MIC-135 (owner 2026-12-31): a card's Fill page previews each fill as a picture of the page (the
+  // Complete this page look), with Language, card style and type behind one Filters control.
+  'fill-previews': 'dev',
 } as const satisfies Record<string, FlagState>;
 
 export type FlagName = keyof typeof FLAGS;

@@ -385,8 +385,9 @@ function HandPreview({ placements, pending, veiled, v2: big }: { placements: rea
   );
 }
 
-/** The page as a tiny grid: what is there in place, the new cards ringed, pending pockets hatched. */
-function Preview({ page, placements, pending }: { page: DemoPage; placements: readonly ComposePlacement[]; pending: boolean }) {
+/** The page as a tiny grid: what is there in place, the new cards ringed, pending pockets hatched.
+ *  Exported for Fill page's previews (MIC-135), so both sheets draw a fill the same way. */
+export function Preview({ page, placements, pending }: { page: DemoPage; placements: readonly ComposePlacement[]; pending: boolean }) {
   const have = new Map<string, string>();
   for (const s of page.slots) if (s.cardId) have.set(`${s.row},${s.col}`, s.cardId);
   const taken = occupiedCells(page);

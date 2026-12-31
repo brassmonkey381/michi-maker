@@ -13,20 +13,21 @@
  * the free account and says nothing about PRO.
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { fetchCardDetail, LanguageToggle, loadColorIndex } from 'tcgscan-browse';
 
 import { SignInPerk } from '@/components/auth/SignInPerk';
 import { SimilarityModelPicker } from '@/components/SimilarityModelPicker';
 import { UpgradePerk } from '@/components/monetization/UpgradePerk';
 import { TriColorUpsell } from '@/components/binder/TriColorUpsell';
+import { Preview } from '@/components/binder/CompletePageSheet';
 import { LogoLoader } from '@/components/brand/LogoLoader';
 import { ThemedText } from '@/components/themed-text';
 import { DialogCard } from '@/components/ui/DialogCard';
 import { ModalShell } from '@/components/ui/modal/ModalShell';
 import { ChipToggles, Field, FiltersButton, OptionCards, Segmented, ToggleRow } from '@/components/ui/modal/ModalParts';
 import { flag } from '@/lib/flags';
-import { FontSize, Palette, Radius, Spacing } from '@/constants/theme';
+import { Breakpoints, FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 import { pillChip } from '@/constants/ui';
 import { occupiedCells, type DemoPage } from '@/data/binderTypes';
 import { fetchUserCards } from '@/data/collectionRepo';
@@ -70,6 +71,13 @@ let fromCollectionPref = false;
 let filterPref: ComposeFilter = { frame: 'all', types: [] };
 /** MIC-086 ('dev'): the sheet on the one modal shell: method cards first, one Fill button. */
 const MODAL_SHELL = flag('modal-shell');
+/**
+ * MIC-135 ('dev', owner 2026-12-31: Fill page "looks nothing like the preview I was expecting"): the
+ * card's Fill page shows each method as a picture of the page filled, the same look as Complete this
+ * page, still seeded from the tapped card. Language, card style and type sit behind one Filters
+ * control, and the similarity model line is gone from it.
+ */
+const PREVIEWS = flag('fill-previews');
 /** The 4 frames as a segmented control: shorter words than the chips, so they fit a phone. */
 const FRAME_SHORT: Record<ComposeFrame, string> = { all: 'Any', full: 'Full art', illustration: 'Illustration', window: 'Windowed' };
 
@@ -320,6 +328,163 @@ export function AutoFillSheet({
   // MIC-086 ('dev'): pick a method, then one "Fill N pockets". Same run(), same locks and sells.
   const [picked, setPicked] = useState<ComposeMethod | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const narrow = useWindowDimensions().width < Breakpoints.phone;
+
+  // MIC-135: every open method's fill, run as soon as the sheet opens and drawn as it lands. A locked
+  // method is not run (a tap on it opens its sell); a free account's server method runs while a
+  // sample is left and spends it only on the tap that places it, as Complete this page does.
+  const lockOf = (paid: string | undefined) => (guest ? false : serverMethod(paid) ? !serverFills : paid === 'triColor' ? !isPaid : false);
+  const previewKey = [
+    seedId ?? '', page.id, page.slots.map((s) => `${s.cardId ?? ''}@${s.row},${s.col}`).join('|'), languages.join(','),
+    poolActive, JSON.stringify(filter), methods.join(','), serverFills, isPaid, guest, guestFillOpen,
+  ].join('#');
+  const [previews, setPreviews] = useState<{ key: string; byMethod: Map<ComposeMethod, { placements: ComposePlacement[]; failed?: boolean }> } | null>(null);
+  useEffect(() => {
+    if (!PREVIEWS || !visible || !enrichedSeed || !seedCatalog || !methods.length || emptyCount === 0 || (guest && !guestFillOpen)) return;
+    let active = true;
+    const byMethod = new Map<ComposeMethod, { placements: ComposePlacement[]; failed?: boolean }>();
+    const land = (m: ComposeMethod, v: { placements: ComposePlacement[]; failed?: boolean }) => {
+      if (!active) return;
+      byMethod.set(m, v);
+      setPreviews({ key: previewKey, byMethod: new Map(byMethod) });
+    };
+    for (const m of methods) {
+      if (lockOf(COMPOSE_METHODS.find((x) => x.key === m)?.paid)) continue;
+      (async () => {
+        const runCatalog = guest
+          ? catalogFromCards([...seedCatalog.listAll(), ...(await fetchFillCandidates(m, enrichedSeed, page, languages))])
+          : seedCatalog;
+        const placements = await composePage(m, enrichedSeed, runCatalog, page, poolActive ? ownedIds : null, languages, seedGame, filterApplies && !guest ? filter : null);
+        return poolActive ? placements.map((p) => (p.cardId ? { ...p, fromCollection: true } : p)) : placements;
+      })()
+        .then((placements) => land(m, { placements }))
+        .catch(() => land(m, { placements: [], failed: true }));
+    }
+    return () => {
+      active = false;
+    };
+    // The key stands in for everything the fills read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, previewKey]);
+  const shownPreviews = previews && previews.key === previewKey ? previews.byMethod : null;
+  const placePreview = (method: ComposeMethod, placements: ComposePlacement[]) => {
+    const paid = COMPOSE_METHODS.find((m) => m.key === method)?.paid;
+    const tasted = guest || (serverMethod(paid) && !tierFindSimilar);
+    if (tasted) {
+      if (!taste.use('fillPage', 'fill_sheet')) return;
+      onTasted?.('fillPage');
+    }
+    track('autofill.run', { method, placed: placements.length, guest, taste: tasted, source: guest || serverMethod(paid) ? 'server' : 'catalog', sheet: 'fill-previews' });
+    onPlaced(placements, methodCopy(method, seedGame).label);
+    onClose();
+  };
+
+  if (PREVIEWS) {
+    const offered = COMPOSE_METHODS.filter((m) => methods.includes(m.key)).map((raw) => ({ ...raw, ...methodCopy(raw.key, seedGame), locked: lockOf(raw.paid) }));
+    const refuse = (paid: string | undefined) => {
+      if (serverMethod(paid) && onSimilarLocked) onSimilarLocked();
+      else setUpsell(true);
+    };
+    const frameName = FRAME_SHORT[filter.frame ?? 'all'];
+    const summary = [
+      poolActive ? 'My collection' : null,
+      languages.length === 2 ? 'EN + JP' : languages.join(' ').toUpperCase(),
+      filterApplies && filter.frame && filter.frame !== 'all' ? frameName : null,
+      filterApplies && filter.types?.length ? filter.types.join(', ') : null,
+    ].filter(Boolean).join(' · ');
+    const showGrid = !(guest && !guestFillOpen) && ready && !!seed && emptyCount > 0;
+    return (
+      <>
+        <ModalShell
+          visible={visible}
+          onClose={onClose}
+          title="Fill this page"
+          subtitle={seed ? `Around ${seed.name}. Tap a fill; Undo takes the new cards out.` : 'Tap a fill; Undo takes the new cards out.'}
+          width={640}
+          testID="fill-previews"
+          top={showGrid && !guest ? <FiltersButton summary={summary} onPress={() => setFiltersOpen(true)} /> : undefined}>
+          {guest && !guestFillOpen ? (
+            <SignInPerk surface="fill_wall" message={guestTasteWall('fillPage')} returnTo={returnTo} />
+          ) : !ready ? (
+            <View style={styles.center}>
+              <LogoLoader label="Loading the card catalog…" />
+            </View>
+          ) : !seed ? (
+            <Text style={pv.empty}>This pocket’s card isn’t in the catalog, so it can’t seed a page.</Text>
+          ) : emptyCount === 0 ? (
+            <Text style={pv.empty}>The page is full. Clear a pocket or two first.</Text>
+          ) : (
+            <View style={pv.grid}>
+              {offered.map((m) => {
+                const p = shownPreviews?.get(m.key);
+                const pending = !p && !m.locked;
+                const count = p?.placements.length ?? 0;
+                const none = !!p && count === 0;
+                const partial = !!p && count > 0 && count < emptyCount;
+                const title = m.label.replace(/^≈\s*/, '');
+                const desc = none
+                  ? p?.failed ? 'Could not reach the server.' : filterApplies && narrowed ? `Nothing ${describeComposeFilter(filter)} fits. Widen the filters.` : 'Nothing found for this card.'
+                  : m.description;
+                return (
+                  <Pressable
+                    key={m.key}
+                    disabled={pending || none}
+                    onPress={() => (m.locked ? refuse(m.paid) : p ? placePreview(m.key, p.placements) : undefined)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${title}. ${desc}`}
+                    testID={`fill-preview-${m.key}`}
+                    style={({ pressed }) => [pv.card, narrow && pv.cardPhone, pressed && pv.pressed, none && pv.dimmed]}>
+                    <Preview page={page} placements={p?.placements ?? []} pending={pending} />
+                    <View style={pv.titleRow}>
+                      <Text style={pv.title} numberOfLines={1}>{title}</Text>
+                      {partial ? <Text style={pv.count}>{`${count} of ${emptyCount}`}</Text> : null}
+                      {m.locked ? (
+                        <View style={pv.proPill}>
+                          <Text style={pv.pro}>PRO</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={pv.desc} numberOfLines={2}>{desc}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+        </ModalShell>
+        <ModalShell
+          visible={filtersOpen}
+          title="Filters"
+          subtitle="Every fill honours these."
+          onClose={() => setFiltersOpen(false)}
+          testID="fill-previews-filters"
+          secondary={{ label: 'Reset', onPress: () => { setFilter({ frame: 'all', types: [] }); if (fromCollection) toggleFromCollection(); } }}
+          primary={{ label: 'Done', onPress: () => setFiltersOpen(false) }}>
+          {ownedIds && ownedIds.size > 0 ? (
+            <ToggleRow label={`Only cards in my collection (${ownedIds.size})`} value={poolActive} onChange={toggleFromCollection} />
+          ) : null}
+          <Field label="Language">
+            <LanguageToggle value={languages} onChange={setLanguages} theme={browseTheme} />
+          </Field>
+          {filterApplies ? (
+            <Field label="Card style">
+              <Segmented<ComposeFrame>
+                value={filter.frame ?? 'all'}
+                options={COMPOSE_FRAMES.map((f) => ({ value: f.key, label: FRAME_SHORT[f.key] }))}
+                onChange={pickFrame}
+                testID="fill-previews-frame"
+              />
+            </Field>
+          ) : null}
+          {filterApplies ? (
+            <Field label="Energy type" hint={filter.types?.length ? undefined : 'None picked: any type.'}>
+              <ChipToggles options={COMPOSE_TYPES} value={filter.types ?? []} onChange={(types) => setFilter({ ...filter, types })} testID="fill-previews-types" />
+            </Field>
+          ) : null}
+        </ModalShell>
+        <TriColorUpsell visible={upsell} onClose={() => setUpsell(false)} catalog={catalog} onBeforeUpgrade={onClose} />
+      </>
+    );
+  }
   if (shell) {
     const offered = COMPOSE_METHODS.filter((m) => methods.includes(m.key)).map((raw) => {
       const m = { ...raw, ...methodCopy(raw.key, seedGame) };
@@ -646,4 +811,32 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   dimmed: { opacity: 0.4 },
   error: { color: Palette.danger, lineHeight: 20 },
+});
+
+/** MIC-135: the preview cards, matching Complete this page's shell. */
+const pv = StyleSheet.create({
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three, paddingBottom: Spacing.two },
+  card: {
+    flexGrow: 1,
+    flexBasis: 260,
+    maxWidth: 300,
+    minHeight: 44,
+    padding: Spacing.two,
+    borderRadius: Radius.panel,
+    borderWidth: 1,
+    borderColor: Palette.controlBorder,
+    backgroundColor: Palette.panelAlt,
+    gap: Spacing.one,
+  },
+  /** Below Breakpoints.phone: two columns. */
+  cardPhone: { flexBasis: '46%', maxWidth: '50%' },
+  pressed: { opacity: 0.85 },
+  dimmed: { opacity: 0.55 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginTop: Spacing.one },
+  title: { flexShrink: 1, fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },
+  count: { fontSize: FontSize.label, color: Palette.muted },
+  proPill: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: Radius.tag, backgroundColor: Palette.accent },
+  pro: { fontSize: FontSize.label, fontWeight: Weight.bold, color: Palette.accentText },
+  desc: { fontSize: FontSize.label, lineHeight: 18, color: Palette.muted },
+  empty: { fontSize: FontSize.body, lineHeight: 20, color: Palette.muted, paddingVertical: Spacing.three },
 });

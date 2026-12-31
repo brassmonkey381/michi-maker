@@ -51,6 +51,7 @@ import { HOLIDAYS, SPECIAL_WORDS, holidayOn } from './holidays.mjs';
 import { CLUES, hintFor } from '../../src/data/puzzleHints.ts';
 import { familyList } from '../../src/data/puzzleSynonyms.ts';
 import { artGroups, pickDistinctArt } from '../../src/data/puzzleArt.ts';
+import { MIN_QUALIFYING, foilOnly, onePerPokemon, specialWeight } from '../../src/data/puzzlePick.ts';
 
 const APPLY = process.argv.includes('--apply');
 /**
@@ -380,7 +381,7 @@ const inspect = async (s) => {
     const rows = await dataSql(`
       with hit as (
         select c.id::text as id, c.name, c.number, c.hp, c.rarity, c.set_name, c.illustrator,
-               c.full_art_kind, coalesce(c.full_art_score, 0) as art_score,
+               c.full_art_kind, coalesce(c.full_art_score, 0) as art_score, c.frame, c.scene_tags,
                array_remove(array_agg(distinct split_part(t.tag, ':', 2))
                  filter (where t.tag like 'scene:%' or t.tag like 'object:%'), null) as words,
                coalesce(max(t.w) filter (where t.tag = any(${textArray(tagsFor(s.w1))})), 0) as w1,
@@ -394,7 +395,7 @@ const inspect = async (s) => {
            and c.scene_tags && ${textArray(tagsFor(s.w2))}
            ${notMinor(s.w1)}
            ${notMinor(s.w2)}
-         group by c.id, c.name, c.number, c.hp, c.rarity, c.set_name, c.illustrator, c.full_art_kind, c.full_art_score
+         group by c.id, c.name, c.number, c.hp, c.rarity, c.set_name, c.illustrator, c.full_art_kind, c.full_art_score, c.frame, c.scene_tags
       )
       select *, least(w1, w2) as weakest,
              least(w1, w2) * 0.6 + greatest(w1, w2) * 0.4
@@ -410,7 +411,21 @@ const inspect = async (s) => {
     // Only cards whose picture resolves: a pocket with no address draws blank, and the publish RPC
     // refuses a partial address list outright.
     ranked = rows.filter((r) => cardImageUrl(manifest, r.id))
-      .map((r) => ({ ...r, words: (r.words ?? []).filter((w) => /^[a-z]+$/.test(w)) }));
+      .map((r) => ({ ...r, words: (r.words ?? []).filter((w) => /^[a-z]+$/.test(w)) }))
+      // MIC-136 (src/data/puzzlePick.ts): a holiday mood or action word counts only as the card's first
+      // tag of its kind with a scene or object behind it, and foil never counts as sparkle.
+      .map((r) => {
+        const tags = r.scene_tags ?? [];
+        const own = (w, cur) => {
+          if (!SPECIAL_WORDS[w] || SPECIAL_WORDS[w] === 'scene' || SPECIAL_WORDS[w] === 'object') return Number(cur);
+          return Math.max(0, ...['scene', 'object'].map((ns) => { const k = tags.filter((t) => t.startsWith(ns + ':')).indexOf(`${ns}:${w}`); return k < 0 ? 0 : Math.max(0, 1 - 0.25 * k); }),
+            specialWeight(tags, w, SPECIAL_WORDS[w]));
+        };
+        const w1 = own(s.w1, r.w1), w2 = own(s.w2, r.w2);
+        return { ...r, w1, w2, weakest: Math.min(w1, w2) };
+      })
+      .filter((r) => !foilOnly(r.frame, s.w1) && !foilOnly(r.frame, s.w2))
+      .sort((a, b) => Number(b.weakest >= MIN_WEAKEST) - Number(a.weakest >= MIN_WEAKEST) || 0);
     // ONE PRINT OF EACH PICTURE (MIC-096): store-stamped, blister and reprinted copies of a card
     // carry its tags too, so they rank side by side; src/data/puzzleArt.ts says which are one art.
     const groups = artGroups(ranked, await alternatePairs(ranked.map((r) => r.id)));
@@ -420,9 +435,10 @@ const inspect = async (s) => {
     const artOf = (id) => ranked.find((r) => r.id === id)?.art ?? id;
     // The puzzle page takes only cards where the fainter theme is still in the top handful of tags;
     // anything below that is a spare at best, however good the artwork.
-    const obvious = ranked.filter((r) => Number(r.weakest) >= MIN_WEAKEST);
-    if (obvious.length < s.grid.size) {
-      return { reason: `only ${obvious.length} card(s) show both words plainly` };
+    // ONE CARD PER POKEMON (MIC-136): the best print of each, in ranked order.
+    const obvious = onePerPokemon(ranked.filter((r) => Number(r.weakest) >= MIN_WEAKEST));
+    if (obvious.length < Math.max(s.grid.size, MIN_QUALIFYING)) {
+      return { reason: `only ${obvious.length} different Pokemon show both words plainly (needs ${MIN_QUALIFYING})` };
     }
     // Cards nobody has seen on a page yet come first, in their ranked order; the rest follow.
     let pool = [...obvious.filter((r) => !usedCards.has(r.id)), ...obvious.filter((r) => usedCards.has(r.id))];

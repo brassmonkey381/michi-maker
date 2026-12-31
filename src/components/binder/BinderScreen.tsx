@@ -5005,7 +5005,9 @@ export function BinderScreen({
         ) : null}
         {/* The account-level attestation, offered on an editable binder when due (first binder,
             then at most every 7 days until accepted). Decides everything internally. */}
-        {canEdit ? <RightsPrompt binder={binder} surface="binder" /> : null}
+        {/* MIC-126 (?dev=1): not over the starter guide or the fill styles it opens; it comes once the
+            guide is done or set aside for later. */}
+        {canEdit ? <RightsPrompt binder={binder} surface="binder" hold={GUIDE_V2 && (walkthrough.step !== null || completeOpen || autoFillOpen)} /> : null}
         {printOpen ? (
           <PrintPlaceholdersSheet
             binder={binder}

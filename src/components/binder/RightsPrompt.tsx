@@ -46,7 +46,7 @@ const ID = 'rights-attestation';
  * hand. With one, accepting publishes it too; without one, accepting simply turns sharing on for
  * everything made afterwards.
  */
-export function RightsPrompt({ binder, surface, shell = MODAL_SHELL }: { binder?: DemoBinder; surface: PromptSurface; /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */ shell?: boolean }) {
+export function RightsPrompt({ binder, surface, shell = MODAL_SHELL, hold = false }: { binder?: DemoBinder; surface: PromptSurface; /** MIC-086: draw it on the one modal shell (default: the 'modal-shell' flag). */ shell?: boolean; /** MIC-126: not yet (the starter guide or its fill sheet is up). Holds a showing that has not started; never closes one that has. */ hold?: boolean }) {
   const auth = useAuth();
   const store = useBinders();
   const [open, setOpen] = useState(false);
@@ -63,6 +63,7 @@ export function RightsPrompt({ binder, surface, shell = MODAL_SHELL }: { binder?
   /* eslint-disable react-hooks/set-state-in-effect -- open-once-on-conditions, same as u/[id] */
   useEffect(() => {
     if (shownRef.current || open) return;
+    if (hold) return;
     if (!auth.ready || !auth.isSignedIn) return; // guests are never asked
     if (binder?.isDemo || binder?.isExample) return;
     const def = promptById(ID);
@@ -77,7 +78,7 @@ export function RightsPrompt({ binder, surface, shell = MODAL_SHELL }: { binder?
     // Record the showing whether or not they accept, so every surface honours the 7-day gap.
     void auth.updateProfile({ rights_prompt_at: new Date().toISOString() });
     trackPromptShown(ID, surface);
-  }, [auth, binder?.isDemo, binder?.isExample, surface, open]);
+  }, [auth, binder?.isDemo, binder?.isExample, surface, open, hold]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   // Whether an answer has already been reported, so the unmount below cannot file a second one.

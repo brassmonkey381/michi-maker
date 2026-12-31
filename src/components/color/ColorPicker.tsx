@@ -8,7 +8,7 @@
  */
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 
@@ -159,8 +159,22 @@ export function GradientMixBar({
   );
 }
 
-/** Continuous HSV picker: hue bar + saturation/value square. Emits RGB live. */
-export function HsvColorPicker({ rgb, onChange, onClose }: { rgb: RGB; onChange: (rgb: RGB) => void; onClose?: () => void }) {
+/**
+ * Continuous HSV picker: hue bar + saturation/value square. Emits RGB live.
+ * `doneTap44` (opt-in, default off) gives Done a 44 px tall hit box; every
+ * caller that leaves it off renders exactly as before.
+ */
+export function HsvColorPicker({
+  rgb,
+  onChange,
+  onClose,
+  doneTap44 = false,
+}: {
+  rgb: RGB;
+  onChange: (rgb: RGB) => void;
+  onClose?: () => void;
+  doneTap44?: boolean;
+}) {
   const init = rgbToHsv(rgb);
   const [h, setH] = useState(init.h);
   const [s, setS] = useState(init.s);
@@ -204,7 +218,11 @@ export function HsvColorPicker({ rgb, onChange, onClose }: { rgb: RGB; onChange:
       <View style={styles.pickerFooter}>
         <View style={[styles.preview, { backgroundColor: rgbToHex(hsvToRgb(h, s, v)) }]} />
         <Text style={styles.hex}>{rgbToHex(hsvToRgb(h, s, v)).toUpperCase()}</Text>
-        {onClose ? (
+        {onClose && doneTap44 ? (
+          <Pressable onPress={onClose} accessibilityRole="button" style={styles.doneTap44}>
+            <Text style={styles.done}>Done</Text>
+          </Pressable>
+        ) : onClose ? (
           <Text onPress={onClose} style={styles.done} accessibilityRole="button">
             Done
           </Text>
@@ -264,4 +282,5 @@ const styles = StyleSheet.create({
   preview: { width: 22, height: 22, borderRadius: 4, borderWidth: 1, borderColor: Palette.hairline },
   hex: { flex: 1, fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.ink2, fontVariant: ['tabular-nums'] },
   done: { fontSize: FontSize.control, fontWeight: Weight.bold, color: Palette.accent, paddingHorizontal: Spacing.two },
+  doneTap44: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
 });

@@ -106,6 +106,10 @@ export function MatchPictureSheet({
     const pic = await shrinkForMatch(file);
     setOpening(false);
     if (!pic) {
+      // Nothing is sent: the earlier picture, its colours, chips and line go, and the sheet shows
+      // only this line under "Choose a picture".
+      keepPicture(null);
+      setMine(false);
       setNote(LINE.undecodable);
       return;
     }
@@ -181,12 +185,13 @@ export function MatchPictureSheet({
     onResults(ids, label, s.pic.thumbUrl);
   };
 
+  // At most one line at a time: the newest (this sheet's note) wins over the picture's read state.
   const lines: { tone: CheckTone; text: string }[] = [];
-  if (s?.state === 'limit') lines.push({ tone: 'info', text: LINE.limit });
-  if (s?.state === 'refused') lines.push({ tone: 'warn', text: LINE.refused });
-  if (s?.state === 'unavailable' || s?.state === 'timeout') lines.push({ tone: 'info', text: LINE.unavailable });
-  if (s?.state === 'forbidden') lines.push({ tone: 'warn', text: LINE.forbidden });
   if (note) lines.push({ tone: note === LINE.none ? 'info' : 'warn', text: note });
+  else if (s?.state === 'limit') lines.push({ tone: 'info', text: LINE.limit });
+  else if (s?.state === 'refused') lines.push({ tone: 'warn', text: LINE.refused });
+  else if (s?.state === 'unavailable' || s?.state === 'timeout') lines.push({ tone: 'info', text: LINE.unavailable });
+  else if (s?.state === 'forbidden') lines.push({ tone: 'warn', text: LINE.forbidden });
 
   const wantChips = readOk && s?.read ? s.read.want : [];
   const styleChips = readOk && s?.read ? s.read.style : [];
@@ -254,7 +259,7 @@ export function MatchPictureSheet({
                 })}
               </View>
               {active !== null && s.dots[active] && !reading ? (
-                <HsvColorPicker key={`${active}`} rgb={labToRgb(s.dots[active])} onChange={(rgb) => setDot(active, rgb)} onClose={() => setActive(null)} />
+                <HsvColorPicker key={`${active}`} rgb={labToRgb(s.dots[active])} onChange={(rgb) => setDot(active, rgb)} onClose={() => setActive(null)} doneTap44 />
               ) : null}
             </Field>
           ) : null}

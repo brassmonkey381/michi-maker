@@ -205,7 +205,7 @@ export function HsvColorPicker({
 
       {/* Hue bar */}
       <View
-        style={styles.hue}
+        style={[styles.hue, doneTap44 && styles.hueTall]}
         onLayout={(e) => setHueW(e.nativeEvent.layout.width)}
         onStartShouldSetResponder={() => true}
         onMoveShouldSetResponder={() => true}
@@ -277,6 +277,8 @@ const styles = StyleSheet.create({
   sv: { width: '100%', height: 150, borderRadius: Radius.control, overflow: 'hidden', borderWidth: 1, borderColor: Palette.hairline },
   svThumb: { position: 'absolute', width: 14, height: 14, marginLeft: -7, marginTop: -7, borderRadius: 7, borderWidth: 2, borderColor: '#fff' },
   hue: { width: '100%', height: 20, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: Palette.hairline },
+  // MIC-137: with doneTap44 the hue bar is a 44 px tall drag target too (the 13 px / 44 px rules).
+  hueTall: { height: 44, borderRadius: 12 },
   hueThumb: { position: 'absolute', width: 4, marginLeft: -2, top: 0, bottom: 0, backgroundColor: '#fff', borderWidth: 1, borderColor: '#000' },
   pickerFooter: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   preview: { width: 22, height: 22, borderRadius: 4, borderWidth: 1, borderColor: Palette.hairline },

@@ -227,8 +227,10 @@ export default function CollectScreen() {
   // In beta (betaFeatures.ts): the art window is offered to the testing accounts only; everyone else builds plain pages.
   const artViewBeta = canEditArtView(user?.id);
   const artWindow = artViewBeta ? artWindowChoice : 'off';
-  // MIC-131: the mat the built binder gets, which the live preview draws too.
-  const artMat = artWindowMat(artWindow);
+  // MIC-131 (behind ?dev=1, flag collect-preview-mats): the mat the built binder gets, which the
+  // live preview draws too. Off, the preview stays plain and every art window builds as before.
+  const previewMats = flag('collect-preview-mats');
+  const artMat = previewMats ? artWindowMat(artWindow) : undefined;
   // The store as of the latest render, for the art fill that runs across awaits after the binder
   // is created (the render-time closure would not know the new binder).
   const storeRef = useRef(store);
@@ -1163,7 +1165,7 @@ export default function CollectScreen() {
               scope={(kind === 'complete' || kind === 'master') && set ? 'set' : 'binder'}
               fill={twoCol}
               groups={split ? groupSizes : null}
-              artWindow={artWindow !== 'off'}
+              artWindow={previewMats && artWindow !== 'off'}
               mat={artMat}
             />
           </View>

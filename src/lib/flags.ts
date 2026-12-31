@@ -98,6 +98,9 @@ export const FLAGS = {
   // editor on this browser lands in the wizard after sign-up; one that has goes home; inside the
   // wizard, a binder or a plan checkout they stay. The sign-up tracking is live regardless.
   'signup-wizard': 'dev',
+  // MIC-131: the builder's live preview draws each pocket on its art-window mat, and "Art window,
+  // white" builds on white paper with black ink (off, white builds as black, as before).
+  'collect-preview-mats': 'dev',
 } as const satisfies Record<string, FlagState>;
 
 export type FlagName = keyof typeof FLAGS;

@@ -65,7 +65,7 @@ const COMPACT = flag('auth-compact');
  */
 const KEEP = flag('auth-keep');
 import type { Profile } from '@/types/domain';
-import { keyboardBoxStyle, useKeyboardBox } from '@/hooks/use-keyboard-box';
+import { KEYBOARD_BOX, keyboardBoxStyle, useKeyboardBox } from '@/hooks/use-keyboard-box';
 
 /**
  * MIC-086 ('dev'): sign in / create account and the signed-in Account view on the one modal shell.
@@ -355,6 +355,7 @@ function AuthForm({
     const usingCode = allowCode && method === 'code';
     const box = (key: NonNullable<typeof focused>) => [
       styles.keepInput,
+      KEYBOARD_BOX && styles.keepInput16,
       { color: theme.text, borderColor: focused === key ? Palette.accent : theme.backgroundSelected },
       focused === key && styles.keepInputFocus,
     ];
@@ -461,7 +462,7 @@ function AuthForm({
             <Field label="Password">
               <View style={[box('password'), styles.keepPasswordRow]}>
                 <TextInput
-                  style={[styles.keepPasswordInput, { color: theme.text }]}
+                  style={[styles.keepPasswordInput, KEYBOARD_BOX && styles.keepInput16, { color: theme.text }]}
                   placeholder={isCreate ? 'Pick a password' : 'Your password'}
                   placeholderTextColor={placeholder}
                   secureTextEntry={!showPassword}
@@ -520,6 +521,7 @@ function AuthForm({
     const keeping = isCreate && isGuest;
     const field = (key: NonNullable<typeof focused>) => [
       styles.keepInput,
+      KEYBOARD_BOX && styles.keepInput16,
       { color: theme.text, borderColor: focused === key ? Palette.accent : theme.backgroundSelected },
       focused === key && styles.keepInputFocus,
     ];
@@ -628,7 +630,7 @@ function AuthForm({
               </ThemedText>
               <View style={[field('password'), styles.keepPasswordRow]}>
                 <TextInput
-                  style={[styles.keepPasswordInput, { color: theme.text }]}
+                  style={[styles.keepPasswordInput, KEYBOARD_BOX && styles.keepInput16, { color: theme.text }]}
                   placeholder={isCreate ? 'Pick a password' : 'Your password'}
                   placeholderTextColor={placeholder}
                   secureTextEntry={!showPassword}
@@ -1675,12 +1677,13 @@ const styles = StyleSheet.create({
     borderRadius: Radii.slot,
     paddingHorizontal: Spacing.three + 2,
     minHeight: 44,
-    // 16 px: iOS zooms the page into any field smaller than that (MIC-134).
-    fontSize: FontSize.md,
+    fontSize: FontSize.control,
   },
+  // 16 px: iOS zooms the page into any field smaller than that (MIC-134, flag keyboard-box).
+  keepInput16: { fontSize: FontSize.md } as object,
   keepInputFocus: { boxShadow: '0 0 0 3px rgba(59,130,246,0.18)' },
   keepPasswordRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  keepPasswordInput: { flex: 1, minHeight: 42, fontSize: FontSize.md, borderWidth: 0, outlineStyle: 'none' } as object,
+  keepPasswordInput: { flex: 1, minHeight: 42, fontSize: FontSize.control, borderWidth: 0, outlineStyle: 'none' } as object,
   keepShow: { color: Palette.link, fontSize: FontSize.label },
   keepHelp: { fontSize: FontSize.base, lineHeight: 16 },
   keepCta: { marginTop: Spacing.one },

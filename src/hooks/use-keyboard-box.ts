@@ -18,6 +18,10 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 
 import { keyboardBoxFrom, type KeyboardBox } from '@/data/keyboardBox';
+import { flag } from '@/lib/flags';
+
+/** Behind ?dev=1 first (flag keyboard-box); off, every caller gets null and keeps today's layout. */
+export const KEYBOARD_BOX = flag('keyboard-box');
 
 export type { KeyboardBox };
 
@@ -25,7 +29,7 @@ export type { KeyboardBox };
 export function useKeyboardBox(active: boolean): KeyboardBox | null {
   const [box, setBox] = useState<KeyboardBox | null>(null);
   useEffect(() => {
-    if (!active || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    if (!KEYBOARD_BOX || !active || Platform.OS !== 'web' || typeof window === 'undefined') return;
     const vv = window.visualViewport;
     if (!vv) return;
     let lastH = -1;

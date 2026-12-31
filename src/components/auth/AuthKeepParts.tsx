@@ -15,6 +15,7 @@ import { FontSize, Palette, Radii, Spacing, Weight } from '@/constants/theme';
 import type { DemoBinder } from '@/data/binderTypes';
 import { facePage } from '@/data/previewPages';
 import { useBinders } from '@/store/binders';
+import { KEYBOARD_BOX } from '@/hooks/use-keyboard-box';
 
 // The print file is paid ($1.99, or a plan's prints), so no perk says print is free (MIC-118, print-d-02).
 const PERKS = ['Open and edit it on any device', 'Share a link and preview your print', 'Free account, no card needed'] as const;
@@ -116,8 +117,22 @@ export function useKeyboardInset(active: boolean): number {
   const [inset, setInset] = useState(0);
   useEffect(() => {
     if (!active) return;
-    // MIC-134: the web is handled by hooks/use-keyboard-box (the sheet is fitted to the visible band);
-    // the old innerHeight arithmetic read 0 on iPhone Safari and would double the lift on Android Chrome.
+    // MIC-134: with the keyboard-box flag the web is handled by hooks/use-keyboard-box (the sheet is
+    // fitted to the visible band); this innerHeight arithmetic read 0 on iPhone Safari and would
+    // double the lift on Android Chrome. Without the flag it stays exactly as it was.
+    if (Platform.OS === 'web') {
+      if (KEYBOARD_BOX) return;
+      const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+      if (!vv) return;
+      const update = () => setInset(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
+      update();
+      vv.addEventListener('resize', update);
+      vv.addEventListener('scroll', update);
+      return () => {
+        vv.removeEventListener('resize', update);
+        vv.removeEventListener('scroll', update);
+      };
+    }
     if (Platform.OS !== 'ios') return;
     const show = Keyboard.addListener('keyboardWillShow', (e) => setInset(e.endCoordinates.height));
     const hide = Keyboard.addListener('keyboardWillHide', () => setInset(0));

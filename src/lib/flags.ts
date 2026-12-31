@@ -105,6 +105,9 @@ export const FLAGS = {
   // (headline, white button, a fan of three cards), the other starts as a list below; the pick-3
   // head sits on the same dark band. Off, the plain "What kind of binder?" list.
   'wizard-dark-start': 'dev',
+  // MIC-134 (owner 2026-12-31: everything behind ?dev=1 first): on a phone every sheet sits above the
+  // keyboard (hooks/use-keyboard-box) and the sign-in boxes are 16 px. Off: today's keyboard inset.
+  'keyboard-box': 'dev',
 } as const satisfies Record<string, FlagState>;
 
 export type FlagName = keyof typeof FLAGS;

@@ -80,7 +80,9 @@ export function PhonePocketSheet({
   const art = slot.type === 'artwork';
   // MIC-086 ('dev'): the pop-over's one list (pocketActions), so both say the same words.
   const shared = MODAL_SHELL
-    ? pocketActions(art, { onReplace, onEditArt, onAutoFill, onSimilar, onColors, onMove, onToTray, onDuplicate, onPickCopy, hasCopy, onStyle, onSplit, onRemove }, { withRemove: true })
+    ? pocketActions(art, { onReplace, onEditArt, onAutoFill, onSimilar, onColors, onMove, onToTray, onDuplicate, onPickCopy, hasCopy, onStyle, onSplit, onRemove }, { withRemove: true }).map((a) =>
+        a.key === 'fill' || a.key === 'similar' ? { ...a, hot: a.key === hot } : a,
+      )
     : null;
   const actions: Action[] = [];
   const push = (a: Action | null | undefined) => !shared && a && actions.push(a);

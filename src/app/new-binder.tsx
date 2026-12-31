@@ -142,7 +142,7 @@ function NewBinderWizard() {
   // MIC-126 (QA 2026-12-31, ?dev=1): a sideways phone (844x390) had the pinned Create binder bar over
   // the Pick 3 search box. Short screens get small picks, no extra lines, and a grid with no floor.
   const shortScreen = PHONE_FIXES && height < 500;
-  const queueW = shortScreen ? 48 : height >= 760 ? 120 : 92;
+  const queueW = shortScreen ? 36 : height >= 760 ? 120 : 92;
   // MIC-132: this browser has been in the wizard (a new account made later goes home, not here).
   useEffect(() => markMadeVisited(), []);
   // `/new-binder?kind=set&set=<id>` opens on that set, picked and loaded, ready for Create binder:
@@ -457,8 +457,8 @@ function NewBinderWizard() {
                 /* MIC-130 follow-up (owner 2026-12-30: the picks still read as thumbnails on a
                    desktop): the queue gets its own band under the title, at card size. */
                 <View style={[styles.queueHead, DARK_START && darkBand.head]} testID="wizard-three-head">
-                  <Text style={[styles.threeTitle, DARK_START && darkBand.title]} numberOfLines={1}>{ASK.three}</Text>
-                  <View style={styles.queueBand} testID="wizard-queue">
+                  {shortScreen ? null : <Text style={[styles.threeTitle, DARK_START && darkBand.title]} numberOfLines={1}>{ASK.three}</Text>}
+                  <View style={[styles.queueBand, shortScreen && styles.queueBandShort]} testID="wizard-queue">
                     {[0, 1, 2].map((i) => (
                       <QueueSlot
                         key={picked[i]?.id ?? `empty-${i}`}
@@ -474,6 +474,17 @@ function NewBinderWizard() {
                       <Text style={[styles.queueCount, DARK_START && darkBand.count]} accessibilityLiveRegion="polite">{`${picked.length} of 3`}</Text>
                       {shortScreen ? null : <Text style={[styles.queueSub, DARK_START && darkBand.sub]}>Create binder adds all three.</Text>}
                     </View>
+                    {shortScreen ? (
+                      <Pressable
+                        onPress={() => create()}
+                        disabled={!ready || loading}
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: !ready || loading }}
+                        testID="wizard-create"
+                        style={({ pressed }) => [styles.primary, styles.createInBand, (!ready || loading) && styles.primaryOff, pressed && styles.pressed]}>
+                        <Text style={styles.primaryText} numberOfLines={1}>{createLabel}</Text>
+                      </Pressable>
+                    ) : null}
                   </View>
                 </View>
               ) : (
@@ -632,7 +643,7 @@ function NewBinderWizard() {
 
       {/* MIC-119: the three-cards step always shows Create, greyed with a hint until three are picked
           (it used to appear only at three, and 89 of 299 left the wizard with no binder). */}
-      {step > 1 ? (
+      {step > 1 && !(shortScreen && kind === 'three' && desktopPicks && !refused) ? (
         <View style={[styles.foot, kind === 'three' && styles.footThree, shortScreen && styles.footShort]}>
           {refused ? (
             <View style={styles.refused}>
@@ -786,6 +797,8 @@ const styles = StyleSheet.create({
   footThree: { paddingTop: Spacing.two, paddingBottom: Spacing.three },
   footShort: { paddingTop: Spacing.one, paddingBottom: Spacing.two },
   browseShort: { minHeight: 0 },
+  queueBandShort: { paddingTop: 0, gap: Spacing.two },
+  createInBand: { height: 44, flex: 1, marginLeft: 'auto', paddingHorizontal: Spacing.three },
   sub: { marginBottom: Spacing.two },
   option: {
     borderWidth: 1,

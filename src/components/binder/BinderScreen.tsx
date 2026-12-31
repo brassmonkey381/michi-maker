@@ -1029,6 +1029,8 @@ export function BinderScreen({
           setDoneHold(true);
           setPickerCell(null);
           setSimilarSeed(null);
+          setPickToHand(false);
+          setCardsCollapsed(true);
         }
         setTimeout(() => setDoneOpen(true), 900);
       }

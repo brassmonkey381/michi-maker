@@ -21,6 +21,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Breakpoints, FontSize, Palette, Radius, Spacing } from '@/constants/theme';
 import { sheet } from '@/constants/ui';
 import { flag } from '@/lib/flags';
+import { keyboardBoxStyle, useKeyboardBox } from '@/hooks/use-keyboard-box';
 
 /**
  * MIC-045 M6: one scrim (scrim45), an X instead of "Close", and on a phone a bottom sheet with a
@@ -54,6 +55,8 @@ export function DialogCard({
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const asSheet = KIT_OVERLAYS && width < Breakpoints.phone;
+  // MIC-134: on a phone the sheet sits in the band the keyboard leaves visible, not under it.
+  const kb = useKeyboardBox(visible && asSheet);
   const body = scroll ? (
     <ScrollView
       style={styles.body}
@@ -68,7 +71,7 @@ export function DialogCard({
     const close = headerRight ?? <CloseButton onPress={onClose} />;
     return (
       <Modal visible={visible} transparent animationType={asSheet ? 'slide' : 'fade'} onRequestClose={onClose}>
-        <Pressable style={asSheet ? styles.sheetBackdrop : sheet.dialogBackdrop} onPress={onClose}>
+        <Pressable style={asSheet ? [styles.sheetBackdrop, keyboardBoxStyle(kb)] : sheet.dialogBackdrop} onPress={onClose}>
           <Pressable
             onPress={(e) => e.stopPropagation()}
             style={[styles.wrap, asSheet ? styles.sheetWrap : { maxWidth }]}>

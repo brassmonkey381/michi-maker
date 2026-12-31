@@ -65,6 +65,7 @@ const COMPACT = flag('auth-compact');
  */
 const KEEP = flag('auth-keep');
 import type { Profile } from '@/types/domain';
+import { keyboardBoxStyle, useKeyboardBox } from '@/hooks/use-keyboard-box';
 
 /**
  * MIC-086 ('dev'): sign in / create account and the signed-in Account view on the one modal shell.
@@ -107,6 +108,9 @@ export function AuthSheet({
   // KEEP on a phone: a bottom sheet for the sign-in form (the signed-in profile keeps its card).
   const bottomSheet = KEEP && windowW < PHONE_MAX_WIDTH && !auth.isSignedIn;
   const kbInset = useKeyboardInset(visible && bottomSheet);
+  // MIC-134: on the web the sheet sits in the band the keyboard leaves visible (iPhone Safari had it
+  // under the keyboard and the AutoFill bar). kbInset stays for native iOS.
+  const kb = useKeyboardBox(visible && bottomSheet);
   const safe = useSafeAreaInsets();
   // WHERE THE SHEET WAS OPENED (MIC-132): the page and the button pressed just before, so a sign-up
   // can be traced to the control that asked for it. While open, a new account waits to be landed
@@ -138,13 +142,13 @@ export function AuthSheet({
   if (bottomSheet) {
     return (
       <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-        <Pressable style={[styles.backdrop, styles.sheetBackdrop]} onPress={onClose}>
+        <Pressable style={[styles.backdrop, styles.sheetBackdrop, keyboardBoxStyle(kb)]} onPress={onClose}>
           <Pressable
             onPress={(e) => e.stopPropagation()}
-            style={[styles.sheetWrap, { marginBottom: kbInset, maxHeight: windowH - kbInset - Spacing.five }]}>
+            style={[styles.sheetWrap, { marginBottom: kbInset, maxHeight: kb ? kb.height - Spacing.three : windowH - kbInset - Spacing.five }]}>
             <ThemedView
               type="background"
-              style={[styles.sheet, { paddingBottom: kbInset ? 0 : safe.bottom }]}
+              style={[styles.sheet, { paddingBottom: kbInset || kb ? 0 : safe.bottom }, kb && { maxHeight: kb.height - Spacing.three }]}
               accessibilityViewIsModal>
               <AuthForm onClose={onClose} onAuthed={onAuthed} isGuest={auth.isGuest} pitch={pitch} phone />
             </ThemedView>
@@ -220,6 +224,8 @@ function AuthForm({
   // KEEP only: the password's Show toggle and which field has focus (its accent ring).
   const [showPassword, setShowPassword] = useState(false);
   const [focused, setFocused] = useState<'email' | 'password' | 'username' | 'code' | null>(null);
+  // MIC-134: a phone keyboard is up (the keep strip steps aside while it is).
+  const kbOpen = !!useKeyboardBox(phone);
 
   // Creating an account *as a guest* links to the current id to keep binders, and email codes
   // switch users (losing them) — so hide the code method only in that one case. Signing in
@@ -561,7 +567,8 @@ function AuthForm({
             {pitchLine}
           </ThemedText>
         ) : null}
-        {keeping ? <KeepBinderStrip compact={phone} /> : null}
+        {/* MIC-134: while the keyboard is up on a phone the strip steps aside, so the box and its button fit. */}
+        {keeping && !kbOpen ? <KeepBinderStrip compact={phone} /> : null}
         {sub ? (
           <ThemedText type="small" themeColor="textSecondary">
             {sub}
@@ -1668,11 +1675,12 @@ const styles = StyleSheet.create({
     borderRadius: Radii.slot,
     paddingHorizontal: Spacing.three + 2,
     minHeight: 44,
-    fontSize: FontSize.control,
+    // 16 px: iOS zooms the page into any field smaller than that (MIC-134).
+    fontSize: FontSize.md,
   },
   keepInputFocus: { boxShadow: '0 0 0 3px rgba(59,130,246,0.18)' },
   keepPasswordRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  keepPasswordInput: { flex: 1, minHeight: 42, fontSize: FontSize.control, borderWidth: 0, outlineStyle: 'none' } as object,
+  keepPasswordInput: { flex: 1, minHeight: 42, fontSize: FontSize.md, borderWidth: 0, outlineStyle: 'none' } as object,
   keepShow: { color: Palette.link, fontSize: FontSize.label },
   keepHelp: { fontSize: FontSize.base, lineHeight: 16 },
   keepCta: { marginTop: Spacing.one },

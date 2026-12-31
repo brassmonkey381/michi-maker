@@ -18,6 +18,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Breakpoints, FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
+import { keyboardBoxStyle, useKeyboardBox } from '@/hooks/use-keyboard-box';
 
 export interface ModalAction {
   label: string;
@@ -74,13 +75,15 @@ export function ModalShell({
   const { width: screenW } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const asSheet = screenW < Breakpoints.phone;
+  // MIC-134: on a phone the sheet sits in the band the keyboard leaves visible, not under it.
+  const kb = useKeyboardBox(visible !== false && asSheet);
   const hasFooter = !!(footer || primary || secondary);
   const hasBody = Children.toArray(children).length > 0;
 
   return (
     <InShell.Provider value>
     <Modal visible={visible} transparent animationType={asSheet ? 'slide' : 'fade'} onRequestClose={onClose}>
-      <Pressable style={[styles.scrim, asSheet ? styles.scrimSheet : styles.scrimCentre]} onPress={onClose}>
+      <Pressable style={[styles.scrim, asSheet ? styles.scrimSheet : styles.scrimCentre, keyboardBoxStyle(kb)]} onPress={onClose}>
         <Pressable
           onPress={(e) => e.stopPropagation()}
           accessibilityRole={'dialog' as never}

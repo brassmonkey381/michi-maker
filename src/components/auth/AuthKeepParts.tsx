@@ -116,18 +116,8 @@ export function useKeyboardInset(active: boolean): number {
   const [inset, setInset] = useState(0);
   useEffect(() => {
     if (!active) return;
-    if (Platform.OS === 'web') {
-      const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-      if (!vv) return;
-      const update = () => setInset(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
-      update();
-      vv.addEventListener('resize', update);
-      vv.addEventListener('scroll', update);
-      return () => {
-        vv.removeEventListener('resize', update);
-        vv.removeEventListener('scroll', update);
-      };
-    }
+    // MIC-134: the web is handled by hooks/use-keyboard-box (the sheet is fitted to the visible band);
+    // the old innerHeight arithmetic read 0 on iPhone Safari and would double the lift on Android Chrome.
     if (Platform.OS !== 'ios') return;
     const show = Keyboard.addListener('keyboardWillShow', (e) => setInset(e.endCoordinates.height));
     const hide = Keyboard.addListener('keyboardWillHide', () => setInset(0));

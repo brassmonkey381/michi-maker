@@ -24,6 +24,7 @@ import { isSupabaseConfigured } from '@/lib/env';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/store/auth';
 import { flag } from '@/lib/flags';
+import { keyboardBoxStyle, useKeyboardBox } from '@/hooks/use-keyboard-box';
 
 /**
  * MIC-086 round 6 ('dev', row 70): a shorter sub line, and an error takes the hint's place under the
@@ -49,6 +50,8 @@ export function UsernameGate() {
     typeof requested === 'string' && RULE.test(requested.trim().toLowerCase()) ? requested.trim().toLowerCase() : null;
   const [value, setValue] = useState(requestedName ?? '');
   const [busy, setBusy] = useState(false);
+  // MIC-134: the card centres in the band the keyboard leaves visible (its input opens the keyboard at once).
+  const kb = useKeyboardBox(true);
   const [error, setError] = useState<string | null>(null);
   const [autoState, setAutoState] = useState<'idle' | 'claiming' | 'failed'>(requestedName ? 'claiming' : 'idle');
   const tried = useRef(false);
@@ -84,7 +87,7 @@ export function UsernameGate() {
           autoFocused, so on a phone the keyboard opens the instant a new account first sees the
           app, over a card centred in the viewport, and Claim was underneath it with no way to
           scroll. Same treatment AuthSheet already gives its card. */}
-      <View style={styles.backdrop}>
+      <View style={[styles.backdrop, kb && styles.backdropKb, keyboardBoxStyle(kb)]}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.cardWrap}>
@@ -156,6 +159,7 @@ export function UsernameGate() {
 }
 
 const styles = StyleSheet.create({
+  backdropKb: { padding: Spacing.two },
   backdrop: {
     flex: 1,
     backgroundColor: Palette.scrim45,

@@ -44,6 +44,7 @@ import { useCatalog } from '@/hooks/use-catalog';
 import { useBinders } from '@/store/binders';
 import { NewBinderChat } from '@/components/wizard/NewBinderChat';
 import { flag } from '@/lib/flags';
+import { markMadeVisited } from '@/lib/signupLanding';
 
 type Kind = 'pokemon' | 'set' | 'artist' | 'three';
 
@@ -130,6 +131,8 @@ function NewBinderWizard() {
   // Desktop queue cards: 120 px wide, a little smaller on a short window so a full row of
   // results still shows above the fold.
   const queueW = height >= 760 ? 120 : 92;
+  // MIC-132: this browser has been in the wizard (a new account made later goes home, not here).
+  useEffect(() => markMadeVisited(), []);
   // `/new-binder?kind=set&set=<id>` opens on that set, picked and loaded, ready for Create binder:
   // the "Start a <set> binder" link on each /sets/<slug> planner page (MIC-037). The guest cap
   // below applies exactly as it does to a set picked by hand. An unknown id leaves the set list.

@@ -34,6 +34,7 @@ import { Platform } from 'react-native';
 
 import { track, startSession, resetSessionUser, endSession, hopOrigin, hopPayload } from '@/lib/analytics';
 import { freshIdentity } from '@/data/freshIdentity';
+import { noteGuestUpgrade } from '@/lib/signupLanding';
 import { recentlyCreated, sendRedditSignUp } from '@/lib/redditCapi';
 import { forgetAuthHop, rememberAuthHop } from '@/lib/authHop';
 import { authRedirectUrl } from '@/lib/authRedirect';
@@ -441,6 +442,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await supabase.auth.refreshSession().catch(() => undefined);
       // Guest → permanent account, same uid: records under the guest's own session/user.
       track('account.created', { via: 'guest_upgrade' });
+      noteGuestUpgrade(data.user?.id); // MIC-132: a new account, though its row is the guest's older one
       const confirmed = !!data.user?.email_confirmed_at;
       return { error: null, needsEmailConfirmation: !confirmed };
     },

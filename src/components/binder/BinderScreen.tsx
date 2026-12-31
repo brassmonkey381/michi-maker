@@ -28,6 +28,7 @@ import { HandOrPageSheet, type HandOrPage, PlaceSheet } from '@/components/binde
 import { addAllDetail, addAllResult, backOfBinder, cardsInBinder, planAddAll } from '@/data/addAll';
 import { HandSelectionSheet } from '@/components/binder/HandSelectionSheet';
 import { flag } from '@/lib/flags';
+import { markMadeVisited } from '@/lib/signupLanding';
 
 /** MIC-045 M5: the add-to-hand toast with the card's picture and the hand count. */
 const TOAST_V2 = flag('toast-v2');
@@ -433,6 +434,10 @@ export function BinderScreen({
    */
   const onCoverContext = useCallback((ctx: CoverToolsContext | null) => setCoverCtx(ctx), []);
   const editing = editingWanted && store.canEdit && !contestLocked;
+  // MIC-132: this browser has been in the binder editor (a new account made later goes home, not to the wizard).
+  useEffect(() => {
+    if (editing) markMadeVisited();
+  }, [editing]);
   // `?fill=<slotId>`: the way back from a web sign-in a guest started inside the Fill page sheet
   // (lib/authReturn). Resolved ONCE, at mount, from the binder the route already found in the
   // store: which page holds the pocket, so pageIndex, selectedSlotId and autoFillOpen below start

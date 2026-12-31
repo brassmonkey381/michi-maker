@@ -13,7 +13,7 @@
 
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { busyLook, useBusyAction } from '@/hooks/use-busy-action';
 import {
   ActivityIndicator,
@@ -42,6 +42,7 @@ import { Breakpoints, FontSize, Palette, Radii, Radius, Spacing, Weight } from '
 import { useTheme } from '@/hooks/use-theme';
 import { providerAvatarUrl, withAvatarOfferAccepted } from '@/data/avatarConsent';
 import { track } from '@/lib/analytics';
+import { recentPress, setSheetOrigin, sheetOpened, sheetOrigin } from '@/lib/signupLanding';
 import { pruneAvatars, uploadAvatarImage } from '@/lib/uploadAvatar';
 import { useAuth, type OAuthProvider } from '@/store/auth';
 import { flag } from '@/lib/flags';
@@ -107,6 +108,20 @@ export function AuthSheet({
   const bottomSheet = KEEP && windowW < PHONE_MAX_WIDTH && !auth.isSignedIn;
   const kbInset = useKeyboardInset(visible && bottomSheet);
   const safe = useSafeAreaInsets();
+  // WHERE THE SHEET WAS OPENED (MIC-132): the page and the button pressed just before, so a sign-up
+  // can be traced to the control that asked for it. While open, a new account waits to be landed
+  // (components/auth/SignupLanding) until the sheet has closed.
+  useEffect(() => {
+    if (!visible) return;
+    if (!auth.isSignedIn) {
+      const page = typeof window !== 'undefined' && window.location ? window.location.pathname : '';
+      const o = { page, button: recentPress() };
+      setSheetOrigin(o);
+      track('auth.sheet_open', { ...o, guest: auth.isGuest, pitch: !!pitch });
+    }
+    return sheetOpened();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per open
+  }, [visible]);
 
   // Owner, 2026-12-01 (MIC-086 row 69): the sign-in FORM on a phone stays on today's sheet, which rides
   // the keyboard; the shell's bottom sheet has no keyboard inset. Desktop and the Account view use the shell.
@@ -253,6 +268,7 @@ function AuthForm({
   // the username. If the username turns out to be taken, the account still exists, so we close and
   // let the app-wide UsernameGate prompt for a different one rather than stranding a half-made state.
   const createWithUsername = async (uname: string) => {
+    track('auth.signup_start', { method: 'password', guest: isGuest, ...sheetOrigin() });
     setBusy(true);
     setError(null);
     setInfo(null);
@@ -298,6 +314,7 @@ function AuthForm({
         setError(null);
         setInfo(null);
         try {
+          if (isCreate) track('auth.signup_start', { method: 'code', guest: isGuest, ...sheetOrigin() });
           const r = await auth.sendEmailCode(email);
           if (r.error) {
             setError(r.error);
@@ -317,8 +334,10 @@ function AuthForm({
     return run(() => auth.verifyEmailCode(email, code));
   };
 
-  const oauth = (provider: OAuthProvider) =>
-    run(() => (isCreate && isGuest ? auth.linkOAuth(provider) : auth.signInWithOAuth(provider)));
+  const oauth = (provider: OAuthProvider) => {
+    if (isCreate) track('auth.signup_start', { method: provider, guest: isGuest, ...sheetOrigin() });
+    return run(() => (isCreate && isGuest ? auth.linkOAuth(provider) : auth.signInWithOAuth(provider)));
+  };
 
   const inputStyle = [styles.input, { color: theme.text, borderColor: theme.backgroundSelected }];
   const placeholder = theme.textSecondary;

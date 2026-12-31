@@ -88,3 +88,9 @@ export function consumeAuthReturn(): string | null {
   forgetAuthReturn();
   return n && isSafeReturnPath(n.path) ? n.path : null;
 }
+
+/** The pinned return path, if one is set and fresh, without using it up (MIC-132: a plan pressed before sign-up). */
+export function pinnedReturnPath(): string | null {
+  const n = read();
+  return n?.pinned ? n.path : null;
+}

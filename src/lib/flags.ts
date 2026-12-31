@@ -94,6 +94,10 @@ export const FLAGS = {
   'free-tries-v2': 'dev',
   // MIC-130: the pick-3 wizard says Pick, and on a desktop the three picks show at card size.
   'pick3-queue': 'dev',
+  // MIC-132 (owner, 2026-12-30): a brand-new account that has not opened the wizard or a binder
+  // editor on this browser lands in the wizard after sign-up; one that has goes home; inside the
+  // wizard, a binder or a plan checkout they stay. The sign-up tracking is live regardless.
+  'signup-wizard': 'dev',
 } as const satisfies Record<string, FlagState>;
 
 export type FlagName = keyof typeof FLAGS;

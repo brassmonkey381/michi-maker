@@ -9,6 +9,8 @@ import { RouteTracker } from '@/components/analytics/RouteTracker';
 import { initRedditPixel } from '@/lib/redditPixel';
 import { AvatarConsentPrompt } from '@/components/auth/AvatarConsentPrompt';
 import { UsernameGate } from '@/components/auth/UsernameGate';
+import { SignupLanding } from '@/components/auth/SignupLanding';
+import { installPressTracking } from '@/lib/signupLanding';
 import { ProStatusBanner } from '@/components/monetization/ProStatusBanner';
 import { PageArtProgress } from '@/components/binder/PageArtProgress';
 import { HolidayPopup } from '@/components/monetization/HolidayPopup';
@@ -45,6 +47,7 @@ export default function TabLayout() {
     initRedditPixel();
     // MIC-128: uncaught errors and failed requests, with the screen they happened on.
     installGlitchTracking();
+    installPressTracking(); // MIC-132: which button opened an account sheet
     return () => document.removeEventListener('dragstart', prevent);
   }, []);
 
@@ -109,6 +112,7 @@ export default function TabLayout() {
             </ThemedView>
             {/* Blocks any real account with no @username yet — required, immutable, once per account. */}
             <UsernameGate />
+            <SignupLanding />
             {/* Offers back the profile photo withdrawn by 20260826140000. Mounted here rather
                 than on a screen because it is owed to the account, not to a page: whatever they
                 open after signing in — the home page included — the ask is waiting. It never

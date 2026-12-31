@@ -13,6 +13,7 @@ import {
   normalizeRecord,
   resolveSeededState,
   resolveSeededStateV2,
+  seededCopyV2For,
   resolveState,
   type WalkthroughRecord,
 } from './firstPocketWalkthrough.ts';
@@ -188,4 +189,15 @@ test('seeded copy V2: three steps, numbered, short, no em-dashes, never PRO or F
   assert.equal(SEEDED_COPY_V2.complete.action, 'Fill this page');
   assert.match(SEEDED_COPY_V2.lookalike.body, /Similar/);
   assert.equal(SEEDED_COPY_V2.filled.title, 'Create an account to save your binder');
+});
+
+test('seeded (MIC-126): a signed-in account skips the account ask, and its guide counts two steps', () => {
+  const signed = { ...seededV2, signedIn: true };
+  assert.deepEqual(resolveSeededStateV2(signed), { show: true, step: 'complete' });
+  assert.deepEqual(resolveSeededStateV2({ ...signed, completed: true }), { show: true, step: 'lookalike' });
+  assert.deepEqual(resolveSeededStateV2({ ...signed, completed: true, placedOwn: true }), { show: false, retire: 'placed' });
+  assert.deepEqual([seededCopyV2For('complete', true).index, seededCopyV2For('complete', true).total], [1, 2]);
+  assert.deepEqual([seededCopyV2For('lookalike', true).index, seededCopyV2For('lookalike', true).total], [2, 2]);
+  // A guest keeps three steps.
+  assert.deepEqual([seededCopyV2For('lookalike', false).index, seededCopyV2For('lookalike', false).total], [3, 3]);
 });

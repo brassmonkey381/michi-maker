@@ -24,7 +24,7 @@ import {
   normalizeRecord,
   resolveSeededState,
   resolveSeededStateV2,
-  SEEDED_COPY_V2,
+  seededCopyV2For,
   resolveState,
   type SeededStep,
   type WalkthroughCopy,
@@ -183,7 +183,7 @@ export function useFirstPocketWalkthrough({
   const state =
     variant === 'seeded'
       ? GUIDE_V2
-        ? resolveSeededStateV2({ record, editing, studio, completed, pageFull, arrivedFull, placedOwn, askPassed })
+        ? resolveSeededStateV2({ record, editing, studio, completed, pageFull, arrivedFull, placedOwn, askPassed, signedIn: !!userId && !isGuest })
         : resolveSeededState({ record, editing, studio, completed, pageFull, arrivedFull, searching, placedOwn: searching && cardCount > searchBaseline })
       : resolveState({ hasCard, hadCardOnArrival, record, editing, studio, pickerOpen, filled: fillSeen || fillOpen || (!narrow && !pickerOpen) });
   const step = state.show && !later ? state.step : null;
@@ -275,7 +275,7 @@ export function useFirstPocketWalkthrough({
 
   const copy = (): WalkthroughCopy | null => {
     if (!step) return null;
-    if (step === 'complete' || step === 'lookalike' || step === 'filled' || step === 'search') return GUIDE_V2 ? SEEDED_COPY_V2[step] : step === 'lookalike' ? null : SEEDED_COPY[step];
+    if (step === 'complete' || step === 'lookalike' || step === 'filled' || step === 'search') return GUIDE_V2 ? seededCopyV2For(step, !!userId && !isGuest) : step === 'lookalike' ? null : SEEDED_COPY[step];
     if (step === 'placed' && isGuest) return GUIDE_V2 ? WALKTHROUGH_COPY_GUEST_PLACED_V2 : WALKTHROUGH_COPY_GUEST_PLACED;
     return WALKTHROUGH_COPY[step];
   };

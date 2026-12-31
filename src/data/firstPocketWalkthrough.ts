@@ -352,17 +352,31 @@ export const SEEDED_COPY_V2 = {
 } as const satisfies Record<SeededStep, WalkthroughCopy>;
 
 /** The V2 resolver's inputs: the live ones without the search step, plus the account ask passed. */
-export type SeededInputsV2 = Omit<SeededInputs, 'searching'> & { askPassed: boolean };
+export type SeededInputsV2 = Omit<SeededInputs, 'searching'> & {
+  askPassed: boolean;
+  /** A real (not guest) account: it already has an account, so the account ask is skipped (QA 2026-12-30). */
+  signedIn?: boolean;
+};
 
 /** The seeded variant's resolveState: fill, the account ask, then a look-alike of their own, which
  *  ends it via 'placed' (MIC-126). The look-alike's cross ends it too (in the hook). */
-export function resolveSeededStateV2({ record, editing, studio, completed, pageFull, arrivedFull, placedOwn, askPassed }: SeededInputsV2): SeededState {
+export function resolveSeededStateV2({ record, editing, studio, completed, pageFull, arrivedFull, placedOwn, askPassed, signedIn = false }: SeededInputsV2): SeededState {
   if (record.retiredAt) return { show: false, retire: null };
   if (arrivedFull) return { show: false, retire: 'not-needed' };
   if (!editing || studio) return { show: false, retire: null };
   if (record.opens > MAX_EDITOR_OPENS) return { show: false, retire: 'ignored' };
   if (!completed && !pageFull) return { show: true, step: 'complete' };
-  if (!askPassed) return { show: true, step: 'filled' };
+  if (!askPassed && !signedIn) return { show: true, step: 'filled' };
   if (placedOwn) return { show: false, retire: 'placed' };
   return { show: true, step: 'lookalike' };
+}
+
+/**
+ * The MIC-126 guide's card copy for a step. A signed-in account never sees the account ask, so its
+ * guide is two steps: the fill is 1 of 2 and the look-alike 2 of 2, with no gap in the count.
+ */
+export function seededCopyV2For(step: 'complete' | 'filled' | 'lookalike' | 'search', signedIn: boolean) {
+  const c = SEEDED_COPY_V2[step];
+  if (!signedIn || step === 'filled' || step === 'search') return c;
+  return { ...c, total: SEEDED_TOTAL - 1, index: step === 'lookalike' ? 2 : c.index };
 }

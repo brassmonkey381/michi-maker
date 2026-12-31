@@ -152,6 +152,15 @@ function NewBinderWizard() {
   const [query, setQuery] = useState('');
   const [cards, setCards] = useState<CatalogCard[]>([]);
   const [picked, setPicked] = useState<CatalogCard[]>([]);
+  // A fourth pick's "remove one first" line (pick-3 queue): a count, so a repeat restarts its timer.
+  const [fullNote, setFullNote] = useState(0);
+  useEffect(() => {
+    if (!fullNote) return;
+    const t = setTimeout(() => setFullNote(0), 4000);
+    return () => clearTimeout(t);
+  }, [fullNote]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- a pick removed answers the line
+  useEffect(() => { if (picked.length < 3) setFullNote(0); }, [picked.length]);
   const [sets, setSets] = useState<SetMeta[]>([]);
   const [set, setSet] = useState<SetMeta | null>(null);
   const [loading, setLoading] = useState(!!linkedSet);
@@ -264,7 +273,10 @@ function NewBinderWizard() {
       return true;
     }
     if (picked.length >= 3) {
-      showToast('You have picked 3. Remove one above to pick this one.');
+      // QA 2026-12-30: the toast sat on Create binder and took its press. Under the pick-3 queue the
+      // message is a line under the queue instead, nowhere near the button.
+      if (PICK3_V2) setFullNote((n) => n + 1);
+      else showToast('You have picked 3. Remove one above to pick this one.');
       return false;
     }
     setPicked((p) => (p.some((x) => x.id === c.id) || p.length >= 3 ? p : [...p, c]));
@@ -491,6 +503,11 @@ function NewBinderWizard() {
                 )}
               </View>
               )}
+              {PICK3_V2 && fullNote ? (
+                <Text style={styles.fullNote} accessibilityLiveRegion="polite" testID="wizard-full-note">
+                  You have picked 3. Remove one above to pick this one.
+                </Text>
+              ) : null}
               <View style={styles.browse} testID="wizard-browse">
                 <CardBrowse
                   catalog={catalog}
@@ -730,6 +747,7 @@ const styles = StyleSheet.create({
   queueBand: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingTop: 8, paddingRight: 8 },
   queueSide: { gap: 4, marginLeft: Spacing.one, flexShrink: 1 },
   queueSub: { fontSize: FontSize.body, color: Palette.ink2 },
+  fullNote: { fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink, backgroundColor: Palette.panel, borderRadius: Radius.panel, paddingHorizontal: Spacing.three, paddingVertical: 10, marginTop: Spacing.two },
   queueCount: { fontSize: FontSize.lg, fontWeight: Weight.bold, color: Palette.ink },
   // The phone keeps its one-line header (MIC-053); a desktop shows the picks at card size.
   slotSmall: { width: 32, height: 45 },

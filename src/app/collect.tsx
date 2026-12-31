@@ -67,7 +67,7 @@ import { fetchStockArtForPanel } from '@/lib/stockArt';
 import { useAuth } from '@/store/auth';
 import { useBinders } from '@/store/binders';
 import { SetBuildView } from '@/components/collect/SetBuildView';
-import { KindTiles, SetPreviewPanel, StepHead } from '@/components/collect/SetBindersPreview';
+import { artWindowMat, KindTiles, SetPreviewPanel, StepHead } from '@/components/collect/SetBindersPreview';
 import { flag } from '@/lib/flags';
 
 /** MIC-017 piece 12 ('dev'): the checklist build view for a set. */
@@ -227,6 +227,8 @@ export default function CollectScreen() {
   // In beta (betaFeatures.ts): the art window is offered to the testing accounts only; everyone else builds plain pages.
   const artViewBeta = canEditArtView(user?.id);
   const artWindow = artViewBeta ? artWindowChoice : 'off';
+  // MIC-131: the mat the built binder gets, which the live preview draws too.
+  const artMat = artWindowMat(artWindow);
   // The store as of the latest render, for the art fill that runs across awaits after the binder
   // is created (the render-time closure would not know the new binder).
   const storeRef = useRef(store);
@@ -619,7 +621,7 @@ export default function CollectScreen() {
     const created = store.createBinder({
       title,
       pages: built,
-      ...(artWindow !== 'off' ? { pageStyle: { artView: 'window' as const } } : {}),
+      ...(artWindow !== 'off' ? { pageStyle: { artView: 'window' as const, ...(artMat ? { mat: artMat } : {}) } } : {}),
       ...(curated ? { description: `${curated} pages each one idea, then the rest in order in michi layouts.` } : {}),
     });
     if (!created) {
@@ -1161,6 +1163,8 @@ export default function CollectScreen() {
               scope={(kind === 'complete' || kind === 'master') && set ? 'set' : 'binder'}
               fill={twoCol}
               groups={split ? groupSizes : null}
+              artWindow={artWindow !== 'off'}
+              mat={artMat}
             />
           </View>
         </View>

@@ -15,7 +15,11 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CatalogCard } from 'tcgscan-browse';
 
+import { StockCard } from '@/components/binder/ArtViewCard';
 import { FontSize, Fonts, Palette, Radius, Spacing, Weight } from '@/constants/theme';
+import { cardFrame } from '@/data/artView';
+import { LOOK_BLACK, type MatStyle } from '@/data/matStyle';
+import { useFrames } from '@/hooks/use-frames';
 import { groupPageSlices, type CollectorKind, type CollectorPocket, variantShort } from '@/data/collectorBinders';
 import { completionOf } from '@/data/completion';
 import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
@@ -101,6 +105,15 @@ export function KindTiles({ options, value, onChange, tileWidth }: {
   );
 }
 
+/**
+ * MIC-131: the mat a collector binder is built on for each "Cards show" choice, which the live
+ * preview draws too. Black is the stock card's own near-black (no mat set); white is white paper
+ * with black ink (before MIC-131 the built binder ignored white and drew black).
+ */
+export function artWindowMat(choice: 'off' | 'black' | 'white'): MatStyle | undefined {
+  return choice === 'white' ? { paper: '#ffffff', ink: LOOK_BLACK } : undefined;
+}
+
 /** "001" for a plain short number, the number as printed otherwise ("TG01", "SV-P 12"). */
 function pocketNumber(card: CatalogCard | undefined): string {
   const n = card?.number?.split('/')[0]?.trim() ?? '';
@@ -125,6 +138,8 @@ export function SetPreviewPanel({
   scope = 'binder',
   fill = false,
   groups = null,
+  artWindow = false,
+  mat,
 }: {
   title: string;
   meta: string;
@@ -149,8 +164,15 @@ export function SetPreviewPanel({
   fill?: boolean;
   /** MIC-091: section sizes when each name starts a new page; the pages then break between them. */
   groups?: readonly number[] | null;
+  /** MIC-131: the binder will open in the art window view, so each pocket is drawn as the binder's
+   *  stock card (ArtViewCard StockCard), on `mat`, exactly as the built binder draws it. A full-art
+   *  card has no window and stays a whole card there, so it does here too. */
+  artWindow?: boolean;
+  /** The mat the built binder gets (PageStyle.mat); absent is the stock near-black. */
+  mat?: MatStyle;
 }) {
   const manifestReady = useImageManifest();
+  const frames = useFrames(artWindow);
   const perPage = shape.rows * shape.cols;
   const list = pockets ?? [];
   const slices = useMemo(() => groupPageSlices(list.length, perPage, groups), [list.length, perPage, groups]);
@@ -210,21 +232,49 @@ export function SetPreviewPanel({
                   const c = cardOf(p.cardId);
                   const own = !!owned?.has(p.cardId);
                   const price = priceOf(p.cardId, p.finish);
+                  // MIC-131: a windowed card on its mat, as the built binder draws it. The mat carries
+                  // the name and number, so the pocket number chip and the "missing" wash stay off it
+                  // (the wash turned a black mat grey); the price moves to the top right, over the art.
+                  const frame = artWindow ? cardFrame(c, frames) : undefined;
+                  const onMat = !!frame && frame.kind !== 'full';
                   return (
                     <View
                       key={`${p.cardId}-${i}`}
                       style={[styles.pocket, { width: cell, height: cellH }]}
                       accessibilityLabel={`${pocketNumber(c)} ${c?.name ?? 'Card'}${p.finish ? ` (${variantShort(p.finish)})` : ''}, ${own ? 'owned' : 'not collected yet'}`}
                       testID={own ? 'collect-pocket-owned' : 'collect-pocket-missing'}>
-                      {manifestReady ? (
-                        <Image source={{ uri: cardThumbUrl(p.cardId, 245) }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                      ) : null}
+                      {(() => {
+                        if (onMat) {
+                          return (
+                            <View style={StyleSheet.absoluteFill} testID="collect-pocket-mat">
+                              <StockCard
+                                card={c}
+                                frame={frame!}
+                                mat={mat}
+                                radius={7}
+                                small={cell < 90}
+                                renderImage={() => (manifestReady ? <Image source={{ uri: cardThumbUrl(p.cardId, 'full') }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null)}
+                              />
+                            </View>
+                          );
+                        }
+                        return manifestReady ? (
+                          <Image source={{ uri: cardThumbUrl(p.cardId, 245) }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                        ) : null;
+                      })()}
                       {own ? (
                         // The binder Owned view's mark (BinderGrid OwnedBadge): a green circle, white check.
                         <View style={[styles.ownedBadge, cell < 70 && styles.ownedBadgeSmall]}>
                           <Text style={[styles.ownedBadgeText, cell < 70 && styles.ownedBadgeTextSmall]}>✓</Text>
                         </View>
                       ) : (
+                        onMat ? (
+                          typeof price === 'number' && price > 0 ? (
+                            <View style={styles.pricePillMat}>
+                              <Text style={[styles.price, cell < 70 && styles.priceSmall]} numberOfLines={1}>{formatUsd(price)}</Text>
+                            </View>
+                          ) : null
+                        ) : (
                         <>
                           <View style={styles.fade} />
                           <View style={styles.missingText}>
@@ -237,6 +287,7 @@ export function SetPreviewPanel({
                             </View>
                           ) : null}
                         </>
+                        )
                       )}
                     </View>
                   );
@@ -325,6 +376,7 @@ const styles = StyleSheet.create({
   numSmall: { fontSize: 13 },
   finish: { fontSize: 10, fontWeight: Weight.semibold, color: '#3f3b35' },
   pricePill: { position: 'absolute', left: 4, bottom: 4, maxWidth: '92%', paddingHorizontal: 5, paddingVertical: 1, borderRadius: Radius.pill, backgroundColor: 'rgba(255,255,255,0.92)' },
+  pricePillMat: { position: 'absolute', right: 4, top: 4, maxWidth: '92%', paddingHorizontal: 5, paddingVertical: 1, borderRadius: Radius.pill, backgroundColor: 'rgba(255,255,255,0.92)' },
   price: { fontSize: FontSize.sm, fontWeight: Weight.bold, color: '#1f8a4c' },
   priceSmall: { fontSize: 10 },
   ownedBadge: { position: 'absolute', top: 4, left: 4, width: 18, height: 18, borderRadius: 9, backgroundColor: '#2e9e5b', alignItems: 'center', justifyContent: 'center' },

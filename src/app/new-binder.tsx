@@ -124,6 +124,7 @@ const DARK_START = flag('wizard-dark-start');
  * MIC-126 phone QA (Triage, 2026-12-31; 'dev'): Cancel / Back are 44 px tall, and on a phone the
  * pick-3 queue sits on its own row under the title with cards 48 px wide instead of 32.
  */
+const GUIDE_V2_START = flag('starter-guide-v2');
 const PHONE_FIXES = flag('phone-qa-fixes');
 
 function NewBinderWizard() {
@@ -138,7 +139,10 @@ function NewBinderWizard() {
   const { width, height } = useWindowDimensions();
   // Desktop queue cards: 120 px wide, a little smaller on a short window so a full row of
   // results still shows above the fold.
-  const queueW = height >= 760 ? 120 : 92;
+  // MIC-126 (QA 2026-12-31, ?dev=1): a sideways phone (844x390) had the pinned Create binder bar over
+  // the Pick 3 search box. Short screens get small picks, no extra lines, and a grid with no floor.
+  const shortScreen = PHONE_FIXES && height < 500;
+  const queueW = shortScreen ? 48 : height >= 760 ? 120 : 92;
   // MIC-132: this browser has been in the wizard (a new account made later goes home, not here).
   useEffect(() => markMadeVisited(), []);
   // `/new-binder?kind=set&set=<id>` opens on that set, picked and loaded, ready for Create binder:
@@ -328,7 +332,9 @@ function NewBinderWizard() {
     const pages = pagesForCards(capped.map((c) => c.id));
     // MIC-054: a one-Pokémon or one-artist binder opens on its last page for the walkthrough; when
     // that page is exactly full it gets one empty page after it (within the page cap) to start on.
-    const landing = kind === 'pokemon' || kind === 'artist' ? walkthroughLanding('_', pages) : null;
+    // MIC-126 (QA 2026-12-31, ?dev=1): under the guide v2 these open on page 1 with no sheet, like One
+    // set; the last-page landing put a "Complete this page" sheet of other Pokémon over an Eevee binder.
+    const landing = (kind === 'pokemon' || kind === 'artist') && !GUIDE_V2_START ? walkthroughLanding('_', pages) : null;
     if (landing?.addPage && pages.length < pageCap) pages.push(emptyPage(pages[0]?.rows ?? 3, pages[0]?.cols ?? 3, `Page ${pages.length + 1}`));
     // At the page cap (a guest's 9 pages, all full) there is no room for that page: the last page
     // gives back its last 3 cards instead, so it is part-filled and the walkthrough can run there.
@@ -340,6 +346,10 @@ function NewBinderWizard() {
     track('wizard.create', { wizard: 'new-binder', kind, cards: capped.length, pages: pages.length, capped: chosen.length > capped.length, ok: !!made });
     if (!made) {
       setRefused(true);
+      return;
+    }
+    if ((kind === 'pokemon' || kind === 'artist') && GUIDE_V2_START) {
+      router.replace(`/binder/${made.id}?edit=1` as Href);
       return;
     }
     if (kind === 'pokemon' || kind === 'artist') {
@@ -462,7 +472,7 @@ function NewBinderWizard() {
                     ))}
                     <View style={styles.queueSide}>
                       <Text style={[styles.queueCount, DARK_START && darkBand.count]} accessibilityLiveRegion="polite">{`${picked.length} of 3`}</Text>
-                      <Text style={[styles.queueSub, DARK_START && darkBand.sub]}>Create binder adds all three.</Text>
+                      {shortScreen ? null : <Text style={[styles.queueSub, DARK_START && darkBand.sub]}>Create binder adds all three.</Text>}
                     </View>
                   </View>
                 </View>
@@ -514,7 +524,7 @@ function NewBinderWizard() {
                   You have picked 3. Remove one above to pick this one.
                 </Text>
               ) : null}
-              <View style={styles.browse} testID="wizard-browse">
+              <View style={[styles.browse, shortScreen && styles.browseShort]} testID="wizard-browse">
                 <CardBrowse
                   catalog={catalog}
                   compactHeader
@@ -623,7 +633,7 @@ function NewBinderWizard() {
       {/* MIC-119: the three-cards step always shows Create, greyed with a hint until three are picked
           (it used to appear only at three, and 89 of 299 left the wizard with no binder). */}
       {step > 1 ? (
-        <View style={[styles.foot, kind === 'three' && styles.footThree]}>
+        <View style={[styles.foot, kind === 'three' && styles.footThree, shortScreen && styles.footShort]}>
           {refused ? (
             <View style={styles.refused}>
               <Text style={styles.refusedText}>You already have a binder. Open it, or make room for another with a free account.</Text>
@@ -640,7 +650,7 @@ function NewBinderWizard() {
             </View>
           ) : null}
           {chosen.length > capped.length && store.tier !== 'guest' ? <Text style={styles.capLine}>The first {cardCap} cards go in. PRO holds more.</Text> : null}
-          {kind === 'three' && !ready ? (
+          {kind === 'three' && !ready && !shortScreen ? (
             <Text style={styles.threeHint} testID="wizard-three-hint">
               Pick {3 - picked.length} more {3 - picked.length === 1 ? 'card' : 'cards'} to create your binder.
             </Text>
@@ -774,6 +784,8 @@ const styles = StyleSheet.create({
   slotX: { position: 'absolute', top: -8, right: -8, width: 24, height: 24, borderRadius: 12, backgroundColor: Palette.ink, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: Palette.surface },
   slotXText: { fontSize: 13, fontWeight: Weight.bold, color: '#fff', lineHeight: 15 },
   footThree: { paddingTop: Spacing.two, paddingBottom: Spacing.three },
+  footShort: { paddingTop: Spacing.one, paddingBottom: Spacing.two },
+  browseShort: { minHeight: 0 },
   sub: { marginBottom: Spacing.two },
   option: {
     borderWidth: 1,

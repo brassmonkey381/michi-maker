@@ -36,6 +36,7 @@ export function PhonePocketSheet({
   bottom,
   onLayoutHeight,
   hint,
+  hot = 'fill',
   onReplace,
   onEditArt,
   onAutoFill,
@@ -59,6 +60,8 @@ export function PhonePocketSheet({
   onLayoutHeight: (h: number) => void;
   /** The one-time hint about this sheet, shown inside it until Got it. */
   hint?: { title: string; body: string; onDone: () => void } | null;
+  /** Which action is lit (MIC-126): Fill page as always, or Similar while the guide asks for a look-alike. */
+  hot?: 'fill' | 'similar';
   onReplace?: () => void;
   onEditArt?: () => void;
   onAutoFill?: () => void;
@@ -82,8 +85,8 @@ export function PhonePocketSheet({
   const actions: Action[] = [];
   const push = (a: Action | null | undefined) => !shared && a && actions.push(a);
   if (shared) actions.push(...shared);
-  push(onAutoFill && { key: 'fill', glyph: '✦', word: 'Fill page', label: 'Fill page: build the page around this card', onPress: onAutoFill, hot: true });
-  push(onSimilar && { key: 'similar', glyph: '≈', word: 'Similar', label: 'Cards like this one', onPress: onSimilar });
+  push(onAutoFill && { key: 'fill', glyph: '✦', word: 'Fill page', label: 'Fill page: build the page around this card', onPress: onAutoFill, hot: hot === 'fill' });
+  push(onSimilar && { key: 'similar', glyph: '≈', word: 'Similar', label: 'Cards like this one', onPress: onSimilar, hot: hot === 'similar' });
   push(onColors && { key: 'colors', glyph: '◐', word: 'Colors', label: 'Cards in this one’s colours', onPress: onColors });
   push(onReplace && { key: 'replace', glyph: '⟳', word: 'Replace', onPress: onReplace });
   push(onEditArt && { key: 'edit', glyph: '✎', word: 'Edit', label: 'Edit this picture: zoom, rotate, flip, cut', onPress: onEditArt });

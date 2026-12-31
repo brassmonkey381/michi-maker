@@ -1015,12 +1015,23 @@ export function BinderScreen({
   // THE CELEBRATION (owner, 2026-11-05): a seeded arrival's own card lands, and a card says what
   // to try next. A beat after the "added" toast, so the two do not land in the same frame.
   const [doneOpen, setDoneOpen] = useState(false);
+  // MIC-126 (QA 2026-12-31): "You built a page" and "Share your binders" opened in the same frame,
+  // over the card browser. Under the guide v2 the share prompt waits until the first one closes,
+  // and the browser closes before the celebration opens.
+  const [doneHold, setDoneHold] = useState(false);
   const onWalkthroughEnded = useCallback(
     (via: string, last: string | null) => {
       if (!seeded) return;
       // MIC-126: a card of their own on step three ('placed') is the success; 'filled' is kept for
       // a session that retired on the account ask under the old two-step shape.
-      if (via === 'placed' || last === 'filled') setTimeout(() => setDoneOpen(true), 900);
+      if (via === 'placed' || last === 'filled') {
+        if (GUIDE_V2) {
+          setDoneHold(true);
+          setPickerCell(null);
+          setSimilarSeed(null);
+        }
+        setTimeout(() => setDoneOpen(true), 900);
+      }
     },
     [seeded],
   );
@@ -4022,6 +4033,7 @@ export function BinderScreen({
               bottom={phoneBarH}
               onLayoutHeight={setPocketSheetH}
               hint={pocketHint.copy ? { title: pocketHint.copy.title, body: pocketHint.copy.body, onDone: pocketHint.dismiss } : null}
+              hot={GUIDE_V2 && walkthrough.step === 'lookalike' ? 'similar' : 'fill'}
               onReplace={replaceSelected}
               onEditArt={selectedSlot.type === 'artwork' && selectedSlot.imageUrl ? editSelectedArt : undefined}
               onAutoFill={selectedSlot.cardId ? () => setAutoFillOpen(true) : undefined}
@@ -4849,6 +4861,7 @@ export function BinderScreen({
             ]}>
             <WalkthroughBanner
               slim={slimGuide}
+              slimBody={slimGuide && walkthrough.step === 'lookalike' ? walkthrough.copy.body : undefined}
               copy={{ ...walkthrough.copy, arrow: completeRect.y < windowH / 2 ? 'up' : 'down' }}
               arrowX={completeRect.x + completeRect.width / 2 - completeLeft}
               onDismiss={walkthrough.dismiss}
@@ -4903,6 +4916,7 @@ export function BinderScreen({
           }}
           onClose={() => {
             setDoneOpen(false);
+            setDoneHold(false);
             shortcutsArmed.current = true;
           }}
         />
@@ -5020,7 +5034,7 @@ export function BinderScreen({
             then at most every 7 days until accepted). Decides everything internally. */}
         {/* MIC-126 (?dev=1): not over the starter guide or the fill styles it opens; it comes once the
             guide is done or set aside for later. */}
-        {canEdit ? <RightsPrompt binder={binder} surface="binder" hold={GUIDE_V2 && (walkthrough.step !== null || completeOpen || autoFillOpen)} /> : null}
+        {canEdit ? <RightsPrompt binder={binder} surface="binder" hold={GUIDE_V2 && (walkthrough.step !== null || completeOpen || autoFillOpen || doneOpen || doneHold)} /> : null}
         {printOpen ? (
           <PrintPlaceholdersSheet
             binder={binder}

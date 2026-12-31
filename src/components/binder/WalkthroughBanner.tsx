@@ -39,6 +39,7 @@ export function WalkthroughBanner({
   later = false,
   arrowX,
   slim = false,
+  slimBody,
 }: {
   copy: WalkthroughCopy;
   /** Where the arrow sits, in px from the card's left edge. Centred when not given. */
@@ -61,6 +62,11 @@ export function WalkthroughBanner({
    * line does what the card's button or press would.
    */
   slim?: boolean;
+  /**
+   * MIC-126 (QA 2026-12-31): the slim strip's second line, the step's own sentence. The look-alike
+   * step named its goal but never how; with the sentence it says tap a card, then Similar.
+   */
+  slimBody?: string;
 }) {
   const pointsDown = copy.arrow === 'down' && !copy.noArrow;
   const pointsUp = copy.arrow === 'up' && !copy.noArrow;
@@ -84,9 +90,16 @@ export function WalkthroughBanner({
               {copy.index} of {copy.total ?? WALKTHROUGH_TOTAL}
             </Text>
           </View>
-          <Text style={styles.slimTitle} numberOfLines={1}>
-            {copy.title}
-          </Text>
+          <View style={styles.slimText}>
+            <Text style={styles.slimTitle} numberOfLines={1}>
+              {copy.title}
+            </Text>
+            {slimBody ? (
+              <Text style={styles.slimBody} numberOfLines={2} testID="walkthrough-slim-body">
+                {slimBody}
+              </Text>
+            ) : null}
+          </View>
         </Pressable>
         <Pressable
           onPress={onDismiss}
@@ -181,7 +194,9 @@ export function WalkthroughBanner({
 const styles = StyleSheet.create({
   slimCard: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: 0, paddingHorizontal: Spacing.two, minHeight: 48 },
   slimPress: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  slimTitle: { flex: 1, fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },
+  slimText: { flex: 1, minWidth: 0, paddingVertical: 4 },
+  slimTitle: { fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },
+  slimBody: { fontSize: FontSize.label, lineHeight: 18, color: Palette.ink2 },
   wrap: { alignItems: 'center', marginBottom: Spacing.two },
   arrowRow: { alignSelf: 'stretch', alignItems: 'center' },
   card: {

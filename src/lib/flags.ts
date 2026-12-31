@@ -101,6 +101,10 @@ export const FLAGS = {
   // MIC-131: the builder's live preview draws each pocket on its art-window mat, and "Art window,
   // white" builds on white paper with black ink (off, white builds as black, as before).
   'collect-preview-mats': 'dev',
+  // MIC-133 (owner pick 2026-12-30: look C): the wizard opens on a dark stage that leads with Pick 3
+  // (headline, white button, a fan of three cards), the other starts as a list below; the pick-3
+  // head sits on the same dark band. Off, the plain "What kind of binder?" list.
+  'wizard-dark-start': 'dev',
 } as const satisfies Record<string, FlagState>;
 
 export type FlagName = keyof typeof FLAGS;

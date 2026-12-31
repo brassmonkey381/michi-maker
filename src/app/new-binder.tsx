@@ -43,6 +43,7 @@ import { cardThumbUrl, useImageManifest } from '@/lib/catalogConfig';
 import { useCatalog } from '@/hooks/use-catalog';
 import { useBinders } from '@/store/binders';
 import { NewBinderChat } from '@/components/wizard/NewBinderChat';
+import { darkBand, WizardStartDark } from '@/components/wizard/WizardStartDark';
 import { flag } from '@/lib/flags';
 import { markMadeVisited } from '@/lib/signupLanding';
 
@@ -117,6 +118,8 @@ export default function NewBinderScreen() {
 
 /** MIC-130 (?dev=1 only until the owner makes it live): Pick wording and the card-size queue. */
 const PICK3_V2 = flag('pick3-queue');
+/** MIC-133 (owner pick: look C): the dark-stage first screen and the pick-3 head on the dark band. */
+const DARK_START = flag('wizard-dark-start');
 
 function NewBinderWizard() {
   const router = useRouter();
@@ -367,7 +370,20 @@ function NewBinderWizard() {
         <Text style={styles.stepText}>STEP {step} / 2</Text>
       </View>
 
-      {step === 1 ? (
+      {step === 1 && DARK_START ? (
+        <ScrollView contentContainerStyle={[styles.body, { paddingBottom: Spacing.four }]}>
+          <WizardStartDark
+            kinds={KINDS}
+            wide={width >= 700}
+            onPick={(k) => {
+              setKind(k);
+              if (k === 'set') loadSets();
+              track('wizard.kind', { wizard: 'new-binder', kind: k });
+            }}
+          />
+        </ScrollView>
+      ) : null}
+      {step === 1 && !DARK_START ? (
         <View style={styles.body}>
           <ThemedText type="title" style={styles.h1}>
             What kind of binder?
@@ -413,8 +429,8 @@ function NewBinderWizard() {
               {desktopPicks ? (
                 /* MIC-130 follow-up (owner 2026-12-30: the picks still read as thumbnails on a
                    desktop): the queue gets its own band under the title, at card size. */
-                <View style={styles.queueHead} testID="wizard-three-head">
-                  <Text style={styles.threeTitle} numberOfLines={1}>{ASK.three}</Text>
+                <View style={[styles.queueHead, DARK_START && darkBand.head]} testID="wizard-three-head">
+                  <Text style={[styles.threeTitle, DARK_START && darkBand.title]} numberOfLines={1}>{ASK.three}</Text>
                   <View style={styles.queueBand} testID="wizard-queue">
                     {[0, 1, 2].map((i) => (
                       <QueueSlot
@@ -428,16 +444,16 @@ function NewBinderWizard() {
                       />
                     ))}
                     <View style={styles.queueSide}>
-                      <Text style={styles.queueCount} accessibilityLiveRegion="polite">{`${picked.length} of 3`}</Text>
-                      <Text style={styles.queueSub}>Create binder adds all three.</Text>
+                      <Text style={[styles.queueCount, DARK_START && darkBand.count]} accessibilityLiveRegion="polite">{`${picked.length} of 3`}</Text>
+                      <Text style={[styles.queueSub, DARK_START && darkBand.sub]}>Create binder adds all three.</Text>
                     </View>
                   </View>
                 </View>
               ) : (
-              <View style={styles.threeHead} testID="wizard-three-head">
+              <View style={[styles.threeHead, DARK_START && darkBand.head, DARK_START && { paddingVertical: 8 }]} testID="wizard-three-head">
                 {PICK3_V2 ? (
                   <View style={styles.threeTitleCol}>
-                    <Text style={styles.threeTitle} numberOfLines={1}>{ASK.three}</Text>
+                    <Text style={[styles.threeTitle, DARK_START && darkBand.title]} numberOfLines={1}>{ASK.three}</Text>
                   </View>
                 ) : (
                   <Text style={styles.threeTitle} numberOfLines={1}>{ASK.three}</Text>
@@ -468,7 +484,7 @@ function NewBinderWizard() {
                       onRemove={(c) => setPicked((p) => p.filter((x) => x.id !== c.id))}
                     />
                   ))}
-                  <Text style={styles.trayCount} accessibilityLiveRegion="polite">
+                  <Text style={[styles.trayCount, DARK_START && darkBand.count]} accessibilityLiveRegion="polite">
                     {`${picked.length}/3`}
                   </Text>
                 </View>

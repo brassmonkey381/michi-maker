@@ -126,7 +126,10 @@ function NewBinderWizard() {
   // the moment the list lands.
   const manifestReady = useImageManifest();
   const store = useBinders();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  // Desktop queue cards: 120 px wide, a little smaller on a short window so a full row of
+  // results still shows above the fold.
+  const queueW = height >= 760 ? 120 : 92;
   // `/new-binder?kind=set&set=<id>` opens on that set, picked and loaded, ready for Create binder:
   // the "Start a <set> binder" link on each /sets/<slug> planner page (MIC-037). The guest cap
   // below applies exactly as it does to a set picked by hand. An unknown id leaves the set list.
@@ -404,11 +407,34 @@ function NewBinderWizard() {
             <>
               {/* MIC-053 (owner 2026-11-17: the header ate the grid on a phone): one line, the title
                   with the picks beside it, so the card grid starts high. */}
+              {desktopPicks ? (
+                /* MIC-130 follow-up (owner 2026-12-30: the picks still read as thumbnails on a
+                   desktop): the queue gets its own band under the title, at card size. */
+                <View style={styles.queueHead} testID="wizard-three-head">
+                  <Text style={styles.threeTitle} numberOfLines={1}>{ASK.three}</Text>
+                  <View style={styles.queueBand} testID="wizard-queue">
+                    {[0, 1, 2].map((i) => (
+                      <QueueSlot
+                        key={picked[i]?.id ?? `empty-${i}`}
+                        n={i + 1}
+                        card={picked[i]}
+                        big
+                        slotW={queueW}
+                        uri={picked[i] && manifestReady ? cardThumbUrl(picked[i].id, 'full') : ''}
+                        onRemove={(c) => setPicked((p) => p.filter((x) => x.id !== c.id))}
+                      />
+                    ))}
+                    <View style={styles.queueSide}>
+                      <Text style={styles.queueCount} accessibilityLiveRegion="polite">{`${picked.length} of 3`}</Text>
+                      <Text style={styles.queueSub}>Create binder adds all three.</Text>
+                    </View>
+                  </View>
+                </View>
+              ) : (
               <View style={styles.threeHead} testID="wizard-three-head">
                 {PICK3_V2 ? (
                   <View style={styles.threeTitleCol}>
                     <Text style={styles.threeTitle} numberOfLines={1}>{ASK.three}</Text>
-                    {desktopPicks ? <Text style={styles.threeSub}>Create binder adds all three.</Text> : null}
                   </View>
                 ) : (
                   <Text style={styles.threeTitle} numberOfLines={1}>{ASK.three}</Text>
@@ -434,17 +460,18 @@ function NewBinderWizard() {
                       key={picked[i]?.id ?? `empty-${i}`}
                       n={i + 1}
                       card={picked[i]}
-                      big={desktopPicks}
+                      big={false}
                       uri={picked[i] && manifestReady ? cardThumbUrl(picked[i].id, 'full') : ''}
                       onRemove={(c) => setPicked((p) => p.filter((x) => x.id !== c.id))}
                     />
                   ))}
-                  <Text style={[styles.trayCount, desktopPicks && styles.trayCountBig]} accessibilityLiveRegion="polite">
-                    {desktopPicks ? `${picked.length} of 3` : `${picked.length}/3`}
+                  <Text style={styles.trayCount} accessibilityLiveRegion="polite">
+                    {`${picked.length}/3`}
                   </Text>
                 </View>
                 )}
               </View>
+              )}
               <View style={styles.browse} testID="wizard-browse">
                 <CardBrowse
                   catalog={catalog}
@@ -631,12 +658,12 @@ function NewBinderWizard() {
  * itself, its number, and a remove cross (44 px to tap). A card landing pops in, so the pick is seen
  * from the grid without looking for it. Keyed by card id, so a new card mounts a new slot.
  */
-function QueueSlot({ n, card, big, uri, onRemove }: { n: number; card?: CatalogCard; big: boolean; uri: string; onRemove: (c: CatalogCard) => void }) {
+function QueueSlot({ n, card, big, slotW, uri, onRemove }: { n: number; card?: CatalogCard; big: boolean; slotW?: number; uri: string; onRemove: (c: CatalogCard) => void }) {
   const [pop] = useState(() => new Animated.Value(card ? 1.18 : 1));
   useEffect(() => {
     if (card) Animated.spring(pop, { toValue: 1, friction: 4, tension: 140, useNativeDriver: false }).start();
   }, [card, pop]);
-  const size = big ? styles.slotBig : styles.slotSmall;
+  const size = big ? { width: slotW ?? 120, height: Math.round((slotW ?? 120) * 1.4) } : styles.slotSmall;
   if (!card) {
     return (
       <View style={[size, styles.slotEmpty]} accessibilityLabel={`Pick ${n} of 3, empty`}>
@@ -650,8 +677,8 @@ function QueueSlot({ n, card, big, uri, onRemove }: { n: number; card?: CatalogC
         <Image source={{ uri }} style={[styles.slotImg, big && styles.slotImgBig]} contentFit="cover" />
         {big ? (
           <>
-            <View style={styles.slotBadge}>
-              <Text style={styles.slotBadgeText}>{n}</Text>
+            <View style={[styles.slotBadge, styles.slotBadgeBig]}>
+              <Text style={[styles.slotBadgeText, styles.slotBadgeTextBig]}>{n}</Text>
             </View>
             <View style={styles.slotX}>
               <Text style={styles.slotXText}>✕</Text>
@@ -680,17 +707,22 @@ const styles = StyleSheet.create({
   trayThumb: { width: 32, height: 45, borderRadius: 4, borderWidth: 2, borderColor: Palette.accent },
   traySlot: { width: 32, height: 45, borderRadius: 4, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.hairlineStrong },
   trayCount: { fontSize: FontSize.sm, fontWeight: Weight.bold, color: Palette.ink2, minWidth: 28, textAlign: 'right' },
-  trayCountBig: { minWidth: 48, marginLeft: 4 },
+  queueHead: { gap: Spacing.two },
+  queueBand: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingTop: 8, paddingRight: 8 },
+  queueSide: { gap: 4, marginLeft: Spacing.one, flexShrink: 1 },
+  queueSub: { fontSize: FontSize.body, color: Palette.ink2 },
+  queueCount: { fontSize: FontSize.lg, fontWeight: Weight.bold, color: Palette.ink },
   // The phone keeps its one-line header (MIC-053); a desktop shows the picks at card size.
   slotSmall: { width: 32, height: 45 },
-  slotBig: { width: 74, height: 103 },
   slotEmpty: { borderRadius: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: Palette.hairlineStrong, alignItems: 'center', justifyContent: 'center' },
   slotNum: { fontSize: FontSize.sm, fontWeight: Weight.bold, color: Palette.muted },
-  slotNumBig: { fontSize: FontSize.lg },
+  slotNumBig: { fontSize: FontSize.h2 },
   slotFill: { width: '100%', height: '100%' },
   slotImg: { width: '100%', height: '100%', borderRadius: 4, borderWidth: 2, borderColor: Palette.accent },
   slotImgBig: { borderRadius: 6, borderWidth: 3 },
   slotBadge: { position: 'absolute', left: 4, bottom: 4, minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 5, backgroundColor: Palette.accent, alignItems: 'center', justifyContent: 'center' },
+  slotBadgeBig: { left: 6, bottom: 6, minWidth: 28, height: 28, borderRadius: 14 },
+  slotBadgeTextBig: { fontSize: FontSize.control },
   slotBadgeText: { fontSize: FontSize.sm, fontWeight: Weight.bold, color: '#fff' },
   slotX: { position: 'absolute', top: -8, right: -8, width: 24, height: 24, borderRadius: 12, backgroundColor: Palette.ink, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: Palette.surface },
   slotXText: { fontSize: 13, fontWeight: Weight.bold, color: '#fff', lineHeight: 15 },

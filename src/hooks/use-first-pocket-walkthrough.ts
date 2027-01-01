@@ -43,6 +43,21 @@ const NO_IDS: readonly string[] = [];
 /** MIC-126 starter guide (?dev=1 only until the owner makes it live). Constant for the page load. */
 const GUIDE_V2 = flag('starter-guide-v2');
 
+/**
+ * THE GUIDE ACROSS THE SIGN-UP REMOUNT (MIC-126, go-live QA 2027-01-01). A guest who makes an
+ * account on the account ask keeps the same uid, but the store moves their binders to fresh ids
+ * (migrateOwnBindersToFreshIds) and the binder route follows, so the editor, and this hook, mount
+ * again. A fresh mount reads the now-full page as a second visit and ends the guide. The old mount
+ * leaves this note as the account lands; the next mount for the same user, within a minute, takes
+ * it and carries on at the look-alike step. Module state: one page load, one tab. Read in a state
+ * initialiser (so a double-invoked one reads the same answer), cleared by the mount that took it.
+ */
+const CARRY_MS = 60_000;
+let carried: { userId: string; at: number } | null = null;
+function hasCarried(userId: string | null): boolean {
+  return GUIDE_V2 && !!carried && !!userId && carried.userId === userId && Date.now() - carried.at <= CARRY_MS;
+}
+
 export interface FirstPocketWalkthrough {
   /** Which walkthrough this is (the id on its events). */
   variant: WalkthroughVariant;
@@ -52,6 +67,10 @@ export interface FirstPocketWalkthrough {
   copy: WalkthroughCopy | null;
   /** One press: over for good. */
   dismiss: () => void;
+  /** The guide has just stopped and its ending is not written yet (one commit). A child's effects
+   *  run before the host's, so a prompt held on `step` alone opens in that gap, before the host's
+   *  onEnded can hold it for the celebration. */
+  ending: boolean;
 }
 
 export function useFirstPocketWalkthrough({
@@ -166,11 +185,16 @@ export function useFirstPocketWalkthrough({
   const narrow = width < 500;
   // The seeded variant latches its own arrival fact the same way: a page already full when the
   // editor opened is a second visit, and there is nothing left to show.
-  const [arrivedFull] = useState(pageFull);
+  // A mount that took the sign-up note (above) is the same visit, not a second one.
+  const [resumed] = useState(() => hasCarried(userId));
+  useEffect(() => {
+    if (resumed) carried = null;
+  }, [resumed]);
+  const [arrivedFull] = useState(pageFull && !resumed);
   // THE LOOK-ALIKE STEP (MIC-126 G4), after the account ask: the ids in the binder when it began
   // are the baseline, and an id that was not among them is a card of their own.
   const [lookBaseline, setLookBaseline] = useState<ReadonlySet<string> | null>(null);
-  const [askPassed, setAskPassed] = useState(false);
+  const [askPassed, setAskPassed] = useState(resumed);
   const placedOwn = !!lookBaseline && cardIds.some((id) => !lookBaseline.has(id));
   // LATER (MIC-126 G1): step one's cross hides the guide for this visit only. The next open of the
   // editor offers it again, up to MAX_EDITOR_OPENS, then it retires as 'ignored' like before.
@@ -239,6 +263,15 @@ export function useFirstPocketWalkthrough({
     if (wasGuest.current && !isGuest && step === 'filled') {
       passAsk(cardCount);
     }
+    // The account landing while the guide was on its account ask or the look-alike (this render's
+    // `step` is already past the ask: a signed-in account skips it). The store is about to move the
+    // binder and remount the editor; leave the note the next mount carries on from.
+    const at = lastStep.current;
+    if (GUIDE_V2 && variant === 'seeded' && wasGuest.current && !isGuest && userId && (at === 'filled' || at === 'lookalike') && !record.retiredAt) {
+      carried = { userId, at: Date.now() };
+      // The count stays out of three for the frame before the move, as it will after it.
+      setAskPassed(true);
+    }
     wasGuest.current = isGuest;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the guest flag flipping, not the step
   }, [isGuest]);
@@ -246,7 +279,8 @@ export function useFirstPocketWalkthrough({
   // ONE OPEN PER MOUNT, counted only while this is still live. Not stamped on first paint: the
   // people it is for are exactly the ones who stall and leave, and stamping on show would give
   // that population a single attempt.
-  const counted = useRef(false);
+  // A resumed mount is the same visit: its open was counted, and its steps reported, before the move.
+  const counted = useRef(resumed);
   useEffect(() => {
     if (counted.current || !state.show) return;
     counted.current = true;
@@ -255,7 +289,7 @@ export function useFirstPocketWalkthrough({
   }, [state.show]);
 
   // Shown once per mount, with what it can tell us about who saw it.
-  const announced = useRef(false);
+  const announced = useRef(resumed);
   useEffect(() => {
     if (announced.current || !step) return;
     announced.current = true;
@@ -264,7 +298,7 @@ export function useFirstPocketWalkthrough({
   }, [step]);
 
   // Each step it reaches, once, and the record of how far it got.
-  const seenSteps = useRef(new Set<WalkthroughStep | SeededStep>());
+  const seenSteps = useRef(new Set<WalkthroughStep | SeededStep>(resumed ? ['lookalike'] : []));
   useEffect(() => {
     if (!step) return;
     lastStep.current = step;
@@ -275,7 +309,7 @@ export function useFirstPocketWalkthrough({
 
   const copy = (): WalkthroughCopy | null => {
     if (!step) return null;
-    if (step === 'complete' || step === 'lookalike' || step === 'filled' || step === 'search') return GUIDE_V2 ? seededCopyV2For(step, !!userId && !isGuest) : step === 'lookalike' ? null : SEEDED_COPY[step];
+    if (step === 'complete' || step === 'lookalike' || step === 'filled' || step === 'search') return GUIDE_V2 ? seededCopyV2For(step, !!userId && !isGuest && !askPassed) : step === 'lookalike' ? null : SEEDED_COPY[step];
     if (step === 'placed' && isGuest) return GUIDE_V2 ? WALKTHROUGH_COPY_GUEST_PLACED_V2 : WALKTHROUGH_COPY_GUEST_PLACED;
     return WALKTHROUGH_COPY[step];
   };
@@ -289,6 +323,7 @@ export function useFirstPocketWalkthrough({
     variant,
     step,
     copy: copy(),
+    ending: !!pendingRetire,
     // Step one's Later hides it for this visit; the account ask's cross passes to the look-alike;
     // every other cross is the end (via 'dismissed').
     dismiss: () => {

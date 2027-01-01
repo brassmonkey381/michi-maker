@@ -5072,7 +5072,7 @@ export function BinderScreen({
             then at most every 7 days until accepted). Decides everything internally. */}
         {/* MIC-126 (?dev=1): not over the starter guide or the fill styles it opens; it comes once the
             guide is done or set aside for later. */}
-        {canEdit ? <RightsPrompt binder={binder} surface="binder" hold={GUIDE_V2 && (walkthrough.step !== null || completeOpen || autoFillOpen || doneOpen || doneHold)} /> : null}
+        {canEdit ? <RightsPrompt binder={binder} surface="binder" hold={GUIDE_V2 && (walkthrough.step !== null || walkthrough.ending || completeOpen || autoFillOpen || doneOpen || doneHold)} /> : null}
         {printOpen ? (
           <PrintPlaceholdersSheet
             binder={binder}

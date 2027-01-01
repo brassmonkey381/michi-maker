@@ -85,35 +85,43 @@ export const FLAGS = {
   'setbinders-preview': 'live',
   // M5: a card added to the hand says so with its picture, the hand count and Undo.
   'toast-v2': 'live',
-  // MIC-126 (owner picks 2026-12-30, released behind ?dev=1 only): the starter guide's step one
+  // MIC-126 (owner picks 2026-12-30; first behind ?dev=1, live since 2027-01-01): the starter guide's step one
   // carries Fill this page and a Later, the account ask is step two, a look-alike swap is step
   // three, every guide card is centred, and a wizard binder arrives with the fill styles open.
-  'starter-guide-v2': 'dev',
+  // LIVE for everyone (owner 2027-01-01, MIC-126 go-live).
+  'starter-guide-v2': 'live',
   // MIC-126 (owner, 2026-12-30: "5 per type, 10 total"): a free account gets 5 tries of each
   // counted search (5 Find similar + 5 fills) instead of 3, and no toast counts or advertises them. The count lives on the device and the profile only; no server caps it.
-  'free-tries-v2': 'dev',
+  // LIVE for everyone (owner 2027-01-01, MIC-126 go-live).
+  'free-tries-v2': 'live',
   // MIC-130: the pick-3 wizard says Pick, and on a desktop the three picks show at card size.
-  'pick3-queue': 'dev',
+  // LIVE for everyone (owner 2027-01-01, MIC-126 go-live).
+  'pick3-queue': 'live',
   // MIC-132 (owner, 2026-12-30): a brand-new account that has not opened the wizard or a binder
   // editor on this browser lands in the wizard after sign-up; one that has goes home; inside the
   // wizard, a binder or a plan checkout they stay. The sign-up tracking is live regardless.
-  'signup-wizard': 'dev',
+  // LIVE for everyone (owner 2027-01-01, MIC-126 go-live).
+  'signup-wizard': 'live',
   // MIC-131: the builder's live preview draws each pocket on its art-window mat, and "Art window,
   // white" builds on white paper with black ink (off, white builds as black, as before).
   'collect-preview-mats': 'dev',
   // MIC-133 (owner pick 2026-12-30: look C): the wizard opens on a dark stage that leads with Pick 3
   // (headline, white button, a fan of three cards), the other starts as a list below; the pick-3
   // head sits on the same dark band. Off, the plain "What kind of binder?" list.
-  'wizard-dark-start': 'dev',
-  // MIC-134 (owner 2026-12-31: everything behind ?dev=1 first): on a phone every sheet sits above the
+  // LIVE for everyone (owner 2027-01-01, MIC-126 go-live).
+  'wizard-dark-start': 'live',
+  // MIC-134 (owner 2026-12-31: behind ?dev=1 first; live 2027-01-01): on a phone every sheet sits above the
   // keyboard (hooks/use-keyboard-box) and the sign-in boxes are 16 px. Off: today's keyboard inset.
-  'keyboard-box': 'dev',
+  // LIVE for everyone (owner 2027-01-01, MIC-126 go-live).
+  'keyboard-box': 'live',
   // MIC-135 (owner 2026-12-31): a card's Fill page previews each fill as a picture of the page (the
   // Complete this page look), with Language, card style and type behind one Filters control.
-  'fill-previews': 'dev',
+  // LIVE for everyone (owner 2027-01-01, MIC-126 go-live).
+  'fill-previews': 'live',
   // MIC-126 phone QA (Triage 2026-12-31): 44 px Cancel / Back on the wizard and a bigger pick-3
   // queue on a phone. (The guide's one-line strip on a phone rides starter-guide-v2.)
-  'phone-qa-fixes': 'dev',
+  // LIVE for everyone (owner 2027-01-01, MIC-126 go-live).
+  'phone-qa-fixes': 'live',
 } as const satisfies Record<string, FlagState>;
 
 export type FlagName = keyof typeof FLAGS;

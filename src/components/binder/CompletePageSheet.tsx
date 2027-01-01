@@ -120,6 +120,10 @@ export function CompletePageSheet({
   const [previews, setPreviews] = useState<{ key: string; byMethod: Map<CompleteMethod, FillPreview> } | null>(null);
 
   // Every fill runs as soon as the sheet opens, independently, and lands as it arrives.
+  // ONCE PER OPEN (MIC-126 verify QA 2027-01-01): keyed on the values, not on `methods` and
+  // `languages` as arrays, whose identity changed a beat after opening with nothing in them
+  // changed, so every fill (theme_fill included) was asked twice and complete_open sent twice.
+  const runKey = `${pageKey}|${methods.join(',')}|${serverFills}|${languages.join(',')}|${guest}|${guestFillOpen}`;
   useEffect(() => {
     if (!visible || !cat || !methods.length || (guest && !guestFillOpen)) return;
     let active = true;
@@ -164,9 +168,9 @@ export function CompletePageSheet({
     };
     // The page key stands in for the page object: a page edited while the sheet was closed is read again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, cat, pageKey, methods, serverFills, languages, guest, guestFillOpen]);
+  }, [visible, cat, runKey]);
   const shown = previews && previews.key === pageKey ? previews.byMethod : null;
-  // A fill whose server did not answer (theme_fill failed twice: lib/themeFill) is left out rather
+  // A fill whose server did not answer (theme_fill failed three times: lib/themeFill) is left out rather
   // than shown empty or with an error (Triage QA 2027-01-01, MIC-126). Only theme: the other fills
   // keep their "Could not reach the server." line.
   const offered = COMPLETE_METHODS.filter((m) => methods.includes(m.key) && !(m.key === 'theme' && shown?.get('theme')?.failed));

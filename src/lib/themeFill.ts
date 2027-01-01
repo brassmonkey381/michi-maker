@@ -8,9 +8,10 @@
  * as lib/depth and lib/themeScores. Publishable key only.
  *
  * A 404 (the migration not applied) or another 4xx is an honest "nothing": an empty list. A 5xx
- * or a network error is asked ONCE more after a short pause (Triage QA 2027-01-01: the first
- * call right after Create answered 500 in all four walks and the Same theme tile sat empty), and
- * if that fails too it THROWS, so the sheet can tell "the server did not answer" (hide the tile)
+ * or a network error is asked TWICE more, after 0.7 s and then 2 s (Triage QA 2027-01-01: the
+ * first call right after Create answered 500 in all four walks and the Same theme tile sat empty;
+ * under load the 500s ran for 4 to 5 s, so one retry at 0.7 s was not always enough), and if the
+ * third try fails too it THROWS, so the sheet can tell "the server did not answer" (hide the tile)
  * from "no shared scene" (say so).
  */
 import { getApiKey, getApiUrl } from 'tcgscan-browse';
@@ -22,19 +23,21 @@ export interface ThemeFillHit {
   score: number;
 }
 
-/** Thrown when theme_fill failed twice (5xx or network); the caller hides the fill. */
+/** Thrown when theme_fill failed three times (5xx or network); the caller hides the fill. */
 export class ThemeFillUnavailable extends Error {}
 
-const RETRY_MS = 700;
+/** The pause before each retry. */
+const RETRY_MS = [700, 2000];
 
-export async function themeFill(ids: readonly string[], limit = 60, opts: { fullArt?: boolean; retryMs?: number } = {}): Promise<ThemeFillHit[]> {
+export async function themeFill(ids: readonly string[], limit = 60, opts: { fullArt?: boolean; retryMs?: readonly number[] } = {}): Promise<ThemeFillHit[]> {
   const url = getApiUrl();
   const key = getApiKey();
   if (!url || !key || ids.length === 0) return [];
   const body = JSON.stringify({ p_card_ids: ids, p_limit: Math.min(500, limit), ...(opts.fullArt === undefined ? {} : { p_full_art: opts.fullArt }) });
   let lastError = '';
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt) await new Promise((r) => setTimeout(r, opts.retryMs ?? RETRY_MS));
+  const pauses = opts.retryMs ?? RETRY_MS;
+  for (let attempt = 0; attempt <= pauses.length; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, pauses[attempt - 1]));
     let res: Response;
     try {
       res = await fetch(`${url}/rpc/theme_fill`, { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' }, body });

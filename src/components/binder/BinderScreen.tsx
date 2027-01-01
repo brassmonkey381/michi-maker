@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   Modal,
   Platform,
@@ -28,7 +28,7 @@ import { HandOrPageSheet, type HandOrPage, PlaceSheet } from '@/components/binde
 import { addAllDetail, addAllResult, backOfBinder, cardsInBinder, planAddAll } from '@/data/addAll';
 import { HandSelectionSheet } from '@/components/binder/HandSelectionSheet';
 import { flag } from '@/lib/flags';
-import { markMadeVisited } from '@/lib/signupLanding';
+import { anySheetOpen, markMadeVisited, subscribeLanding } from '@/lib/signupLanding';
 
 /** MIC-045 M5: the add-to-hand toast with the card's picture and the hand count. */
 const TOAST_V2 = flag('toast-v2');
@@ -255,6 +255,7 @@ const QUIET_TRIES = flag('free-tries-v2');
 const GUIDE_V2 = flag('starter-guide-v2');
 /** Space above and below the desktop guide card in its band over the page (see guideBand). */
 const GUIDE_BAND_PAD = 6;
+const noSheetOpen = () => false;
 const FILL_PREVIEWS = flag('fill-previews');
 
 export function BinderScreen({
@@ -1083,10 +1084,16 @@ export function BinderScreen({
   const autoAddedFor = useRef('');
   useEffect(() => {
     if (!binder || !editing || studio || binder.isExample) return;
-    if (binder.pages.some((p) => occupiedCells(p).size < p.rows * p.cols)) return;
+    // A page with room again (an Undo took the fill back) lets the same count grow once more.
+    if (binder.pages.some((p) => occupiedCells(p).size < p.rows * p.cols)) {
+      autoAddedFor.current = '';
+      return;
+    }
     if (autoAddedFor.current === fullKey || store.pageLimitReached(binder.id)) return;
     autoAddedFor.current = fullKey;
-    store.addPage(binder.id);
+    // Folded into the edit that filled the page (verify QA 2027-01-01): the "Filled 6 pockets ·
+    // Undo" toast's one Undo took back only this unseen empty page, and the cards stayed.
+    store.addPage(binder.id, { fold: true });
   }, [binder, editing, studio, store, fullKey]);
   // THE TWO ONE-TIME HINTS that follow the walkthrough (data/editorHints): what the bar over a
   // selected card does, and that the bar along the page's bottom edge dresses it. Here with the
@@ -1094,12 +1101,20 @@ export function BinderScreen({
   // the floor while it is speaking, and the pocket hint outranks the page one.
   const hintPage = binder?.pages[Math.max(0, Math.min(pageIndex, (binder?.pages.length ?? 1) - 1))];
   const hintSlot = selectedSlotId ? hintPage?.slots.find((s) => s.id === selectedSlotId) : undefined;
-  const pocketHint = useEditorHint('pocket-bar', !shortcutsOpen && editing && !studio && !walkthrough.copy && !moving && !!hintSlot?.cardId);
+  // MIC-126 (?dev=1, verify QA 2027-01-01): the guide's last swap clears walkthrough.copy a beat
+  // before "You built a page" opens (onWalkthroughEnded waits 900 ms), so "Dress the page" drew over
+  // the page and then sat under the celebration. Both hints wait for it, as RightsPrompt does.
+  const guideHold = GUIDE_V2 && (walkthrough.ending || doneOpen || doneHold);
+  // MIC-126 (verify QA 2027-01-01): the pocket hint points at the pocket menu, so it steps aside
+  // with the menu while a cap wall or any account sheet is up (slotToolbar below, BinderGrid's
+  // SlotToolbar), instead of pointing at a menu that is hidden.
+  const accountSheetOpen = useSyncExternalStore(subscribeLanding, anySheetOpen, noSheetOpen);
+  const pocketHint = useEditorHint('pocket-bar', !shortcutsOpen && editing && !studio && !walkthrough.copy && !guideHold && !capGate.wall && !accountSheetOpen && !moving && !!hintSlot?.cardId);
   // NOT ON A PHONE (owner, 2026-10-30): the card sits at the top while the bar it names is at
   // the bottom, and the ring is lost on a small screen. Wide screens only.
   const pageHint = useEditorHint(
     'page-bar',
-    !shortcutsOpen && editing && !studio && !walkthrough.copy && !moving && !tipOpen && !selectedSlotId && pickerCell === null && !!hintPage && pageHalfFull(hintPage) && width >= PHONE_MAX_WIDTH,
+    !shortcutsOpen && editing && !studio && !walkthrough.copy && !guideHold && !moving && !tipOpen && !selectedSlotId && pickerCell === null && !!hintPage && pageHalfFull(hintPage) && width >= PHONE_MAX_WIDTH,
   );
   const editorHint = pocketHint.copy ? pocketHint : pageHint.copy ? pageHint : null;
   // The move banner, once (owner, 2026-11-28): Got it retires it for good on this device. A move is
@@ -1175,7 +1190,9 @@ export function BinderScreen({
   const completeRef = useRef<View>(null);
   const [completeRect, setCompleteRect] = useState<PocketRect | null>(null);
   // Where a floating callout's left edge goes: centred on its control, clamped to the window.
-  const floatW = Math.min(440, width * 0.92);
+  // The window's width less 16 px each side, not 92% of it, which overran the clamp below and left
+  // the card 16 px from the left and 15 (at 390) or 13 (at 360) from the right (verify QA 2027-01-01).
+  const floatW = Math.min(440, width - Spacing.three * 2);
   const completeLeft = completeRect ? Math.max(Spacing.three, Math.min(completeRect.x + completeRect.width / 2 - floatW / 2, width - floatW - Spacing.three)) : 0;
   const ringLeft = ringRect ? Math.max(Spacing.three, Math.min(ringRect.x - 40, width - floatW - Spacing.three)) : 0;
   const wantComplete = walkthrough.step === 'complete' || walkthrough.step === 'lookalike' || walkthrough.step === 'filled';
@@ -4895,6 +4912,7 @@ export function BinderScreen({
                     // Under the control when it is in the header, above it when it is the phone bar.
                     top: completeRect.y < windowH / 2 ? completeRect.y + completeRect.height + 8 : completeRect.y - completeBannerH - 4,
                     left: completeLeft,
+                    width: floatW,
                   },
             ]}>
             <WalkthroughBanner
@@ -4921,6 +4939,7 @@ export function BinderScreen({
               {
                 top: ringRect.y + ringRect.height + 8,
                 left: ringLeft,
+                width: floatW,
               },
             ]}>
             <WalkthroughBanner copy={walkthrough.copy} arrowX={ringRect.x + ringRect.width / 2 - ringLeft} onDismiss={walkthrough.dismiss} />

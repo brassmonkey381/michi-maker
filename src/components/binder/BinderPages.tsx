@@ -75,7 +75,7 @@ import { pageAboutText } from '@/data/pageFacts';
 import { usePageFactsLine } from '@/lib/pageFactsStore';
 import { AboutHoverCard, PAGE_DESCRIPTION_PLACEHOLDER, useHoverReveal } from '@/components/binder/AboutPopup';
 import { hasTextCaption, pickerFields, type CaptionFieldKey } from '@/data/cardCaption';
-import { PAGE_PAD, PEEK_MIN_WIDTH, PHONE_DOCK_MIN_WIDTH, SPREAD_GAP, bookLayout, pageHeightAt, spreadLayout } from '@/data/binderLayout';
+import { PAGE_PAD, PEEK_MIN_WIDTH, PHONE_DOCK_MIN_WIDTH, PHONE_MAX_WIDTH, SPREAD_GAP, bookLayout, pageHeightAt, spreadLayout } from '@/data/binderLayout';
 import { useCardLabelPrefs, type CardLabelPrefsState } from '@/hooks/use-card-label-prefs';
 import { useViewPrefs, type ViewPrefsState } from '@/hooks/use-view-prefs';
 import { AUTO_FLIP_MAX, AUTO_FLIP_MIN, AUTO_FLIP_STEP } from '@/data/viewPrefs';
@@ -469,7 +469,7 @@ export function BinderPages({
   // 1200px tall, so a width-only fit would push the bottom row under the fold on the very laptops
   // this is meant to help. The page is sized by whichever runs out first.
   const theme = useTheme();
-  const { height: windowHeight } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   // WHAT SITS ABOVE THE PAGE, MEASURED — not guessed, and not measured in two halves.
   //
   // This used to be `chromeAllowance` (a literal the caller passed: 88 in view mode, 130 or 330 in
@@ -604,7 +604,12 @@ export function BinderPages({
   // than run the page under the strip and the footer (see PHONE_DOCK_MIN_WIDTH).
   // MIC-017 phone-nav (owner, 2026-11-10: "more important to let the binder reach the full width of
   // the screen"): the phone editor's page takes the whole width and the editor scrolls if it must.
-  const pageFloor = swipeNav && editable ? pageAvailable : !railLeft && pageAvailable < PEEK_MIN_WIDTH ? PHONE_DOCK_MIN_WIDTH : undefined;
+  // A PHONE, NOT A NARROW PAGE AREA (verify QA 2027-01-01, live for everyone): a desktop whose
+  // docked card browser leaves the page under 700 px reads as `phone` here too, and taking the
+  // whole width there made the page report the width it was given as the width it needs; the
+  // panel then gave way 16 px a frame until the strip moved, and round again, so the page and the
+  // panel never settled and the page ran past the fold. The full-width floor is the phone's alone.
+  const pageFloor = swipeNav && editable && windowWidth < PHONE_MAX_WIDTH ? pageAvailable : !railLeft && pageAvailable < PEEK_MIN_WIDTH ? PHONE_DOCK_MIN_WIDTH : undefined;
   const layout = spreadLayout({
     availableWidth: pageAvailable,
     availableHeight: heightBudget,

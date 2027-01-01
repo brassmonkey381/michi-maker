@@ -278,7 +278,9 @@ interface BinderStore {
   isPristineDuplicate: (id: string) => boolean;
   updateBinder: (id: string, patch: Partial<DemoBinder>) => void;
   deleteBinder: (id: string) => void;
-  addPage: (binderId: string) => void;
+  /** `fold`: ride on the last undo step instead of taking one of its own (the editor's automatic
+   *  page growth, so one Undo takes back the edit that filled the page, not an unseen empty page). */
+  addPage: (binderId: string, opts?: { fold?: boolean }) => void;
   /** Slide a fresh empty page in after `afterPageId` (end of binder when it isn't found), so a
    *  page can be opened up mid-binder instead of only appended. Re-spaced like duplicatePage;
    *  null when the binder is missing or at its tier's page cap. */
@@ -653,7 +655,7 @@ export function BinderProvider({ children }: { children: ReactNode }) {
   }, [authReady, userId, pinNow]);
 
   /** Apply an immutable update to the binders, recording it on the undo stack. */
-  const commit = useCallback((updater: (prev: DemoBinder[]) => DemoBinder[]) => {
+  const commit = useCallback((updater: (prev: DemoBinder[]) => DemoBinder[], fold = false) => {
     // A TAB THAT CANNOT SAVE MUST NOT PRETEND TO EDIT. Refusing the write in persist() alone was
     // not enough: the local state still changed, so the pocket filled on screen, the server never
     // heard about it, and the work vanished at the next reload with nothing ever having looked
@@ -672,6 +674,8 @@ export function BinderProvider({ children }: { children: ReactNode }) {
       const before = new Map(h.present.map((b) => [b.id, b]));
       const now = new Date().toISOString();
       const next = changed.map((b) => (before.get(b.id) === b || b.isExample ? b : { ...b, updatedAt: now }));
+      // A folded change joins the step before it: Undo takes both back together.
+      if (fold && h.past.length > 0) return { past: h.past, present: next, future: [] };
       return {
         past: [...h.past, h.present].slice(-HISTORY_LIMIT),
         present: next,
@@ -1358,7 +1362,7 @@ export function BinderProvider({ children }: { children: ReactNode }) {
   );
 
   const addPage = useCallback(
-    (binderId: string) => {
+    (binderId: string, opts?: { fold?: boolean }) => {
       const target = binders.find((binder) => binder.id === binderId);
       if (!target) return;
       // Refuse past the tier's per-binder page limit (UI shows the upgrade note). Examples are
@@ -1368,10 +1372,9 @@ export function BinderProvider({ children }: { children: ReactNode }) {
       const last = target.pages[target.pages.length - 1];
       const page = emptyPage(last?.rows ?? 3, last?.cols ?? 3, `Page ${target.pages.length + 1}`);
       track('page.add', { pages: target.pages.length + 1 });
-      commit((prev) =>
-        prev.map((binder) =>
-          binder.id === binderId ? { ...binder, pages: [...binder.pages, page] } : binder,
-        ),
+      commit(
+        (prev) => prev.map((binder) => (binder.id === binderId ? { ...binder, pages: [...binder.pages, page] } : binder)),
+        opts?.fold,
       );
       if (!target.isExample) {
         /**

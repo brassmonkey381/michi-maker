@@ -972,6 +972,10 @@ export function BinderScreen({
   const onCoversLocked = () => coversWall(guestWall ? 'Binder covers: dress the binder and decorate all four cover surfaces. Create a free account to use them.' : 'Binder covers are a PRO feature: dress the binder and decorate all four cover surfaces.');
   // One wall, one report: a dialog on its first hit today, the toast after that.
   const capGate = useCapGate(showLimitToast);
+  const capWallRef = useRef(false);
+  useEffect(() => {
+    capWallRef.current = !!capGate.wall;
+  }, [capGate.wall]);
   /** The binder hit its page limit: the offer with its own next page (piece 10), else the toast. */
   const pageLimitHit = () => {
     if (PLANS_CONTEXT && binder && store.tier !== 'guest') {
@@ -1110,7 +1114,11 @@ export function BinderScreen({
   // with the menu while a cap wall, any account sheet or Fill page is up (slotToolbar below,
   // BinderGrid's SlotToolbar), instead of pointing at a menu that is hidden.
   const accountSheetOpen = useSyncExternalStore(subscribeLanding, anySheetOpen, noSheetOpen);
-  const pocketHint = useEditorHint('pocket-bar', !shortcutsOpen && editing && !studio && !walkthrough.copy && !guideHold && !capGate.wall && !accountSheetOpen && !autoFillOpen && !moving && !!hintSlot?.cardId);
+  // MIC-126: while the account sheet, a cap wall or Fill page is up the pocket hint hides but KEEPS
+  // the one-tip turn, so the shortcuts card (armed after "You built a page") cannot take it then.
+  const pocketHintTurn = useEditorHint('pocket-bar', !shortcutsOpen && editing && !studio && !walkthrough.copy && !guideHold && !moving && !!hintSlot?.cardId);
+  const pocketHintAside = !!capGate.wall || accountSheetOpen || autoFillOpen;
+  const pocketHint = pocketHintAside ? { copy: null, dismiss: pocketHintTurn.dismiss } : pocketHintTurn;
   // NOT ON A PHONE (owner, 2026-10-30): the card sits at the top while the bar it names is at
   // the bottom, and the ring is lost on a small screen. Wide screens only.
   const pageHint = useEditorHint(
@@ -1273,7 +1281,16 @@ export function BinderScreen({
     shortcutsArmed.current = false;
     // After the celebration: the same one-time showing, so a member who closed it never sees it again.
     if (shortcutsTip.seen !== false) return;
-    const t = setTimeout(() => setShortcutsAuto(true), 400);
+    const t = setTimeout(() => {
+      // MIC-126: a guest's 2nd Similar selects the pocket AND opens the account sheet (or a member's
+      // cap wall). Not this edit, then: stay armed for the next one, so the card never opens beside
+      // the sheet and the pocket hint keeps its turn when the sheet closes.
+      if (anySheetOpen() || capWallRef.current) {
+        shortcutsArmed.current = true;
+        return;
+      }
+      setShortcutsAuto(true);
+    }, 400);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the next edit after arming, not every render
   }, [cardCount, selectedSlotId]);
@@ -4899,7 +4916,7 @@ export function BinderScreen({
         ) : null}
         {/* THE SHORTCUTS CARD: once, on a keyboard, the first time this device edits a binder;
             again from ⌨ in the tools row. Bottom centre, over the page, under the docks. */}
-        {shortcutsShown ? (
+        {shortcutsShown && (shortcutsOpen || (!accountSheetOpen && !capGate.wall)) ? (
           <View style={styles.shortcutsFloat}>
             <ShortcutsCard onDismiss={dismissShortcuts} />
           </View>

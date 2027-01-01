@@ -3,7 +3,7 @@ import { TopLayer } from '@/components/binder/TopLayer';
 import { PocketPopover } from '@/components/binder/PocketPopover';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
-import { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, useCallback, type ReactNode, type Ref, Fragment } from 'react';
+import { createContext, forwardRef, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, useCallback, useSyncExternalStore, type ReactNode, type Ref, Fragment } from 'react';
 import type { PocketBarPlacement } from '@/data/viewPrefs';
 import { useRouter } from 'expo-router';
 import { AccessibilityInfo, Linking, PixelRatio, Pressable, StyleSheet, Text, View, useWindowDimensions, type DimensionValue, type StyleProp, type ViewProps, type ViewStyle, Platform } from 'react-native';
@@ -26,6 +26,7 @@ const SLEEVES = flag('pockets-sleeves');
 const PHONE_NAV = flag('phone-nav');
 /** MIC-045 M2: the desktop pocket actions as one pop-over card (PocketPopover) instead of the bar. */
 const POCKET_POPOVER = flag('pocket-popover') && Platform.OS === 'web';
+const noSheetOpen = () => false;
 /** MIC-017: with the hand on, the old tray is the hand; its button says so. */
 const TRAY_WORD = flag('editor-hand') ? 'Hand' : 'Tray';
 /** Where the last press on an empty pocket began, so a swipe across it is not taken for a tap. */
@@ -81,6 +82,7 @@ import { usePictureLuminance } from '@/lib/pictureLuminance';
 import { useFrames } from '@/hooks/use-frames';
 import { insideEdgePairStarts, pocketOpening } from '@/data/binderPhysics';
 import { flag } from '@/lib/flags';
+import { anySheetOpen, subscribeLanding } from '@/lib/signupLanding';
 import { cutBoundaries } from '@/data/printFit';
 import { useCatalog } from '@/hooks/use-catalog';
 import { useCardsById } from '@/hooks/use-cards-by-id';
@@ -291,6 +293,8 @@ interface BinderGridProps {
   onSplitSlot?: () => void;
   /** Ring the selected pocket's bar: a one-time hint is pointing at it (data/editorHints). */
   hintToolbar?: boolean;
+  /** Which pop-over action is lit (MIC-126): Fill page as always, or Similar while the guide asks for a look-alike. */
+  pocketHot?: 'fill' | 'similar';
   /** Where the selected pocket's bar sits (viewPrefs.pocketBar). Over the pocket by default. */
   toolbarPlacement?: PocketBarPlacement;
   /** False when the host draws the pocket's actions itself (the phone's PhonePocketSheet). */
@@ -426,6 +430,7 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
     onStyleSlot,
     onSplitSlot,
     hintToolbar = false,
+    pocketHot = 'fill',
     toolbarPlacement = 'over',
     slotToolbar = true,
     pageNumber,
@@ -1375,6 +1380,7 @@ export const BinderGrid = forwardRef<BinderGridHandle, BinderGridProps>(function
             onMove={onMoveSlot}
             onToTray={onTraySlot}
             hint={hintToolbar}
+            hot={pocketHot}
             placement={toolbarPlacement}
             barRef={toolbarRef}
             onSimilar={resizeSlot.cardId ? onSimilarSlot : undefined}
@@ -1419,6 +1425,7 @@ function SlotToolbar({
   onMove,
   onToTray,
   hint,
+  hot,
   onSimilar,
   onColors,
   onAutoFill,
@@ -1456,6 +1463,8 @@ function SlotToolbar({
   onToTray?: () => void;
   /** A one-time hint is pointing at this bar: ring it. */
   hint?: boolean;
+  /** The pop-over's lit action (PocketPopover `hot`). */
+  hot?: 'fill' | 'similar';
   /** Over the pocket (the original), under it, or beside it as a column (viewPrefs.pocketBar). */
   placement?: PocketBarPlacement;
   /** The bar's own view, for the host's hint to measure. */
@@ -1484,6 +1493,7 @@ function SlotToolbar({
   // bar, the hand and the docks, so nothing on the page can paint over it. It needs the grid's place
   // in the window, re-read while it is open (the page scrolls and the docks resize).
   const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
+  const accountSheetOpen = useSyncExternalStore(subscribeLanding, anySheetOpen, noSheetOpen);
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const read = () => anchorRef?.current?.measureInWindow((x, y) => setOrigin((o) => (o && Math.abs(o.x - x) < 1 && Math.abs(o.y - y) < 1 ? o : { x, y })));
@@ -1499,6 +1509,11 @@ function SlotToolbar({
   const centerX = slotLeft + slotW / 2;
 
   const slotH = slot.rowSpan * cellH + (slot.rowSpan - 1) * (gap + captionH);
+  // NEVER OVER THE ACCOUNT SHEET (MIC-126, live for everyone). The menu draws in the top layer, which
+  // outranks every modal on purpose; so while any AuthSheet is open (a guest's wall from Similar, a
+  // Create account from a toast, the banner, the guide) it steps aside, and comes back when the sheet
+  // closes. Read from the sheets' own open count, so every path that opens one is covered.
+  if (accountSheetOpen) return null;
   // MIC-045 M2 (pocket-popover flag): one card beside the pocket with every action, no "More".
   // It ignores the bar's placement pref; it always sits beside the pocket, flipped or shifted to
   // stay inside the window.
@@ -1513,6 +1528,7 @@ function SlotToolbar({
         bounds={origin ? { w: viewport.width, h: viewport.height } : { w: innerW, h: innerH ?? viewport.height }}
         fixed={!!origin}
         hint={hint}
+        hot={hot}
         popRef={barRef}
         onReplace={onReplace}
         onEditArt={onEditArt}

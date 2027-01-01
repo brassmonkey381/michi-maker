@@ -3285,9 +3285,12 @@ export function BinderScreen({
         onMoveSlot={armMove}
         onTraySlot={selectedSlot?.type === 'card' && selectedSlot.rowSpan === 1 && selectedSlot.colSpan === 1 ? trayToSelected : undefined}
         hintToolbar={!!pocketHint.copy}
+        // MIC-126: the pop-over lights Similar while the guide asks for a look-alike, as the phone sheet does.
+        pocketHot={GUIDE_V2 && walkthrough.step === 'lookalike' ? 'similar' : 'fill'}
         toolbarPlacement={view.pocketBar}
         // MIC-135 (?dev=1): the pocket's menu steps aside while Fill page's previews are open over it.
-        slotToolbar={!(phone && editing && canEdit) && !(FILL_PREVIEWS && autoFillOpen)}
+        // MIC-126 (live): and while a cap wall's dialog is up (the account sheet it hides itself for).
+        slotToolbar={!(phone && editing && canEdit) && !(FILL_PREVIEWS && autoFillOpen) && !capGate.wall}
         pageNumber={binder.pages.findIndex((x) => x.id === p.id) + 1 || undefined}
         onSplitSlot={selectedSlot && canSplitSlice(selectedSlot) ? splitSelected : undefined}
         onSimilarSlot={similarAvailable() ? findSimilarToSelected : undefined}

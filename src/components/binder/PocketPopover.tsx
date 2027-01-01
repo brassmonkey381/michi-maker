@@ -41,6 +41,7 @@ export function PocketPopover({
   bounds,
   fixed,
   hint,
+  hot = 'fill',
   popRef,
   onReplace,
   onEditArt,
@@ -67,6 +68,8 @@ export function PocketPopover({
   anchor: { x: number; y: number; w: number; h: number };
   /** The space the card must stay inside. */
   bounds: { w: number; h: number };
+  /** Which action is lit (MIC-126): Fill page as always, or Similar while the guide asks for a look-alike. */
+  hot?: 'fill' | 'similar';
   /** Position: fixed (top layer, window space) rather than absolute (page space). */
   fixed: boolean;
   /** A one-time hint is pointing at this card: ring it. */
@@ -93,13 +96,15 @@ export function PocketPopover({
   // The phone sheet's list, in its order, minus Remove (it gets its own row below).
   // MIC-086 ('dev'): the phone sheet's one list (pocketActions), so both say the same words.
   const shared = MODAL_SHELL
-    ? pocketActions(art, { onReplace, onEditArt, onAutoFill, onSimilar, onColors, onMove, onToTray, onDuplicate, onPickCopy, hasCopy, onStyle, onSplit }, { withRemove: false })
+    ? pocketActions(art, { onReplace, onEditArt, onAutoFill, onSimilar, onColors, onMove, onToTray, onDuplicate, onPickCopy, hasCopy, onStyle, onSplit }, { withRemove: false }).map((a) =>
+        a.key === 'fill' || a.key === 'similar' ? { ...a, hot: a.key === hot } : a,
+      )
     : null;
   const actions: Action[] = [];
   const push = (a: Action | null | undefined | false) => !shared && a && actions.push(a);
   if (shared) actions.push(...shared);
-  push(onAutoFill && { key: 'fill', glyph: '✦', word: 'Fill page', label: 'Fill page: build the page around this card', onPress: onAutoFill, hot: true });
-  push(onSimilar && { key: 'similar', glyph: '≈', word: 'Similar', label: 'Cards like this one', onPress: onSimilar });
+  push(onAutoFill && { key: 'fill', glyph: '✦', word: 'Fill page', label: 'Fill page: build the page around this card', onPress: onAutoFill, hot: hot === 'fill' });
+  push(onSimilar && { key: 'similar', glyph: '≈', word: 'Similar', label: 'Cards like this one', onPress: onSimilar, hot: hot === 'similar' });
   push(onColors && { key: 'colors', glyph: '◐', word: 'Colors', label: 'Cards in this one’s colours', onPress: onColors });
   push(onReplace && { key: 'replace', glyph: '⟳', word: 'Replace', onPress: onReplace });
   push(onEditArt && { key: 'edit', glyph: '✎', word: 'Edit', label: 'Edit this picture: zoom, rotate, flip, cut', onPress: onEditArt });

@@ -75,7 +75,7 @@ import { pageAboutText } from '@/data/pageFacts';
 import { usePageFactsLine } from '@/lib/pageFactsStore';
 import { AboutHoverCard, PAGE_DESCRIPTION_PLACEHOLDER, useHoverReveal } from '@/components/binder/AboutPopup';
 import { hasTextCaption, pickerFields, type CaptionFieldKey } from '@/data/cardCaption';
-import { PAGE_PAD, PEEK_MIN_WIDTH, PHONE_DOCK_MIN_WIDTH, PHONE_MAX_WIDTH, SPREAD_GAP, bookLayout, pageHeightAt, spreadLayout } from '@/data/binderLayout';
+import { MIN_PAGE_WIDTH, PAGE_PAD, PEEK_MIN_WIDTH, PHONE_DOCK_MIN_WIDTH, PHONE_MAX_WIDTH, SPREAD_GAP, bookLayout, pageHeightAt, spreadLayout } from '@/data/binderLayout';
 import { useCardLabelPrefs, type CardLabelPrefsState } from '@/hooks/use-card-label-prefs';
 import { useViewPrefs, type ViewPrefsState } from '@/hooks/use-view-prefs';
 import { AUTO_FLIP_MAX, AUTO_FLIP_MIN, AUTO_FLIP_STEP } from '@/data/viewPrefs';
@@ -252,6 +252,14 @@ export interface BinderPagesProps {
    */
   onPageWidth?: (width: number) => void;
   /**
+   * How much height the page could still give up before it hits its smallest size: the height
+   * budget less the page's height at its floor width (negative when it is already there and runs
+   * past the fold). The MIC-126 guide band asks this before it takes a slice above the page.
+   */
+  onHeightSpare?: (px: number) => void;
+  /** Height the caller stacks above the page that it wants counted as spare (its own band). */
+  heightSpareAddBack?: number;
+  /**
    * The caller's own chips, rendered in the SAME row as the view pills.
    *
    * The editor used to stack its chip row above this component's chip row: two lines of pills, one
@@ -368,6 +376,8 @@ export function BinderPages({
   viewportTop = 0,
   viewportBottom = 0,
   onPageWidth,
+  onHeightSpare,
+  heightSpareAddBack = 0,
   toolPills,
   maxWidth,
   editable,
@@ -628,6 +638,11 @@ export function BinderPages({
   useEffect(() => {
     onPageWidth?.(layout.preferredWidth);
   }, [layout.preferredWidth, onPageWidth]);
+  // A budget of 0 is "nothing left" here (it is clamped at 0 above), so the spare is negative then.
+  const heightSpare = Math.round(heightBudget + heightSpareAddBack - pageHeightAt(Math.min(pageFloor ?? MIN_PAGE_WIDTH, pageAvailable), page.rows, page.cols, captionsOn));
+  useEffect(() => {
+    onHeightSpare?.(heightSpare);
+  }, [heightSpare, onHeightSpare]);
   const peekWidth = layout.peekWidth;
   const showPeeks = layout.showPeeks;
 

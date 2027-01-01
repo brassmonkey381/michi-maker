@@ -103,7 +103,7 @@ export function WalkthroughBanner({
         </Pressable>
         <Pressable
           onPress={onDismiss}
-                    accessibilityRole="button"
+          accessibilityRole="button"
           accessibilityLabel={later ? 'Later' : 'Skip this walkthrough'}
           testID="walkthrough-dismiss"
           style={({ pressed }) => [later ? styles.later : styles.slimClose, pressed && styles.pressed]}>

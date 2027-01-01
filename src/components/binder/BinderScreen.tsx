@@ -255,8 +255,9 @@ const QUIET_TRIES = flag('free-tries-v2');
 const GUIDE_V2 = flag('starter-guide-v2');
 /** Space above and below the desktop guide card in its band over the page (see guideBand). */
 const GUIDE_BAND_PAD = 6;
+/** Height under the page the guide band may push below the fold (see guideBand). */
+const GUIDE_BAND_GIVE = 60;
 const noSheetOpen = () => false;
-const FILL_PREVIEWS = flag('fill-previews');
 
 export function BinderScreen({
   binderId,
@@ -1106,10 +1107,10 @@ export function BinderScreen({
   // the page and then sat under the celebration. Both hints wait for it, as RightsPrompt does.
   const guideHold = GUIDE_V2 && (walkthrough.ending || doneOpen || doneHold);
   // MIC-126 (verify QA 2027-01-01): the pocket hint points at the pocket menu, so it steps aside
-  // with the menu while a cap wall or any account sheet is up (slotToolbar below, BinderGrid's
-  // SlotToolbar), instead of pointing at a menu that is hidden.
+  // with the menu while a cap wall, any account sheet or Fill page is up (slotToolbar below,
+  // BinderGrid's SlotToolbar), instead of pointing at a menu that is hidden.
   const accountSheetOpen = useSyncExternalStore(subscribeLanding, anySheetOpen, noSheetOpen);
-  const pocketHint = useEditorHint('pocket-bar', !shortcutsOpen && editing && !studio && !walkthrough.copy && !guideHold && !capGate.wall && !accountSheetOpen && !moving && !!hintSlot?.cardId);
+  const pocketHint = useEditorHint('pocket-bar', !shortcutsOpen && editing && !studio && !walkthrough.copy && !guideHold && !capGate.wall && !accountSheetOpen && !autoFillOpen && !moving && !!hintSlot?.cardId);
   // NOT ON A PHONE (owner, 2026-10-30): the card sits at the top while the bar it names is at
   // the bottom, and the ring is lost on a small screen. Wide screens only.
   const pageHint = useEditorHint(
@@ -1345,7 +1346,18 @@ export function BinderScreen({
    * the page's own grid whether or not a panel is docked. The card itself still floats (above the
    * walkthrough dim), pinned to the band. The phone keeps its one-line strip.
    */
-  const guideBand = GUIDE_V2 && Platform.OS === 'web' && width >= PHONE_MAX_WIDTH && wantComplete && !!walkthrough.copy;
+  // ONLY WHERE THE PAGE CAN GIVE THE HEIGHT UP (verify QA 2027-01-01). Below its floor width the
+  // page stops shrinking, so on a short window (1280x600, a sideways phone) the band pushed the page's
+  // bottom row, dress bar and hand under the fold. BinderPages reports how much height the page has
+  // spare above its floor; the band's own slice is added back when it is up, so the test does not
+  // move with the band it decides. No room: the card hangs under the Complete tool as before.
+  // GUIDE_BAND_GIVE: what the budget holds below the page that may go under the fold with the band
+  // up: the Hand's one-line hint and the padding under it (measured at 1280x800, where a floor-size
+  // page, its dress bar and the Hand's row still show whole: spare 126 + 55 = the band's 181).
+  const guideBandSpace = completeBannerH + GUIDE_BAND_PAD * 2 - GUIDE_BAND_GIVE;
+  const [spareNoBand, setSpareNoBand] = useState<number | null>(null);
+  const guideBand =
+    GUIDE_V2 && Platform.OS === 'web' && width >= PHONE_MAX_WIDTH && wantComplete && !!walkthrough.copy && spareNoBand !== null && spareNoBand >= guideBandSpace;
   const guideBandRef = useRef<View>(null);
   const [guideSpot, setGuideSpot] = useState<{ top: number; mid: number } | null>(null);
   useEffect(() => {
@@ -3333,9 +3345,11 @@ export function BinderScreen({
         // MIC-126: the pop-over lights Similar while the guide asks for a look-alike, as the phone sheet does.
         pocketHot={GUIDE_V2 && walkthrough.step === 'lookalike' ? 'similar' : 'fill'}
         toolbarPlacement={view.pocketBar}
-        // MIC-135 (?dev=1): the pocket's menu steps aside while Fill page's previews are open over it.
-        // MIC-126 (live): and while a cap wall's dialog is up (the account sheet it hides itself for).
-        slotToolbar={!(phone && editing && canEdit) && !(FILL_PREVIEWS && autoFillOpen) && !capGate.wall}
+        // MIC-135 / MIC-126 (live for everyone, verify QA 2027-01-01): the pocket's menu steps aside
+        // while Fill page is open over it (the previews, or the older dialog, whose description and
+        // line options it covered at 1280), and while a cap wall's dialog is up (the account sheet it
+        // hides itself for). It comes back when they close if the pocket is still picked.
+        slotToolbar={!(phone && editing && canEdit) && !autoFillOpen && !capGate.wall}
         pageNumber={binder.pages.findIndex((x) => x.id === p.id) + 1 || undefined}
         onSplitSlot={selectedSlot && canSplitSlice(selectedSlot) ? splitSelected : undefined}
         onSimilarSlot={similarAvailable() ? findSimilarToSelected : undefined}
@@ -3953,6 +3967,8 @@ export function BinderScreen({
                 return true;
               }}
               onPageWidth={setPageWidthUsed}
+              onHeightSpare={setSpareNoBand}
+              heightSpareAddBack={guideBand ? completeBannerH + GUIDE_BAND_PAD * 2 : 0}
               editable={editing}
               // Binders reachable here come from the signed-in user's own store (userBinders) or
               // are bundled examples, so the viewer is the owner. The public route decides for
@@ -4804,6 +4820,10 @@ export function BinderScreen({
           onGoToPage={(n) => changePage(n - 1)}
           onEscape={() => {
             // The topmost thing first, one per press: a preview, a sheet, a selection, select mode.
+            // An account sheet, a cap wall or Fill page is topmost when it is up: its own Escape closes
+            // it, and the picked pocket stays picked, as it does when its X is tapped (verify QA
+            // 2027-01-01: Escape closed the sheet AND let go of the pocket, the X only closed it).
+            if (anySheetOpen() || capGate.wall || capGate.guestAuth || autoFillOpen) return;
             if (arrangeOpen) {
               setArrangeOpen(false);
               setArrangePreview(null);

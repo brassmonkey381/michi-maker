@@ -1875,6 +1875,27 @@ export function BinderScreen({
    * The account ask keeps its full card when no tray is up (the owner accepts it over the page).
    */
   const slimGuide = GUIDE_V2 && phone && (phoneSheetShown || walkthrough.step === 'lookalike');
+  /**
+   * THE TOAST CLEARS THE GUIDE (Triage QA 2027-01-01, MIC-126): on a phone the guide card or strip
+   * floats just above the tool bar (or the pocket tray), which is where the toast lands too, so
+   * "Filled 6 pockets · Undo" covered step 2 of 3 for its five seconds. While the guide is down
+   * there the toast sits 8 px above it instead, its Undo still one tap away. Layout only, for everyone.
+   */
+  const phoneGuideTop =
+    phone && editing && canEdit && wantComplete && completeRect && walkthrough.copy && !guideBand
+      ? slimGuide
+        ? windowH - phoneBarH - (phoneSheetShown ? pocketSheetH : 0) - completeBannerH - 6
+        : completeRect.y >= windowH / 2
+          ? completeRect.y - completeBannerH - 4
+          : null
+      : null;
+  // Toast's bottom is 28 + inset: 28 + (windowH - top - 20) puts its lower edge 8 px above the guide.
+  const toastInset =
+    phone && editing && canEdit
+      ? Math.max(phoneBarH + (phoneSheetShown ? pocketSheetH : 0), phoneGuideTop != null ? windowH - phoneGuideTop - 20 : 0)
+      : !editing
+        ? VIEW_DOCK_CLEAR
+        : 0;
 
   /**
    * DELETE THIS PAGE. Today: a confirm, then the delete and an Undo toast. On the one modal shell
@@ -4995,7 +5016,7 @@ export function BinderScreen({
             </View>
           </View>
         ) : null}
-        <Toast spec={toast} onDismiss={() => setToast(null)} bottomInset={phone && editing && canEdit ? phoneBarH + (phoneSheetShown ? pocketSheetH : 0) : !editing ? VIEW_DOCK_CLEAR : 0} />
+        <Toast spec={toast} onDismiss={() => setToast(null)} bottomInset={toastInset} />
         <CapGateDialog wall={capGate.wall} onDismiss={capGate.dismissWall} onResolve={capGate.resolveWall} guestAuth={capGate.guestAuth} onCloseGuestAuth={capGate.closeGuestAuth} />
         <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />
         {multiActionsOpen ? (

@@ -14,7 +14,7 @@
  */
 import { TRIAL_CTA_TEXT } from '@/data/holiday';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import { cardThumbUrl, findSimilarToMany, loadColorIndex } from 'tcgscan-browse';
 
@@ -166,6 +166,10 @@ export function CompletePageSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, cat, pageKey, methods, serverFills, languages, guest, guestFillOpen]);
   const shown = previews && previews.key === pageKey ? previews.byMethod : null;
+  // A fill whose server did not answer (theme_fill failed twice: lib/themeFill) is left out rather
+  // than shown empty or with an error (Triage QA 2027-01-01, MIC-126). Only theme: the other fills
+  // keep their "Could not reach the server." line.
+  const offered = COMPLETE_METHODS.filter((m) => methods.includes(m.key) && !(m.key === 'theme' && shown?.get('theme')?.failed));
 
   const pick = (m: CompleteMethod, placements: ComposePlacement[]) => {
     // The tap that places a fill spends the sample (a per-use taste): a guest's one fill, or a
@@ -206,7 +210,7 @@ export function CompletePageSheet({
           <Text style={v2.empty}>{empties ? 'Place a card first; the page needs something to read.' : 'The page is full. Clear a pocket or two first.'}</Text>
         ) : (
           <View style={styles.grid}>
-            {COMPLETE_METHODS.filter((m) => methods.includes(m.key)).map((m) => {
+            {offered.map((m) => {
               const p = shown?.get(m.key);
               // A guest's one fill covers the server fills too: no lock, no pill, no PRO.
               const locked = SERVER.includes(m.key) && !serverFills && !guest;
@@ -284,7 +288,7 @@ export function CompletePageSheet({
         </ThemedText>
       ) : (
         <ScrollView style={styles.scroll} contentContainerStyle={styles.grid}>
-          {COMPLETE_METHODS.filter((m) => methods.includes(m.key)).map((m) => {
+          {offered.map((m) => {
             const p = shown?.get(m.key);
             // A guest's one fill covers the server fills too: no lock, no pill, no PRO.
             const locked = SERVER.includes(m.key) && !serverFills && !guest;
@@ -376,6 +380,7 @@ function HandPreview({ placements, pending, veiled, v2: big }: { placements: rea
           )}
         </View>
       ))}
+      {pending && !veiled ? <PendingVeil /> : null}
       {veiled ? (
         <View style={styles.veilPill} pointerEvents="none" testID="suggest-pro-pill">
           <Text style={big ? v2.pro : styles.proPillText}>PRO</Text>
@@ -409,6 +414,17 @@ export function Preview({ page, placements, pending }: { page: DemoPage; placeme
           </View>
         );
       })}
+      {pending ? <PendingVeil /> : null}
+    </View>
+  );
+}
+
+/** A fill still being found: a spinner and a word over the hatched pockets, so a slow answer never reads as an empty fill. */
+function PendingVeil() {
+  return (
+    <View style={styles.pendingVeil} pointerEvents="none" testID="complete-loading" accessibilityLabel="Finding cards">
+      <ActivityIndicator size="small" color={Palette.muted} />
+      <Text style={styles.pendingText}>Finding cards</Text>
     </View>
   );
 }
@@ -445,6 +461,8 @@ const styles = StyleSheet.create({
   cellArt: { width: '100%', height: '100%', borderRadius: 2, backgroundColor: Palette.accentSoft, opacity: 0.8 },
   cellOpen: { width: '100%', height: '100%', borderRadius: 2, borderWidth: 1, borderStyle: 'dashed', borderColor: Palette.controlBorder },
   cellPending: { backgroundColor: Palette.panel },
+  pendingVeil: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', gap: Spacing.one },
+  pendingText: { fontSize: FontSize.label, color: Palette.muted },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginTop: Spacing.one },
   cardTitle: { flexShrink: 1 },
   cardDesc: { lineHeight: 15 },

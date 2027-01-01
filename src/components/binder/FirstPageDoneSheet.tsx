@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
   lead: { fontSize: FontSize.body, lineHeight: 21, color: Palette.ink2 },
   list: { gap: Spacing.two },
   row: { flexDirection: 'row', gap: Spacing.three, alignItems: 'flex-start' },
-  num: { width: 22, height: 22, borderRadius: 11, textAlign: 'center', lineHeight: 22, fontSize: FontSize.xs, fontWeight: Weight.bold, color: Palette.accentText, backgroundColor: Palette.accent, overflow: 'hidden' },
+  num: { width: 22, height: 22, borderRadius: 11, textAlign: 'center', lineHeight: 22, fontSize: FontSize.label, fontWeight: Weight.bold, color: Palette.accentText, backgroundColor: Palette.accent, overflow: 'hidden' },
   rowText: { flex: 1, gap: 1 },
   rowTitle: { fontSize: FontSize.label, fontWeight: Weight.bold, color: Palette.ink },
   rowBody: { fontSize: FontSize.label, lineHeight: 18, color: Palette.ink3 },

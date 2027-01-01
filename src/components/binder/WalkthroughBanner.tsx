@@ -138,7 +138,7 @@ export function WalkthroughBanner({
             accessibilityRole={onPress ? 'button' : undefined}
             accessibilityLabel={onPress ? copy.title : undefined}>
             <View style={styles.step}>
-              <Text style={[styles.stepText, MODAL_SHELL && styles.v2StepText]}>
+              <Text style={[styles.stepText, (CENTRED || MODAL_SHELL) && styles.v2StepText]}>
                 {copy.index} of {copy.total ?? WALKTHROUGH_TOTAL}
               </Text>
             </View>
@@ -160,7 +160,7 @@ export function WalkthroughBanner({
             accessibilityRole="button"
             accessibilityLabel={later ? 'Later' : 'Skip this walkthrough'}
             testID="walkthrough-dismiss"
-            style={({ pressed }) => [CENTRED && styles.dismissAt, later ? styles.later : styles.close, !later && MODAL_SHELL && styles.v2Close, pressed && styles.pressed]}>
+            style={({ pressed }) => [CENTRED && styles.dismissAt, later ? styles.later : styles.close, !later && (CENTRED || MODAL_SHELL) && styles.v2Close, pressed && styles.pressed]}>
             {later ? <Text style={styles.laterText}>Later</Text> : <Text style={styles.closeGlyph}>✕</Text>}
           </Pressable>
         </View>
@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
   // title sit in the middle, the dismiss is pinned to the right, and the head is padded on both
   // sides by the dismiss's width so the middle is the card's middle.
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  headClose: { paddingHorizontal: 32 },
+  headClose: { paddingHorizontal: 44 },
   headLater: { paddingHorizontal: 64 },
   dismissAt: { position: 'absolute', right: 0, top: 0, bottom: 0, justifyContent: 'center' },
   // The live card (no ?dev): step pill and title from the left, the cross at the end.

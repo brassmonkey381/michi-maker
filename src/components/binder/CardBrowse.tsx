@@ -12,7 +12,7 @@
  */
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type View as ViewType } from 'react-native';
+import { Image, Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type View as ViewType } from 'react-native';
 
 import { browseState, CatalogBrowser, parseQuery, searchCards, sendBrowseCommand, setColorUrl, type BrowseFeature, type CardAction, type CardActionsFactory, type CardLanguage, type CardSize } from 'tcgscan-browse';
 
@@ -62,6 +62,13 @@ const BIG_SELECTION = flag('editor-hand');
 const BROWSE_DOCK = flag('browse-dock');
 /** MIC-086 ('dev'): the game menu is a popover and stays one; its rows and words come up to the house rules (44 / 15 / 13). */
 const MODAL_SHELL = flag('modal-shell');
+/**
+ * MIC-137 ('art-match', dev only): Match a picture, on the web. Its sheet and lib/artMatch load with
+ * import() on press, so a visitor without the flag downloads nothing new; without the flag every
+ * prop and branch below is exactly as before.
+ */
+const ART_MATCH = flag('art-match') && Platform.OS === 'web';
+type MatchPictureSheetType = typeof import('@/components/binder/MatchPictureSheet').MatchPictureSheet;
 /** The hand's search (MIC-017 part 2): about two more cards per row in the side panel. */
 export const CARD_BROWSE_TILE_WIDTH_DENSE = 96;
 /** Series/set art tile height (px) — tall so the cover art (which fills the tile) reads big. */
@@ -92,7 +99,10 @@ export function CardBrowse({
   dockExtra,
   resultsAsPages = false,
   onCardTap,
+  openPicture = false,
 }: {
+  /** MIC-137 ('art-match'): open Match a picture as this browser mounts (the wizard's "A picture I love"). */
+  openPicture?: boolean;
   /** A plain tile tap, before the card sheet; return true to take it (the card lab, MIC-080). The eyedropper wins while armed. */
   onCardTap?: (card: CatalogCard) => boolean;
   /** Smaller card tiles, more per row (MIC-017: the editor hand's search, desktop). */
@@ -295,6 +305,37 @@ export function CardBrowse({
   // Every game but Pokémon is a secondary source, browsed from its own published catalog.
   const secondary = game !== 'pokemon';
   /**
+   * MIC-137 MATCH A PICTURE: under the flag, on the web, with Pokemon on screen. The sheet is a
+   * component loaded on first press; `pictureShown` is the last picture result's thumbnail, the
+   * chip beside the results that reopens the sheet with the same picture and no new read.
+   */
+  const pictureOn = ART_MATCH && game === 'pokemon';
+  const [PictureSheet, setPictureSheet] = useState<MatchPictureSheetType | null>(null);
+  const [pictureOpen, setPictureOpen] = useState<{ resume: boolean } | null>(null);
+  const [pictureShown, setPictureShown] = useState<string | null>(null);
+  const openPictureSheet = (resume: boolean) => {
+    if (!pictureOn) return;
+    // The colour sheet closes only once the sheet's code has arrived: a chunk that fails to load
+    // (offline, or a deploy replaced it under an open page) leaves the colour sheet where it was
+    // instead of closing it onto nothing.
+    import('@/components/binder/MatchPictureSheet')
+      .then((m) => {
+        setColorOpen(false);
+        setPictureSheet(() => m.MatchPictureSheet);
+        setPictureOpen({ resume });
+      })
+      .catch(() => {
+        console.warn('[match-picture] sheet failed to load');
+      });
+  };
+  const openedPicture = useRef(false);
+  useEffect(() => {
+    if (!openPicture || !pictureOn || openedPicture.current) return;
+    openedPicture.current = true;
+    openPictureSheet(false);
+    // Once, as the browser mounts with the wizard's ask.
+  }, [openPicture, pictureOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
    * DOES THIS GAME SEARCH ITS ARTWORK? The data project's registry says (lib/themeGames), one row
    * per game: games go live one at a time by flipping that row, with no deploy here. Read through
    * the store for the same React Compiler reason as the catalog below. Fails closed: no row, an
@@ -352,6 +393,7 @@ export function CardBrowse({
   const switchGame = (next: GameId) => {
     if (next === game) return;
     setThemeNote(false);
+    setPictureShown(null);
     // The theme button offers a theme from the NEXT game's rotation (data/demoThemes).
     setDemoTheme(nextDemoTheme(null, next));
     Object.assign(browseState, {
@@ -488,6 +530,25 @@ export function CardBrowse({
   const gameMenu =
     PICKER_GAMES.length > 1 ? <GameMenu tall={touchControls} game={game} onPick={switchGame} border={browseTheme.border ?? '#e4e4e8'} ink={browseTheme.text ?? '#222'} panel={browseTheme.panel ?? '#fff'} accent={browseTheme.accent ?? '#3B82F6'} accentText={browseTheme.accentText ?? '#fff'} /> : null;
   const gameNotes = secondary && (!activeCatalog || (themeNote && !gameThemed));
+  // MIC-137: the picture's thumbnail rides the Color / Theme row beside the game, no extra row
+  // (and the dock's row when the browser is docked, below).
+  const pictureChip =
+    pictureOn && pictureShown ? (
+      <Pressable
+        onPress={() => openPictureSheet(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Your picture. Change the match"
+        testID="picture-results-chip"
+        style={({ pressed }) => [styles.pictureChip, { borderColor: browseTheme.border ?? '#e4e4e8' }, pressed && styles.pictureChipPressed]}>
+        <Image source={{ uri: pictureShown }} style={styles.pictureChipImg} resizeMode="cover" />
+      </Pressable>
+    ) : null;
+  const featureLead = pictureChip ? (
+    <View style={styles.leadRow}>
+      {gameMenu}
+      {pictureChip}
+    </View>
+  ) : gameMenu;
 
   return (
     <>
@@ -526,7 +587,7 @@ export function CardBrowse({
       <CatalogBrowser
         key={game}
         theme={browseTheme}
-        featureRowLead={gameMenu}
+        featureRowLead={featureLead}
         catalog={activeCatalog}
         // A THEMED SECONDARY GAME searches its artwork on the data project's `theme_search`, for
         // this game only; the ids come back ranked and are mapped onto the catalog above. The
@@ -656,7 +717,9 @@ export function CardBrowse({
         compactHeader={compactHeader}
         // MIC-017 piece 5 ('browse-dock'): thumb dock, results as binder pages, no-results that explain.
         dock={compactHeader && dock}
-        dockExtra={dockExtra}
+        // MIC-137: a docked browser (a phone on /browse) draws no header row, so the picture chip
+        // rides the dock too. Only one of the two is ever on screen; without the flag the chip is null.
+        dockExtra={pictureChip ? <>{dockExtra}{pictureChip}</> : dockExtra}
         resultsAsPages={BROWSE_DOCK && resultsAsPages}
         explainEmpty={BROWSE_DOCK}
         // Round 1 of the style picker (MIC-017): michi's layout choices, one file (lib/browseLayout).
@@ -702,8 +765,26 @@ export function CardBrowse({
             const ranked = promoteArtCards(ids, (id) => activeCatalog?.getCard(id)?.fullArtKind);
             sendBrowseCommand({ type: 'showCards', ids: ranked, label });
             setColorOpen(false);
+            if (pictureOn) setPictureShown(null);
           }}
           onClose={() => setColorOpen(false)}
+          onPicture={pictureOn ? () => openPictureSheet(false) : undefined}
+        />
+      ) : null}
+      {pictureOn && pictureOpen && PictureSheet ? (
+        <PictureSheet
+          resume={pictureOpen.resume}
+          facts={(id) => {
+            const c = activeCatalog?.getCard(id);
+            return c ? { name: c.name, fullArtKind: c.fullArtKind ?? '', rarity: c.rarity } : undefined;
+          }}
+          onResults={(ids, label, thumbUrl) => {
+            // Its own handler: the art bonus is already in the blend, so no promoteArtCards here.
+            sendBrowseCommand({ type: 'showCards', ids, label });
+            setPictureShown(thumbUrl);
+            setPictureOpen(null);
+          }}
+          onClose={() => setPictureOpen(null)}
         />
       ) : null}
       {energyOpen ? <EnergyColorSheet catalog={catalog} game={game} onClose={() => setEnergyOpen(false)} /> : null}
@@ -803,6 +884,11 @@ const styles = StyleSheet.create({
   gameCard: { position: 'absolute', width: 220, borderRadius: 12, borderWidth: 1, paddingVertical: 6, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   gameItem: { paddingVertical: 9, paddingHorizontal: 14, marginHorizontal: 6, borderRadius: 8 },
   gameItemText: { fontSize: 14, fontWeight: '600' },
+  // MIC-137 ('art-match'): the game menu and the picture's thumbnail side by side.
+  leadRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pictureChip: { width: 44, height: 44, borderRadius: 9, borderWidth: 1, overflow: 'hidden' },
+  pictureChipImg: { width: '100%', height: '100%' },
+  pictureChipPressed: { opacity: 0.7 },
   // MIC-086 ('modal-shell'): DropdownSelect's row metrics.
   v2Item: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
   v2ItemText: { fontSize: 15 },

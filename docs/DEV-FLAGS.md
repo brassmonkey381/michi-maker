@@ -39,3 +39,11 @@ Dev testing on a real account still makes real data (binders, slots). That is ex
 
 Each flagged piece is checked headless against a production build twice: with `?dev=1` (the piece
 shows, the DEV pill shows) and without (the page is unchanged for everyone).
+
+## Notes on single pieces
+
+- `art-match` (MIC-137, Match a picture): the flag hides the two doors (the "From a picture" row in
+  the shell colour search sheet, and "A picture I love" in the wizard). The `art-match` edge
+  function is separate from the flag: it answers 403 to every account not on its hard-coded tester
+  list (plus the optional `ART_MATCH_TESTERS` secret), guests included, whatever the flag says.
+  Removing that list is the go-live step, not flipping the flag alone.

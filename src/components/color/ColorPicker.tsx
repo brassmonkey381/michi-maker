@@ -8,7 +8,7 @@
  */
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 
 import { FontSize, Palette, Radius, Spacing, Weight } from '@/constants/theme';
 
@@ -159,8 +159,22 @@ export function GradientMixBar({
   );
 }
 
-/** Continuous HSV picker: hue bar + saturation/value square. Emits RGB live. */
-export function HsvColorPicker({ rgb, onChange, onClose }: { rgb: RGB; onChange: (rgb: RGB) => void; onClose?: () => void }) {
+/**
+ * Continuous HSV picker: hue bar + saturation/value square. Emits RGB live.
+ * `doneTap44` (opt-in, default off) gives Done a 44 px tall hit box; every
+ * caller that leaves it off renders exactly as before.
+ */
+export function HsvColorPicker({
+  rgb,
+  onChange,
+  onClose,
+  doneTap44 = false,
+}: {
+  rgb: RGB;
+  onChange: (rgb: RGB) => void;
+  onClose?: () => void;
+  doneTap44?: boolean;
+}) {
   const init = rgbToHsv(rgb);
   const [h, setH] = useState(init.h);
   const [s, setS] = useState(init.s);
@@ -191,7 +205,7 @@ export function HsvColorPicker({ rgb, onChange, onClose }: { rgb: RGB; onChange:
 
       {/* Hue bar */}
       <View
-        style={styles.hue}
+        style={[styles.hue, doneTap44 && styles.hueTall]}
         onLayout={(e) => setHueW(e.nativeEvent.layout.width)}
         onStartShouldSetResponder={() => true}
         onMoveShouldSetResponder={() => true}
@@ -204,7 +218,11 @@ export function HsvColorPicker({ rgb, onChange, onClose }: { rgb: RGB; onChange:
       <View style={styles.pickerFooter}>
         <View style={[styles.preview, { backgroundColor: rgbToHex(hsvToRgb(h, s, v)) }]} />
         <Text style={styles.hex}>{rgbToHex(hsvToRgb(h, s, v)).toUpperCase()}</Text>
-        {onClose ? (
+        {onClose && doneTap44 ? (
+          <Pressable onPress={onClose} accessibilityRole="button" style={styles.doneTap44}>
+            <Text style={styles.done}>Done</Text>
+          </Pressable>
+        ) : onClose ? (
           <Text onPress={onClose} style={styles.done} accessibilityRole="button">
             Done
           </Text>
@@ -259,9 +277,12 @@ const styles = StyleSheet.create({
   sv: { width: '100%', height: 150, borderRadius: Radius.control, overflow: 'hidden', borderWidth: 1, borderColor: Palette.hairline },
   svThumb: { position: 'absolute', width: 14, height: 14, marginLeft: -7, marginTop: -7, borderRadius: 7, borderWidth: 2, borderColor: '#fff' },
   hue: { width: '100%', height: 20, borderRadius: 10, overflow: 'hidden', borderWidth: 1, borderColor: Palette.hairline },
+  // MIC-137: with doneTap44 the hue bar is a 44 px tall drag target too (the 13 px / 44 px rules).
+  hueTall: { height: 44, borderRadius: 12 },
   hueThumb: { position: 'absolute', width: 4, marginLeft: -2, top: 0, bottom: 0, backgroundColor: '#fff', borderWidth: 1, borderColor: '#000' },
   pickerFooter: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   preview: { width: 22, height: 22, borderRadius: 4, borderWidth: 1, borderColor: Palette.hairline },
   hex: { flex: 1, fontSize: FontSize.label, fontWeight: Weight.semibold, color: Palette.ink2, fontVariant: ['tabular-nums'] },
   done: { fontSize: FontSize.control, fontWeight: Weight.bold, color: Palette.accent, paddingHorizontal: Spacing.two },
+  doneTap44: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
 });

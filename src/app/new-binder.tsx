@@ -18,7 +18,7 @@
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { fetchSetCards, getApiKey, getApiUrl, type CardAction, type CatalogCard } from 'tcgscan-browse';
 
 import { AuthSheet } from '@/components/auth/AuthSheet';
@@ -89,6 +89,17 @@ const KINDS: { key: Kind; title: string; body: string; note?: string }[] = [
   { key: 'artist', title: 'One artist', body: 'Every card one illustrator drew.' },
 ];
 
+/**
+ * MIC-137 ('art-match', dev only, web): one more start, "A picture I love". It opens the same Pick 3
+ * browser with Match a picture already open; the person still picks three cards from the grid.
+ * Without the flag the list is KINDS itself, exactly as before.
+ */
+const ART_MATCH = flag('art-match') && Platform.OS === 'web';
+type StartKey = Kind | 'picture';
+const START_ROWS: { key: StartKey; title: string; body: string; note?: string }[] = ART_MATCH
+  ? [...KINDS, { key: 'picture', title: 'A picture I love', body: 'Upload any art. We find cards in its colours and mood.' }]
+  : KINDS;
+
 const PLACEHOLDER: Record<Exclude<Kind, 'set' | 'three'>, string> = {
   pokemon: 'Pikachu, Charizard, Eevee…',
   artist: 'Mitsuhiro Arita, Kagemaru Himeno…',
@@ -151,6 +162,8 @@ function NewBinderWizard() {
   const params = useLocalSearchParams<{ kind?: string; set?: string }>();
   const linkedSet = params.kind === 'set' && params.set ? String(params.set) : '';
   const [kind, setKind] = useState<Kind | null>(linkedSet ? 'set' : null);
+  // MIC-137: the start was "A picture I love" (kind 'three' with Match a picture open).
+  const [pictureAsk, setPictureAsk] = useState(false);
   // The card sheet's Share picture says where the picture went (MIC-032).
   const [toast, setToast] = useState<ToastSpec | null>(null);
   const toastId = useRef(0);
@@ -373,6 +386,7 @@ function NewBinderWizard() {
   const back = () => {
     if (kind) {
       setKind(null);
+      setPictureAsk(false);
       setQuery('');
       setCards([]);
       setPicked([]);
@@ -400,10 +414,11 @@ function NewBinderWizard() {
       {step === 1 && DARK_START ? (
         <ScrollView contentContainerStyle={[styles.body, { paddingBottom: Spacing.four }]}>
           <WizardStartDark
-            kinds={KINDS}
+            kinds={START_ROWS}
             wide={width >= 700}
             onPick={(k) => {
-              setKind(k);
+              setPictureAsk(k === 'picture');
+              setKind(k === 'picture' ? 'three' : k);
               if (k === 'set') loadSets();
               track('wizard.kind', { wizard: 'new-binder', kind: k });
             }}
@@ -418,11 +433,12 @@ function NewBinderWizard() {
           <ThemedText themeColor="textSecondary" style={styles.sub}>
             Pick a starting point. You can change anything later.
           </ThemedText>
-          {KINDS.map((k) => (
+          {START_ROWS.map((k) => (
             <Pressable
               key={k.key}
               onPress={() => {
-                setKind(k.key);
+                setPictureAsk(k.key === 'picture');
+                setKind(k.key === 'picture' ? 'three' : k.key);
                 if (k.key === 'set') loadSets();
                 track('wizard.kind', { wizard: 'new-binder', kind: k.key });
               }}
@@ -538,6 +554,7 @@ function NewBinderWizard() {
               <View style={[styles.browse, shortScreen && styles.browseShort]} testID="wizard-browse">
                 <CardBrowse
                   catalog={catalog}
+                  openPicture={pictureAsk}
                   compactHeader
                   // MIC-053: three cards to a row on a phone, so three full rows show on arrival.
                   cardSize={width < Breakpoints.phone ? 'S' : undefined}

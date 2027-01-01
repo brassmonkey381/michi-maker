@@ -35,7 +35,7 @@ import { pickPictureFile, shrinkForMatch } from '@/lib/shrinkForMatch';
 
 const LINE = {
   undecodable: 'This picture type did not open. Try a JPG or PNG.',
-  limit: 'That is all the pictures for today. Here are cards in its colours.',
+  limit: 'We could not read this picture right now. Here are cards in its colours.',
   refused: "We can't match this picture. Try another one.",
   unavailable: 'We could not read this picture. Here are cards in its colours.',
   forbidden: 'Picture matching is not open for this account yet.',

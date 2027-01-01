@@ -231,15 +231,15 @@ test('the prompt carries the safety labels and treats text in the picture as pic
 // ─── Caps and cost ─────────────────────────────────────────────────────────────────────────────
 
 test('caps: the count includes this call; at the cap is allowed, cap + 1 and a burst are over', () => {
-  assert.equal(CAP_TESTER, 50);
-  assert.equal(CAP_ACCOUNT, 10);
+  assert.equal(CAP_TESTER, 100);
+  assert.equal(CAP_ACCOUNT, 100);
   assert.equal(overCap(1, CAP_ACCOUNT), false);
   assert.equal(overCap(CAP_ACCOUNT, CAP_ACCOUNT), false);
   assert.equal(overCap(CAP_ACCOUNT + 1, CAP_ACCOUNT), true);
   assert.equal(overCap(CAP_TESTER, CAP_TESTER), false);
   assert.equal(overCap(CAP_TESTER + 1, CAP_TESTER), true);
-  // A burst of 5 calls arriving together at 48 already used: insert-then-count lets exactly 2 through.
-  const allowed = [49, 50, 51, 52, 53].filter((n) => !overCap(n, CAP_TESTER)).length;
+  // A burst of 5 calls arriving together at 98 already used: insert-then-count lets exactly 2 through.
+  const allowed = [99, 100, 101, 102, 103].filter((n) => !overCap(n, CAP_TESTER)).length;
   assert.equal(allowed, 2);
 });
 

@@ -136,9 +136,9 @@ export const ART_MATCH_SCHEMA: object = {
   additionalProperties: false,
 };
 
-/** Daily reads per account: testers in the dev phase, every account at go-live. */
-export const CAP_TESTER = 50;
-export const CAP_ACCOUNT = 10;
+/** Daily reads per account: testers in the dev phase, every account at go-live. 100 each (owner 2027-01-01: about $0.0004 a read). */
+export const CAP_TESTER = 100;
+export const CAP_ACCOUNT = 100;
 
 /** Claude Haiku 5.5, US dollars per million tokens (the repo's note in pageTags.ts; not re-checked). */
 export const HAIKU_USD_PER_M = { input: 0.10, output: 0.50 } as const;

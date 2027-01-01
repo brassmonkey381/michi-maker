@@ -253,6 +253,8 @@ function setHeat(v: SharedValue<number>, hot: boolean) {
 const QUIET_TRIES = flag('free-tries-v2');
 /** MIC-126 starter guide (?dev=1): Fill this page + Later, account ask, look-alike, wizard opens the fill styles. */
 const GUIDE_V2 = flag('starter-guide-v2');
+/** Space above and below the desktop guide card in its band over the page (see guideBand). */
+const GUIDE_BAND_PAD = 6;
 const FILL_PREVIEWS = flag('fill-previews');
 
 export function BinderScreen({
@@ -1317,24 +1319,28 @@ export function BinderScreen({
   }, [wantRing, wantPlaced, wantSearch, ringPage, binder?.pages.length, pageIndex, width, artworkOpen, cardsCollapsed]);
 
   /**
-   * BESIDE THE BINDER (MIC-126 guide, Triage QA 2026-12-30: step two sat on the binder stats line
-   * and the top row of cards). The account ask and the look-alike step point at nothing, so on a
-   * desktop they stand in the free space right of the page, level with its top row. Measured from
-   * the page's top-right pocket and the page area's right edge; with too little room (a narrow
-   * window) or a facing page on the right of an open book, they keep hanging under the page bar.
-   * Page one of a double-sided binder faces the cover, so it stands alone and qualifies.
+   * THE GUIDE'S OWN BAND (MIC-126 go-live, Triage QA 2027-01-01). On a desktop the three guide
+   * steps hung under the Complete tool over the page title and the top row of cards (step one, and
+   * step three once the card browser docked and there was no room beside the page), or stood off to
+   * the right of the page (steps two and three). Now every step gets a band IN THE FLOW above the
+   * page, as tall as the card: the page yields that height through the same measured chrome the
+   * height budget already reads, so the card covers no title, meter or card, and it is centred on
+   * the page's own grid whether or not a panel is docked. The card itself still floats (above the
+   * walkthrough dim), pinned to the band. The phone keeps its one-line strip.
    */
-  const sideStep = GUIDE_V2 && Platform.OS === 'web' && width >= PHONE_MAX_WIDTH && arrangeFacing?.side !== 'right'
-    && (walkthrough.step === 'filled' || walkthrough.step === 'lookalike');
-  const [sideSpot, setSideSpot] = useState<{ top: number; left: number; w: number } | null>(null);
+  const guideBand = GUIDE_V2 && Platform.OS === 'web' && width >= PHONE_MAX_WIDTH && wantComplete && !!walkthrough.copy;
+  const guideBandRef = useRef<View>(null);
+  const [guideSpot, setGuideSpot] = useState<{ top: number; mid: number } | null>(null);
   useEffect(() => {
-    if (!sideStep || !ringPage) return;
+    if (!guideBand || !ringPage) return;
     const measure = () => {
-      curRef.current?.measureCell(0, Math.max(0, ringPage.cols - 1), (r) => {
-        const area = typeof document !== 'undefined' ? document.querySelector('[data-testid="binder-page-wrap"]')?.getBoundingClientRect() : null;
-        const room = r ? (area ? area.right : width) - (r.x + r.width) - Spacing.three * 2 : 0;
-        const next = r && room >= 220 ? { top: Math.round(r.y), left: Math.round(r.x + r.width + Spacing.three), w: Math.round(Math.min(360, room)) } : null;
-        setSideSpot((prev) => (prev && next && prev.top === next.top && prev.left === next.left && prev.w === next.w ? prev : next));
+      guideBandRef.current?.measureInWindow((_x, y) => {
+        curRef.current?.measureCell(0, 0, (a) => {
+          curRef.current?.measureCell(0, Math.max(0, ringPage.cols - 1), (z) => {
+            const next = a && z && Number.isFinite(y) ? { top: Math.round(y), mid: Math.round((a.x + z.x + z.width) / 2) } : null;
+            setGuideSpot((prev) => (prev && next && prev.top === next.top && prev.mid === next.mid ? prev : next));
+          });
+        });
       });
     };
     const t = setTimeout(measure, 60);
@@ -1343,8 +1349,9 @@ export function BinderScreen({
       clearTimeout(t);
       clearInterval(every);
     };
-  }, [sideStep, ringPage, binder?.pages.length, pageIndex, width, artworkOpen, cardsCollapsed]);
-  const besideBinder = sideStep && sideSpot ? sideSpot : null;
+  }, [guideBand, ringPage, binder?.pages.length, pageIndex, width, artworkOpen, cardsCollapsed]);
+  const guideLeft = guideSpot ? Math.max(Spacing.three, Math.min(guideSpot.mid - floatW / 2, width - floatW - Spacing.three)) : 0;
+  const besideBinder = guideBand && guideSpot ? { top: guideSpot.top + GUIDE_BAND_PAD, left: guideLeft, w: floatW } : null;
 
   // NO AUTOMATIC DEAL (owner, 2026-11-11: "turn off the AUTO SUGGEST HAND thing ... it shouldnt be
   // constantly running and filling my hand for me"). It dealt into an empty hand on every page
@@ -3827,6 +3834,8 @@ export function BinderScreen({
             ]}>
             {/* Everything this screen stacks above the pages, measured as one height. */}
             <View onLayout={(e) => setCallerChrome(e.nativeEvent.layout.height)}>
+            {/* The guide's band (see guideBand): room for the card, so it never lies over the page. */}
+            {guideBand ? <View ref={guideBandRef} style={{ height: completeBannerH + GUIDE_BAND_PAD * 2 }} testID="walkthrough-band" /> : null}
             {/* Read-only because another tab of this browser owns editing — see EditLockBanner. */}
             <EditLockBanner />
             {/* Read-only because the contest froze it. A different lock, so a different banner:
@@ -4848,14 +4857,17 @@ export function BinderScreen({
         {wantSearch && themeRect ? <PocketRing rect={themeRect} /> : null}
         {/* THE SEEDED VARIANT: both steps hang under the Complete tool, step one with the ring on
             it. Clamped to the window like the pocket callouts; the arrow stays on the control. */}
-        {wantComplete && completeRect && walkthrough.copy ? (
+        {wantComplete && completeRect && walkthrough.copy && (!guideBand || besideBinder) ? (
           <View
             onLayout={(e) => setCompleteBannerH(e.nativeEvent.layout.height)}
             style={[
-              styles.walkthroughFloat,
+              slimGuide ? styles.walkthroughFloatSlim : styles.walkthroughFloat,
               slimGuide
                 ? // One line just above the pocket tray, or above the tool bar when no tray is up.
-                  { top: windowH - phoneBarH - (phoneSheetShown ? pocketSheetH : 0) - completeBannerH - 6, left: Spacing.two, right: Spacing.two, width: undefined, maxWidth: undefined }
+                  // Its own style, not walkthroughFloat's 440 px / 92% with undefined over them:
+                  // react-native-web kept the 92% cap, so the strip sat 8 px from the left and
+                  // 23 px from the right (Triage QA 2027-01-01).
+                  { top: windowH - phoneBarH - (phoneSheetShown ? pocketSheetH : 0) - completeBannerH - 6, left: Spacing.two, right: Spacing.two }
                 : besideBinder
                 ? { top: besideBinder.top, left: besideBinder.left, width: besideBinder.w }
                 : {
@@ -4868,7 +4880,7 @@ export function BinderScreen({
               slim={slimGuide}
               slimBody={slimGuide && walkthrough.step === 'lookalike' ? walkthrough.copy.body : undefined}
               copy={{ ...walkthrough.copy, arrow: completeRect.y < windowH / 2 ? 'up' : 'down' }}
-              arrowX={completeRect.x + completeRect.width / 2 - completeLeft}
+              arrowX={completeRect.x + completeRect.width / 2 - (besideBinder ? besideBinder.left : completeLeft)}
               onDismiss={walkthrough.dismiss}
               onPress={walkthrough.step === 'filled' ? () => setWalkthroughAuthOpen(true) : undefined}
               onAction={GUIDE_V2 && walkthrough.step === 'complete' ? () => setCompleteOpen(true) : undefined}
@@ -5455,6 +5467,7 @@ const styles = StyleSheet.create({
   firstRunTipX: { color: Palette.surface, fontSize: FontSize.label, fontWeight: Weight.bold, textDecorationLine: 'underline' },
   firstRunTipGotIt: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   walkthroughFloat: { position: 'absolute', width: 440, maxWidth: '92%', zIndex: 80 },
+  walkthroughFloatSlim: { position: 'absolute', zIndex: 80 },
   flex: { flex: 1 },
   dismiss: { flex: 1, backgroundColor: Palette.scrim30 },
   notFound: { flex: 1, alignItems: 'center', justifyContent: 'center' },

@@ -86,7 +86,7 @@ export function WalkthroughBanner({
           accessibilityLabel={tap ? copy.title : undefined}
           testID="walkthrough-slim">
           <View style={styles.step}>
-            <Text style={styles.stepText}>
+            <Text style={[styles.stepText, styles.v2StepText]}>
               {copy.index} of {copy.total ?? WALKTHROUGH_TOTAL}
             </Text>
           </View>
@@ -103,11 +103,10 @@ export function WalkthroughBanner({
         </Pressable>
         <Pressable
           onPress={onDismiss}
-          hitSlop={8}
-          accessibilityRole="button"
+                    accessibilityRole="button"
           accessibilityLabel={later ? 'Later' : 'Skip this walkthrough'}
           testID="walkthrough-dismiss"
-          style={({ pressed }) => [later ? styles.later : styles.close, pressed && styles.pressed]}>
+          style={({ pressed }) => [later ? styles.later : styles.slimClose, pressed && styles.pressed]}>
           {later ? <Text style={styles.laterText}>Later</Text> : <Text style={styles.closeGlyph}>✕</Text>}
         </Pressable>
       </View>
@@ -195,6 +194,8 @@ const styles = StyleSheet.create({
   slimCard: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: 0, paddingHorizontal: Spacing.two, minHeight: 48 },
   slimPress: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   slimText: { flex: 1, minWidth: 0, paddingVertical: 4 },
+  // The strip's ✕ is a whole 44 pt box, not a glyph with a slop (it measured 17 x 18; Triage QA 2027-01-01).
+  slimClose: { width: 44, height: 44, marginRight: -Spacing.one, alignItems: 'center', justifyContent: 'center' },
   slimTitle: { fontSize: FontSize.body, fontWeight: Weight.semibold, color: Palette.ink },
   slimBody: { fontSize: FontSize.label, lineHeight: 18, color: Palette.ink2 },
   wrap: { alignItems: 'center', marginBottom: Spacing.two },
